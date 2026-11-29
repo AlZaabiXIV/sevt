@@ -47,6 +47,8 @@
     renderView(name);
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
+  var fsBtn = $("#fsBtn");
+  if (fsBtn) fsBtn.addEventListener("click", toggleFullscreen);
 
   function renderView(name) {
     if (name === "home") renderHome();
@@ -88,7 +90,7 @@
   }
 
   function openItem(it) {
-    if (it.kind === "youtube") { switchView("youtube"); return; }
+    if (it.kind === "youtube") { goFullScreenYoutube(); return; }
     if (it.kind === "site") { openExternal(it.url); return; }
     location.href = it.url;
   }
@@ -115,53 +117,42 @@
     toast("Site added");
   }
 
-  /* ---------- YouTube ---------- */
+  /* ---------- Fullscreen ---------- */
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function enterFullscreen() {
+    var el = document.documentElement;
+    if (el.requestFullscreen) return el.requestFullscreen();
+    if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+    return Promise.reject(new Error("unsupported"));
+  }
+  function exitFullscreen() {
+    if (document.exitFullscreen) return document.exitFullscreen();
+    if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+    return Promise.resolve();
+  }
+  function toggleFullscreen() {
+    if (isFull()) exitFullscreen().catch(function () {});
+    else enterFullscreen().catch(function () { toast("Full screen not available"); });
+  }
+
+  /* ---------- YouTube (redirect + fullscreen) ---------- */
+  function goFullScreenYoutube(url) {
+    enterFullscreen().catch(function () {});
+    setTimeout(function () { window.location.href = url || "https://www.youtube.com"; }, 180);
+  }
   function renderYouTube() {
     var c = $("#view-youtube");
-    var last = localStorage.getItem(LS_YT) || "";
+    var skip = localStorage.getItem("sevt.ytSkip") === "1";
     c.innerHTML =
-      '<div class="head"><h1>YouTube</h1><span class="sub">Full-screen in your Tesla</span></div>' +
-      '<div class="yt">' +
-      '<div class="search"><input class="input" id="ytInput" placeholder="Paste a YouTube link, or search…"><button class="btn primary" id="ytGo">Play</button></div>' +
-      '<div class="yt-hints" id="ytHints"></div>' +
-      '<div class="yt-frame" id="ytFrameWrap"></div>' +
+      '<div class="head"><h1>YouTube</h1><span class="sub">Opens YouTube in full screen</span></div>' +
+      '<div class="panel" style="text-align:center;padding:46px 24px">' +
+      '<div style="font-family:Space Grotesk,sans-serif;font-size:1.5rem;font-weight:700">Full-screen YouTube</div>' +
+      '<div class="sub" style="margin:10px 0 24px">You\u2019ll be redirected to YouTube. Tap to go.</div>' +
+      '<button class="btn primary" id="ytGoSite" style="font-size:1.05rem;padding:14px 34px">GO TO SITE</button>' +
+      '<div style="margin-top:16px;color:var(--muted);font-size:.85rem"><label style="cursor:pointer"><input type="checkbox" id="ytSkip"' + (skip ? " checked" : "") + '> Don\u2019t show this again</label></div>' +
       '</div>';
-
-    $("#ytGo").addEventListener("click", function () { ytLoad($("#ytInput").value); });
-    $("#ytInput").addEventListener("keydown", function (e) { if (e.key === "Enter") ytLoad($("#ytInput").value); });
-
-    var hints = ["Tesla FSD", "Car reviews", "Top Gear", "Music videos"];
-    var hh = $("#ytHints");
-    hints.forEach(function (h) {
-      var b = document.createElement("button");
-      b.className = "hint";
-      b.textContent = h;
-      b.addEventListener("click", function () { ytSearch(h); });
-      hh.appendChild(b);
-    });
-
-    if (last) showYtFrame(last);
-  }
-
-  function extractYtId(input) {
-    var s = (input || "").trim();
-    if (!s) return null;
-    if (/^[\w-]{11}$/.test(s)) return s;
-    var m = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
-    return m ? m[1] : null;
-  }
-  function showYtFrame(id) {
-    localStorage.setItem(LS_YT, id);
-    $("#ytFrameWrap").innerHTML = '<iframe id="ytFrame" src="https://www.youtube.com/embed/' + id + '?autoplay=1&rel=0" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>';
-  }
-  function ytLoad(input) {
-    var id = extractYtId(input);
-    if (id) { showYtFrame(id); return; }
-    ytSearch(input);
-  }
-  function ytSearch(q) {
-    if (!q) { toast("Enter a link or search"); return; }
-    openExternal("https://www.youtube.com/results?search_query=" + encodeURIComponent(q));
+    $("#ytGoSite").addEventListener("mousedown", function () { goFullScreenYoutube(); });
+    $("#ytSkip").addEventListener("change", function (e) { localStorage.setItem("sevt.ytSkip", e.target.checked ? "1" : "0"); });
   }
 
   /* ---------- Media ---------- */
@@ -291,7 +282,7 @@
   /* ---- command fallback (no API key) ---- */
   function commandParser(t) {
     var s = t.toLowerCase();
-    if (/open youtube|youtube/.test(s)) { switchView("youtube"); return "Opening YouTube."; }
+    if (/open youtube|youtube/.test(s)) { goFullScreenYoutube(); return "Opening YouTube."; }
     if (/open media|plexer|movies/.test(s)) { switchView("media"); return "Opening Media."; }
     if (/open home|go home/.test(s)) { switchView("home"); return "Going home."; }
     if (/open car|car/.test(s)) { switchView("car"); return "Opening the Car dashboard."; }
@@ -303,9 +294,8 @@
     }
     if (/play (.+)/.test(s)) {
       var p = s.match(/play (.+)/);
-      switchView("youtube");
-      ytLoad(p[1]);
-      return "Playing " + p[1] + ".";
+      goFullScreenYoutube("https://www.youtube.com/results?search_query=" + encodeURIComponent(p[1]));
+      return "Searching YouTube for " + p[1] + ".";
     }
     if (/weather/.test(s)) { location.href = "apps/weather.html"; return "Opening Weather."; }
     if (/location|where am i/.test(s)) { return getLocationText(); }
@@ -329,7 +319,7 @@
   function runTool(name, args) {
     if (name === "navigate_to_tab") { switchView(args.tab); return "Switched to " + args.tab + "."; }
     if (name === "open_app") { openApp(args.app); return "Opened " + args.app + "."; }
-    if (name === "play_youtube") { switchView("youtube"); ytLoad(args.query); return "Playing " + args.query + "."; }
+    if (name === "play_youtube") { goFullScreenYoutube("https://www.youtube.com/results?search_query=" + encodeURIComponent(args.query)); return "Searching YouTube for " + args.query + "."; }
     if (name === "set_destination") { setDestination(args.address); return "Destination set to " + args.address + "."; }
     if (name === "get_location") { return getLocationText(); }
     return "Unknown tool";

@@ -60,6 +60,9 @@ button{font-family:inherit;color:inherit}
 .clock{text-align:right;font-family:"Space Grotesk",sans-serif}
 .clock .time{font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .clock .date{font-size:.74rem;color:var(--muted);letter-spacing:.06em}
+.icon-btn{width:42px;height:42px;border-radius:11px;background:var(--panel2);border:1px solid var(--border);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background .15s ease-out,border-color .15s ease-out}
+.icon-btn:hover{background:var(--border);border-color:var(--border2)}
+.icon-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* Tabs */
 .tabs{
@@ -207,9 +210,14 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
       <div class="tag">Sinistero Electric Vehicle Tools</div>
     </div>
   </div>
-  <div class="clock">
-    <div class="time" id="clockTime">--:--</div>
-    <div class="date" id="clockDate">—</div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="clock">
+      <div class="time" id="clockTime">--:--</div>
+      <div class="date" id="clockDate">—</div>
+    </div>
+    <button class="icon-btn" id="fsBtn" aria-label="Full screen" title="Full screen">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
   </div>
 </header>
 
