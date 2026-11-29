@@ -1,29 +1,45 @@
-# Sinistero Electric Vehicle Tools (SEVT)
+# ⚡ SEVT — Sinistero Electric Vehicle Tools
 
-A browser-based app platform for Tesla cars — built for a 2024 Model 3 Highland (US spec).
+> **Your Tesla, supercharged.** A full-screen, made-for-Tesla dashboard of apps, media, navigation, and an AI voice assistant — all running right in your car's browser.
 
-SEVT runs as a website opened in the car's built-in browser. Tesla does not allow native app installs, so everything here is a web app that the car's browser loads over Wi-Fi (phone hotspot or home network).
+🌐 **Live site →** https://alzaabixiv.github.io/sevt/
 
-## Live site
+---
 
-**https://alzaabixiv.github.io/sevt/** — open this in the Tesla browser (or any device) to use SEVT.
+## What is SEVT?
 
-## Structure
+SEVT turns your Tesla's browser into a premium control center. No app installs needed — just open the link on the car's screen and everything is there, touch-first, full-screen, and beautiful.
 
-- `website/` — the in-car website (launcher + apps)
-  - `index.html` — the app launcher; reads `apps.json` to render the tile grid
-  - `apps.json` — app manifest (add an entry + an HTML file to add an app)
-  - `src/main.js` — launcher logic
-  - `apps/` — the apps: Drive Dashboard (GPS), Weather, and Plexer (Plex media streaming)
-- `plexer/` — the Plexer Bridge (Node proxy that talks to a local Plex Media Server)
-  - `bridge/server.js` — proxy + token holder (run on the media PC)
-  - `SETUP.md` — how to run the bridge + Cloudflare Tunnel on the media PC
+## Features
 
-## Publishing
+| | |
+|---|---|
+| 🏠 **Home** | A clean, alphabetically-sorted app launcher — plus add your own favorite sites. |
+| ▶️ **YouTube** | Full-screen YouTube right on the Tesla display. |
+| 🎬 **Media** | **Plexer** — stream your entire home movie & TV library to the car. |
+| 🧭 **Navigate** | Send a destination to the car with one tap (or a link/QR from your phone). |
+| 🚗 **Car** | Live GPS speed, heading, and position — straight from the browser. |
+| 🤖 **Assistant** | A voice AI copilot that controls the whole dashboard. Bring your own AI key. |
+| ⚙️ **Settings** | Configure your AI provider, manage custom sites, and more. |
 
-The `website/` folder is a static site, published via GitHub Pages. GitHub Pages requires the repository to be public on the free plan.
+## How to use it in your Tesla
 
-## Notes
+1. Connect the car to Wi-Fi (phone hotspot or home network).
+2. Open the browser and go to **https://alzaabixiv.github.io/sevt/**
+3. Bookmark it for one-tap access.
 
-- `plexer/bridge/token.txt` is intentionally **not** in this repo (it's your Plex token — a secret). Create it locally next to `server.js`.
-- `website/apps/hls.min.js` is a vendored copy of hls.js (for HLS transcoded playback in Chromium browsers).
+That's it — the same link works on your phone, tablet, laptop, and the car.
+
+## Bring your own AI
+
+The Assistant works with the AI of your choice (OpenAI, Anthropic, DeepSeek, Gemini, or any OpenAI-compatible API). Enter your key once in **Settings** — it stays in your browser, never on a server.
+
+## Built for the road
+
+- Touch-first, full-screen, distraction-free layout
+- Dark, high-contrast theme optimized for the Tesla display
+- No accounts, no installs, no lock-in
+
+---
+
+Open it now: **https://alzaabixiv.github.io/sevt/**
