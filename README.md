@@ -10,7 +10,7 @@ SEVT runs as a website opened in the car's built-in browser. Tesla does not allo
 
 ## Structure
 
-- `web/` — the in-car website (launcher + apps)
+- `website/` — the in-car website (launcher + apps)
   - `index.html` — the app launcher; reads `apps.json` to render the tile grid
   - `apps.json` — app manifest (add an entry + an HTML file to add an app)
   - `src/main.js` — launcher logic
@@ -21,9 +21,9 @@ SEVT runs as a website opened in the car's built-in browser. Tesla does not allo
 
 ## Publishing
 
-The `web/` folder is a static site. It is published to a public URL (Kimix static hosting) so the car can open it. The source stays private in this repo; the deployed site is separate from this repo's visibility.
+The `website/` folder is a static site. It is published to a public URL (Kimix static hosting) so the car can open it. The source stays private in this repo; the deployed site is separate from this repo's visibility.
 
 ## Notes
 
 - `plexer/bridge/token.txt` is intentionally **not** in this repo (it's your Plex token — a secret). Create it locally next to `server.js`.
-- `web/apps/hls.min.js` is a vendored copy of hls.js (for HLS transcoded playback in Chromium browsers).
+- `website/apps/hls.min.js` is a vendored copy of hls.js (for HLS transcoded playback in Chromium browsers).
