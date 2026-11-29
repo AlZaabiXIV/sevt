@@ -1,0 +1,24 @@
+# Secrets — never commit
+token.txt
+.env
+.env.*
+*.pem
+*.key
+
+# Binaries / installers — never commit
+*.exe
+*.apk
+*.dmg
+cloudflared*
+
+# Build output & local deliverables
+DONE/
+dist/
+build/
+out/
+node_modules/
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
