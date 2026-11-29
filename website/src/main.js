@@ -47,8 +47,6 @@
     renderView(name);
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
-  var fsBtn = $("#fsBtn");
-  if (fsBtn) fsBtn.addEventListener("click", toggleFullscreen);
 
   function renderView(name) {
     if (name === "home") renderHome();
