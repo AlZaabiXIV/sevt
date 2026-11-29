@@ -6,7 +6,7 @@ SEVT runs as a website opened in the car's built-in browser. Tesla does not allo
 
 ## Live site
 
-**https://chuqndannc4lm.kimi.page** — open this in the Tesla browser (or any device) to use SEVT.
+**https://alzaabixiv.github.io/sevt/** — open this in the Tesla browser (or any device) to use SEVT.
 
 ## Structure
 
@@ -21,7 +21,7 @@ SEVT runs as a website opened in the car's built-in browser. Tesla does not allo
 
 ## Publishing
 
-The `website/` folder is a static site. It is published to a public URL (Kimix static hosting) so the car can open it. The source stays private in this repo; the deployed site is separate from this repo's visibility.
+The `website/` folder is a static site, published via GitHub Pages. GitHub Pages requires the repository to be public on the free plan.
 
 ## Notes
 
