@@ -4,6 +4,10 @@ A browser-based app platform for Tesla cars — built for a 2024 Model 3 Highlan
 
 SEVT runs as a website opened in the car's built-in browser. Tesla does not allow native app installs, so everything here is a web app that the car's browser loads over Wi-Fi (phone hotspot or home network).
 
+## Live site
+
+**https://chuqndannc4lm.kimi.page** — open this in the Tesla browser (or any device) to use SEVT.
+
 ## Structure
 
 - `web/` — the in-car website (launcher + apps)
