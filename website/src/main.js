@@ -40,6 +40,7 @@
 
   /* ---------- Tabs / routing ---------- */
   function switchView(name) {
+    if (name === "youtube") { openYoutubeNormal(); return; }
     state.view = name;
     if (name !== "car" && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     $$(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-view") === name); });
@@ -47,6 +48,8 @@
     renderView(name);
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
+  var fsBtn = $("#fsBtn");
+  if (fsBtn) fsBtn.addEventListener("click", function () { goFullScreenYoutube(); });
 
   function renderView(name) {
     if (name === "home") renderHome();
@@ -67,7 +70,7 @@
     c.innerHTML = '<div class="head"><h1>Apps</h1><span class="sub">Tap to open · sorted A–Z</span></div><div class="grid" id="homeGrid"></div>';
     var g = $("#homeGrid");
     var items = manifest.map(function (a) { return { kind: "app", name: a.name, desc: a.desc, url: a.url, svg: a.svg }; });
-    items.push({ kind: "youtube", name: "YouTube", desc: "Full-screen video", svg: YT_SVG });
+    items.push({ kind: "youtube", name: "YouTube", desc: "Open YouTube", svg: YT_SVG });
     customSites.forEach(function (s, i) { items.push({ kind: "site", name: s.name, desc: s.url, url: s.url, svg: SITE_SVG, idx: i }); });
     items.sort(function (a, b) { return (a.name || "").toLowerCase().localeCompare((b.name || "").toLowerCase()); });
 
@@ -88,7 +91,7 @@
   }
 
   function openItem(it) {
-    if (it.kind === "youtube") { goFullScreenYoutube(); return; }
+    if (it.kind === "youtube") { openYoutubeNormal(); return; }
     if (it.kind === "site") { openExternal(it.url); return; }
     location.href = it.url;
   }
@@ -131,6 +134,9 @@
   function toggleFullscreen() {
     if (isFull()) exitFullscreen().catch(function () {});
     else enterFullscreen().catch(function () { toast("Full screen not available"); });
+  }
+  function openYoutubeNormal(url) {
+    window.location.href = url || "https://www.youtube.com";
   }
 
   /* ---------- YouTube (redirect + fullscreen) ---------- */
@@ -280,7 +286,7 @@
   /* ---- command fallback (no API key) ---- */
   function commandParser(t) {
     var s = t.toLowerCase();
-    if (/open youtube|youtube/.test(s)) { goFullScreenYoutube(); return "Opening YouTube."; }
+    if (/open youtube|youtube/.test(s)) { openYoutubeNormal(); return "Opening YouTube."; }
     if (/open media|plexer|movies/.test(s)) { switchView("media"); return "Opening Media."; }
     if (/open home|go home/.test(s)) { switchView("home"); return "Going home."; }
     if (/open car|car/.test(s)) { switchView("car"); return "Opening the Car dashboard."; }
@@ -292,7 +298,7 @@
     }
     if (/play (.+)/.test(s)) {
       var p = s.match(/play (.+)/);
-      goFullScreenYoutube("https://www.youtube.com/results?search_query=" + encodeURIComponent(p[1]));
+      openYoutubeNormal("https://www.youtube.com/results?search_query=" + encodeURIComponent(p[1]));
       return "Searching YouTube for " + p[1] + ".";
     }
     if (/weather/.test(s)) { location.href = "apps/weather.html"; return "Opening Weather."; }
@@ -317,7 +323,7 @@
   function runTool(name, args) {
     if (name === "navigate_to_tab") { switchView(args.tab); return "Switched to " + args.tab + "."; }
     if (name === "open_app") { openApp(args.app); return "Opened " + args.app + "."; }
-    if (name === "play_youtube") { goFullScreenYoutube("https://www.youtube.com/results?search_query=" + encodeURIComponent(args.query)); return "Searching YouTube for " + args.query + "."; }
+    if (name === "play_youtube") { openYoutubeNormal("https://www.youtube.com/results?search_query=" + encodeURIComponent(args.query)); return "Searching YouTube for " + args.query + "."; }
     if (name === "set_destination") { setDestination(args.address); return "Destination set to " + args.address + "."; }
     if (name === "get_location") { return getLocationText(); }
     return "Unknown tool";
