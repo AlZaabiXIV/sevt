@@ -276,7 +276,13 @@ textarea.field-input:focus{border-color:var(--accent)}
   // ---- API ----
   function api(path, method) {
     return fetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: { Accept: "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.text().then(function (t) {
+          if (!t) return null;
+          try { return JSON.parse(t); } catch (e) { return t; }
+        });
+      });
   }
   function img(p) { return p ? (p.indexOf("http") === 0 ? p : BRIDGE + "/plex" + p) : ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
