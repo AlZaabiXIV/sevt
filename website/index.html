@@ -49,10 +49,13 @@ button{font-family:inherit;color:inherit}
 
 /* Top bar */
 .topbar{
-  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;
   padding:14px 22px;border-bottom:1px solid var(--border);
   background:rgba(7,9,12,.7);backdrop-filter:blur(12px);
 }
+.topbar .brand{justify-self:start}
+.topbar .fs-btn{justify-self:center}
+.topbar .topbar-right{justify-self:end}
 .brand{display:flex;align-items:center;gap:14px}
 .brand .mark{width:42px;height:42px;flex:none;filter:drop-shadow(0 0 12px rgba(240,168,32,.35))}
 .brand .sevt{font-family:"Space Grotesk",sans-serif;font-size:1.45rem;font-weight:700;letter-spacing:.06em;line-height:1}
@@ -66,6 +69,8 @@ button{font-family:inherit;color:inherit}
 .fs-btn{background:var(--accent);color:#16110a;font-weight:700;letter-spacing:.12em;border:0;border-radius:12px;padding:12px 26px;font:700 1rem "Space Grotesk",sans-serif;cursor:pointer;text-transform:uppercase;box-shadow:0 0 24px rgba(240,168,32,.25);transition:background .15s ease-out,transform .15s ease-out;white-space:nowrap;min-height:44px}
 .fs-btn:hover{background:var(--accent2)}
 .fs-btn:active{transform:scale(.97)}
+.acct-btn{background:var(--panel2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:8px 14px;font:600 .9rem "Outfit",sans-serif;cursor:pointer;white-space:nowrap;min-height:40px;max-width:140px;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease-out,border-color .15s ease-out}
+.acct-btn:hover{background:var(--border);border-color:var(--border2)}
 
 /* Tabs */
 .tabs{
@@ -214,9 +219,12 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
     </div>
   </div>
   <button class="fs-btn" id="fsBtn">FULL SCREEN</button>
-  <div class="clock">
-    <div class="time" id="clockTime">--:--</div>
-    <div class="date" id="clockDate">—</div>
+  <div class="topbar-right" style="display:flex;align-items:center;gap:10px">
+    <button class="acct-btn" id="acctBtn">Sign in</button>
+    <div class="clock">
+      <div class="time" id="clockTime">--:--</div>
+      <div class="date" id="clockDate">—</div>
+    </div>
   </div>
 </header>
 
@@ -241,6 +249,31 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </main>
 
 <div id="toast"></div>
+
+<div class="modal" id="authModal" hidden>
+  <div class="modal-card">
+    <h3 id="authTitle">Sign in</h3>
+    <div id="authForm">
+      <div class="field"><label for="authEmail">Email</label><input class="input" id="authEmail" type="email" autocomplete="email"></div>
+      <div class="field"><label for="authPass">Password</label><input class="input" id="authPass" type="password" autocomplete="current-password"></div>
+    </div>
+    <div id="authAccount" hidden>
+      <div style="margin-bottom:14px">Signed in as <strong id="authEmailDisplay"></strong></div>
+    </div>
+    <div id="authErr" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:10px"></div>
+    <div class="modal-actions" id="authActions">
+      <button class="btn" id="authToggle">Create account</button>
+      <button class="btn" id="authCancel">Cancel</button>
+      <button class="btn primary" id="authGo">Sign in</button>
+    </div>
+    <div class="modal-actions" id="authAccountActions" hidden>
+      <button class="btn" id="authCancel2">Close</button>
+      <button class="btn danger" id="authSignOut">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<script src="src/supabase.min.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

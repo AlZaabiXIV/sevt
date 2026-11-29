@@ -17,6 +17,11 @@
   var aiCfg = load(LS_AI, { provider: "", apiKey: "", model: "", baseUrl: "" });
   var lastPos = null;
   var watchId = null;
+  var SUPABASE_URL = "https://hambdrilihbarknynxic.supabase.co";
+  var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE";
+  var sb = null;
+  var currentUser = null;
+  var authMode = "signin";
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -111,10 +116,7 @@
     if (!url || !url.trim()) return;
     url = url.trim();
     if (!/^https?:\/\//i.test(url)) url = "https://" + url;
-    customSites.push({ name: name.trim(), url: url });
-    save(LS_SITES, customSites);
-    renderHome();
-    toast("Site added");
+    addSite(name.trim(), url);
   }
 
   /* ---------- Fullscreen ---------- */
@@ -491,24 +493,130 @@
       li.className = "li";
       li.innerHTML = '<div class="grow"><div class="name">' + esc(s.name) + '</div><div class="url">' + esc(s.url) + '</div></div><button class="x" data-i="' + i + '" aria-label="Remove">×</button>';
       li.querySelector(".x").addEventListener("click", function () {
-        customSites.splice(i, 1);
-        save(LS_SITES, customSites);
-        renderSiteList();
-        toast("Site removed");
+        removeSite(i);
       });
       list.appendChild(li);
     });
   }
 
+  /* ---------- Account / Supabase ---------- */
+  function initSupabase() {
+    if (window.supabase && window.supabase.createClient) {
+      try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { persistSession: true, autoRefreshToken: true }); } catch (e) { sb = null; }
+    }
+    wireAuthUI();
+    if (sb) {
+      sb.auth.onAuthStateChange(function (event, session) {
+        currentUser = session && session.user ? session.user : null;
+        updateAcctBtn();
+        loadSites().then(function () {
+          if (state.view === "home") renderHome();
+          if (state.view === "settings") renderSettings();
+        });
+      });
+      return sb.auth.getSession().then(function (r) {
+        currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
+        updateAcctBtn();
+        return loadSites();
+      }).catch(function () { currentUser = null; updateAcctBtn(); return loadSites(); });
+    }
+    updateAcctBtn();
+    return loadSites();
+  }
+  function updateAcctBtn() {
+    var b = $("#acctBtn");
+    if (!b) return;
+    b.textContent = currentUser ? (currentUser.email ? currentUser.email.split("@")[0] : "Account") : "Sign in";
+  }
+  function loadSites() {
+    if (sb && currentUser) {
+      return sb.from("custom_sites").select("id,name,url").order("name").then(function (r) {
+        if (r.error) { customSites = load(LS_SITES, []); return; }
+        customSites = (r.data || []).map(function (s) { return { id: s.id, name: s.name, url: s.url }; });
+        save(LS_SITES, customSites);
+      }).catch(function () { customSites = load(LS_SITES, []); });
+    }
+    customSites = load(LS_SITES, []);
+    return Promise.resolve();
+  }
+  function addSite(name, url) {
+    var entry = { name: name, url: url };
+    customSites.push(entry);
+    if (sb && currentUser) {
+      sb.from("custom_sites").insert({ name: name, url: url }).then(function (r) {
+        if (r.error) { toast("Saved locally only: " + r.error.message); }
+        else { if (r.data && r.data[0]) entry.id = r.data[0].id; toast("Site added"); }
+      }).catch(function () { toast("Saved locally only"); });
+    } else { toast("Site added"); }
+    save(LS_SITES, customSites);
+    renderHome();
+  }
+  function removeSite(idx) {
+    var entry = customSites[idx];
+    if (!entry) return;
+    customSites.splice(idx, 1);
+    if (sb && currentUser && entry.id) {
+      sb.from("custom_sites").delete().eq("id", entry.id).then(function (r) {});
+    }
+    save(LS_SITES, customSites);
+    renderSiteList();
+    if (state.view === "home") renderHome();
+    toast("Site removed");
+  }
+  function wireAuthUI() {
+    var acctBtn = $("#acctBtn");
+    if (acctBtn) acctBtn.addEventListener("click", openAuth);
+    var c1 = $("#authCancel"); if (c1) c1.addEventListener("click", closeAuth);
+    var c2 = $("#authCancel2"); if (c2) c2.addEventListener("click", closeAuth);
+    var go = $("#authGo"); if (go) go.addEventListener("click", doAuth);
+    var tg = $("#authToggle"); if (tg) tg.addEventListener("click", function () { authMode = authMode === "signin" ? "signup" : "signin"; openAuth(); });
+    var out = $("#authSignOut"); if (out) out.addEventListener("click", function () { if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
+    var modal = $("#authModal"); if (modal) modal.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
+    var pass = $("#authPass"); if (pass) pass.addEventListener("keydown", function (e) { if (e.key === "Enter") doAuth(); });
+  }
+  function openAuth() {
+    var err = $("#authErr"); if (err) err.textContent = "";
+    var t = $("#authTitle"), form = $("#authForm"), acct = $("#authAccount"), actions = $("#authActions"), acctActions = $("#authAccountActions"), go = $("#authGo"), tg = $("#authToggle");
+    if (currentUser) {
+      t.textContent = "Account";
+      form.hidden = true; acct.hidden = false; actions.hidden = true; acctActions.hidden = false;
+      $("#authEmailDisplay").textContent = currentUser.email || "";
+    } else {
+      t.textContent = authMode === "signin" ? "Sign in" : "Create account";
+      form.hidden = false; acct.hidden = true; actions.hidden = false; acctActions.hidden = true;
+      go.textContent = authMode === "signin" ? "Sign in" : "Sign up";
+      tg.textContent = authMode === "signin" ? "Create account" : "Sign in";
+    }
+    $("#authModal").hidden = false;
+  }
+  function closeAuth() { $("#authModal").hidden = true; }
+  function setAuthError(msg) { var e = $("#authErr"); if (e) e.textContent = msg; }
+  function doAuth() {
+    var email = $("#authEmail").value.trim();
+    var pass = $("#authPass").value;
+    if (!email || !pass) { setAuthError("Enter email and password."); return; }
+    if (!sb) { setAuthError("Accounts unavailable (client not loaded)."); return; }
+    var p = authMode === "signin" ? sb.auth.signInWithPassword({ email: email, password: pass }) : sb.auth.signUp({ email: email, password: pass });
+    p.then(function (r) {
+      if (r.error) { setAuthError(r.error.message); return; }
+      if (authMode === "signup" && r.data && r.data.user && !r.data.session) {
+        setAuthError("Check your email to confirm, then sign in."); return;
+      }
+      closeAuth();
+      toast(authMode === "signin" ? "Signed in" : "Account created");
+    }).catch(function (e) { setAuthError(e.message); });
+  }
+
   /* ---------- Boot ---------- */
   function boot() {
-    fetch("apps.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    var siteP = initSupabase();
+    var manifestP = fetch("apps.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
       .then(function (d) { manifest = Array.isArray(d) ? d : (d.apps || []); })
-      .catch(function () { manifest = []; })
-      .then(function () {
-        if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
-        else switchView("home");
-      });
+      .catch(function () { manifest = []; });
+    Promise.all([siteP, manifestP]).then(function () {
+      if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
+      else switchView("home");
+    });
   }
   boot();
 })();
