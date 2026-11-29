@@ -49,11 +49,10 @@
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
   var fsBtn = $("#fsBtn");
-  if (fsBtn) fsBtn.addEventListener("click", function () { goFullScreenYoutube(); });
+  if (fsBtn) fsBtn.addEventListener("mousedown", function () { goFullScreenYoutube(); });
 
   function renderView(name) {
     if (name === "home") renderHome();
-    else if (name === "youtube") renderYouTube();
     else if (name === "media") renderMedia();
     else if (name === "navigate") renderNavigate();
     else if (name === "car") renderCar();
@@ -140,23 +139,13 @@
   }
 
   /* ---------- YouTube (redirect + fullscreen) ---------- */
-  function goFullScreenYoutube(url) {
-    enterFullscreen().catch(function () {});
-    setTimeout(function () { window.location.href = url || "https://www.youtube.com"; }, 180);
+  function goFullScreenYoutube() {
+    // A Better Theater / Fullscreen Tesla mechanism: send the current page
+    // through YouTube's outbound-link confirmation to trigger the Theater view.
+    window.location.href = "https://www.youtube.com/redirect?q=" + encodeURIComponent(window.location.href);
   }
   function renderYouTube() {
-    var c = $("#view-youtube");
-    var skip = localStorage.getItem("sevt.ytSkip") === "1";
-    c.innerHTML =
-      '<div class="head"><h1>YouTube</h1><span class="sub">Opens YouTube in full screen</span></div>' +
-      '<div class="panel" style="text-align:center;padding:46px 24px">' +
-      '<div style="font-family:Space Grotesk,sans-serif;font-size:1.5rem;font-weight:700">Full-screen YouTube</div>' +
-      '<div class="sub" style="margin:10px 0 24px">You\u2019ll be redirected to YouTube. Tap to go.</div>' +
-      '<button class="btn primary" id="ytGoSite" style="font-size:1.05rem;padding:14px 34px">GO TO SITE</button>' +
-      '<div style="margin-top:16px;color:var(--muted);font-size:.85rem"><label style="cursor:pointer"><input type="checkbox" id="ytSkip"' + (skip ? " checked" : "") + '> Don\u2019t show this again</label></div>' +
-      '</div>';
-    $("#ytGoSite").addEventListener("mousedown", function () { goFullScreenYoutube(); });
-    $("#ytSkip").addEventListener("change", function (e) { localStorage.setItem("sevt.ytSkip", e.target.checked ? "1" : "0"); });
+    // Unused: the YouTube tab/tile redirects directly via openYoutubeNormal().
   }
 
   /* ---------- Media ---------- */
