@@ -43,6 +43,10 @@
   var GRID = 24;
   var gadgetPrefs = load("sevt.gadgets", null);
   var gSpeedWatch = null;
+  var linkOrder = load("sevt.linkOrder", null);
+  var aiGadgetMode = localStorage.getItem("sevt.aiGadgetMode") || "chat";
+  var navChannel = null;
+  var linkDrag = { active: false, moved: false, chip: null };
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -109,6 +113,7 @@
         clock: { x: 24, y: 24, w: 320, h: 168 },
         weather: { x: Math.max(24, snap(bw - 324)), y: 24, w: 300, h: 200 },
         speed: { x: 24, y: 216, w: 300, h: 180 },
+        ai: { x: 368, y: 240, w: 320, h: 300 },
         links: { x: Math.max(24, snap((bw - 648) / 2)), y: Math.max(24, snap(bh - 384)), w: 648, h: 360 }
       };
     }
@@ -119,10 +124,11 @@
     });
   }
   var GADGETS = [
-    { id: "links", title: "My Sites", removable: false, locked: true, resizable: true, desc: "Your quick links and custom sites.", render: renderLinksBody },
-    { id: "clock", title: "Clock", removable: true, defaultOn: true, fit: true, desc: "Live clock with date.", render: renderClockBody },
-    { id: "weather", title: "Weather", removable: true, defaultOn: true, desc: "Current weather for your location.", render: renderWeatherBody },
-    { id: "speed", title: "Speedometer", removable: true, defaultOn: false, desc: "Current speed from GPS.", render: renderSpeedBody }
+    { id: "links", title: "My Sites", removable: false, locked: true, resizable: true, autofit: true, desc: "Your quick links and custom sites.", render: renderLinksBody },
+    { id: "clock", title: "Clock", removable: true, defaultOn: true, resizable: true, scale: true, refW: 320, refH: 168, desc: "Live clock with date.", render: renderClockBody },
+    { id: "weather", title: "Weather", removable: true, defaultOn: true, resizable: true, scale: true, refW: 300, refH: 200, desc: "Current weather for your location.", render: renderWeatherBody },
+    { id: "speed", title: "Speedometer", removable: true, defaultOn: false, resizable: true, scale: true, refW: 300, refH: 180, desc: "Current speed from GPS.", render: renderSpeedBody },
+    { id: "ai", title: "AI", removable: true, defaultOn: false, resizable: true, desc: "Chat with SEVT right on your homepage.", render: renderAiGadgetBody }
   ];
   function gadgetById(id) { for (var i = 0; i < GADGETS.length; i++) { if (GADGETS[i].id === id) return GADGETS[i]; } return null; }
   function gadgetVisible(id) {
@@ -136,6 +142,7 @@
       clock: { x: 24, y: 24, w: 320, h: 168 },
       weather: { x: 368, y: 24, w: 300, h: 200 },
       speed: { x: 24, y: 216, w: 300, h: 180 },
+      ai: { x: 368, y: 240, w: 320, h: 300 },
       links: { x: 24, y: 420, w: 648, h: 360 }
     };
   }
@@ -145,16 +152,42 @@
     el.id = "gadget-" + g.id;
     el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
     el.style.width = pos.w + "px"; el.style.height = pos.h + "px";
+    el._refW = g.refW; el._refH = g.refH; el._autofit = !!g.autofit; el._scale = !!g.scale;
+    var bodyCls = "g-body" + (g.scale ? " scale" : "") + (g.autofit ? " autofit" : "");
     el.innerHTML = '<div class="g-head"><span class="g-title">' + esc(g.title) + '</span>' +
       (g.removable ? '<button class="g-close" data-gid="' + g.id + '" aria-label="Remove">\u00d7</button>' : "") +
-      '</div><div class="g-body' + (g.fit ? " fit" : "") + '"></div>' +
+      '</div><div class="' + bodyCls + '"></div>' +
       (g.resizable ? '<div class="g-resize"></div>' : "");
     board.appendChild(el);
     g.render(el.querySelector(".g-body"));
     makeDraggable(el, g.id);
     if (g.resizable) makeResizable(el, g.id);
+    if (g.scale) applyGadgetScale(el);
+    if (g.autofit) fitLinksGadget(el);
     var xb = el.querySelector(".g-close");
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
+  }
+  function applyGadgetScale(el) {
+    var s = el.querySelector(".g-scale");
+    if (!s || !el._refW || !el._refH) return;
+    var scale = Math.min(el.offsetWidth / el._refW, el.offsetHeight / el._refH);
+    scale = Math.max(0.6, Math.min(4, scale));
+    s.style.transform = "scale(" + scale + ")";
+  }
+  function minGadgetHeight(el) {
+    var body = el.querySelector(".g-body"), head = el.querySelector(".g-head");
+    if (!body) return 140;
+    return (head ? head.offsetHeight : 0) + body.scrollHeight + 2;
+  }
+  function fitLinksGadget(el) {
+    var need = minGadgetHeight(el);
+    if (need > el.offsetHeight) {
+      el.style.height = need + "px";
+      layout = layout || defaultLayout();
+      layout.links = layout.links || {};
+      layout.links.h = need;
+      saveLayout();
+    }
   }
   function snap(v) { return Math.round(v / GRID) * GRID; }
   function clampVal(v, min, max) { return Math.max(min, Math.min(max, v)); }
@@ -208,17 +241,21 @@
       var bw = board.clientWidth, bh = board.clientHeight;
       var x = parseFloat(el.style.left) || 0, y = parseFloat(el.style.top) || 0;
       var w = clampVal(ow + (e.clientX - sx), 220, Math.max(220, bw - x));
-      var h = clampVal(oh + (e.clientY - sy), 140, Math.max(140, bh - y));
       el.style.width = w + "px";
+      var minH = el._autofit ? minGadgetHeight(el) : 140;
+      var h = clampVal(oh + (e.clientY - sy), minH, Math.max(minH, bh - y));
       el.style.height = h + "px";
+      if (el._scale) applyGadgetScale(el);
     });
     function endResize() {
       if (!resizing) return;
       resizing = false;
       var w = snap(Math.max(220, el.offsetWidth));
-      var h = snap(Math.max(140, el.offsetHeight));
+      var h = snap(Math.max(el._autofit ? minGadgetHeight(el) : 140, el.offsetHeight));
       el.style.width = w + "px";
       el.style.height = h + "px";
+      if (el._scale) applyGadgetScale(el);
+      if (el._autofit) fitLinksGadget(el);
       placeAndResolve(el);
       if (!layout) layout = defaultLayout();
       layout[id] = layout[id] || {};
@@ -274,7 +311,7 @@
     if (sb && currentUser) saveSettings();
   }
   function renderClockBody(body) {
-    body.innerHTML = '<div class="g-clock"><div class="t" id="gClockTime">--:--</div><div class="d" id="gClockDate">—</div></div>';
+    body.innerHTML = '<div class="g-scale"><div class="g-clock"><div class="t" id="gClockTime">--:--</div><div class="d" id="gClockDate">—</div></div></div>';
     updateGadgetClock();
   }
   function updateGadgetClock() {
@@ -286,7 +323,7 @@
     if (d) d.textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   }
   function renderSpeedBody(body) {
-    body.innerHTML = '<div class="g-speed"><div class="v" id="gSpeedVal">--</div><div class="u">' + (speedUnit === "mph" ? "mph" : "km/h") + '</div></div>';
+    body.innerHTML = '<div class="g-scale"><div class="g-speed"><div class="v" id="gSpeedVal">--</div><div class="u">' + (speedUnit === "mph" ? "mph" : "km/h") + '</div></div></div>';
     if (!navigator.geolocation) return;
     if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
     gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
@@ -297,7 +334,7 @@
   }
   var WMO_TEXT = { 0: "Clear", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Showers", 95: "Thunderstorm", 96: "Storm", 99: "Storm" };
   function renderWeatherBody(body) {
-    body.innerHTML = '<div class="g-weather"><div class="temp" id="gwTemp">--°</div><div class="cond" id="gwCond">Loading…</div><div class="place" id="gwPlace"></div></div>';
+    body.innerHTML = '<div class="g-scale"><div class="g-weather"><div class="temp" id="gwTemp">--°</div><div class="cond" id="gwCond">Loading…</div><div class="place" id="gwPlace"></div></div></div>';
     if (!navigator.geolocation) { var c0 = $("#gwCond"); if (c0) c0.textContent = "GPS unavailable"; return; }
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude.toFixed(4), lon = pos.coords.longitude.toFixed(4);
@@ -317,13 +354,24 @@
     var hidden = hiddenDefaults || [];
     var items = DEFAULT_LINKS.filter(function (l) { return hidden.indexOf(l.id) === -1; }).map(function (l) { return { id: l.id, name: l.name, url: l.url, def: true }; })
       .concat(customSites.map(function (s, i) { return { id: s.id || ("c" + i), name: s.name, url: s.url, def: false, idx: i }; }));
+    items.sort(function (a, b) { return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()); });
+    if (linkOrder && linkOrder.length) {
+      var ord = {};
+      linkOrder.forEach(function (id, i) { ord[id] = i; });
+      items.sort(function (a, b) {
+        var ia = ord[a.id] !== undefined ? ord[a.id] : 99999;
+        var ib = ord[b.id] !== undefined ? ord[b.id] : 99999;
+        if (ia !== ib) return ia - ib;
+        return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase());
+      });
+    }
     var html = currentUser ? "" : '<p class="gadget-hint" style="color:var(--muted);font-size:.8rem;margin:0 0 12px">Sign in to customize your sites.</p>';
     html += '<div class="links">';
     items.forEach(function (it) {
       var domain = domainOf(it.url);
       var logo = domain ? '<span class="lico"><img src="' + faviconFor(domain) + '" alt=""></span>' : '<span class="lico">' + esc(String(it.name).charAt(0)) + '</span>';
       var x = currentUser ? '<button class="x" data-rm="' + esc(it.id) + '" data-def="' + (it.def ? "1" : "0") + '" aria-label="Remove">\u00d7</button>' : "";
-      html += '<a class="link-chip" data-url="' + esc(it.url) + '" data-name="' + esc(it.name) + '">' + x + logo + '<span class="lname">' + esc(it.name) + '</span></a>';
+      html += '<a class="link-chip" data-id="' + esc(it.id) + '" data-url="' + esc(it.url) + '" data-name="' + esc(it.name) + '">' + x + logo + '<span class="lname">' + esc(it.name) + '</span></a>';
     });
     if (currentUser) html += '<button class="add-chip" id="addLink">+ Add site</button>';
     html += '</div>';
@@ -331,6 +379,7 @@
     Array.prototype.forEach.call(body.querySelectorAll(".link-chip"), function (a) {
       a.addEventListener("click", function (e) {
         if (e.target.closest && e.target.closest(".x")) return;
+        if (linkDrag && linkDrag.moved) { linkDrag.moved = false; return; }
         openExternal(a.getAttribute("data-url"), a.getAttribute("data-name"));
       });
     });
@@ -348,6 +397,140 @@
       });
     });
     var a2 = body.querySelector("#addLink"); if (a2) a2.addEventListener("click", function () { openAddSite(); });
+    makeLinksSortable(body);
+  }
+  function makeLinksSortable(body) {
+    if (!currentUser) return;
+    Array.prototype.forEach.call(body.querySelectorAll(".link-chip"), function (chip) {
+      chip.addEventListener("pointerdown", function (e) {
+        if (e.target.closest && e.target.closest(".x")) return;
+        linkDrag.active = true; linkDrag.moved = false; linkDrag.chip = chip;
+        chip.classList.add("dragging");
+        chip.style.pointerEvents = "none";
+        try { chip.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      });
+      chip.addEventListener("pointermove", function (e) {
+        if (linkDrag.chip !== chip || !linkDrag.active) return;
+        linkDrag.moved = true;
+        var els = document.elementsFromPoint(e.clientX, e.clientY);
+        for (var i = 0; i < els.length; i++) {
+          var t = els[i];
+          if (t.classList && t.classList.contains("link-chip") && t !== chip) {
+            var r = t.getBoundingClientRect();
+            var before = e.clientX < r.left + r.width / 2;
+            if (before) chip.parentNode.insertBefore(chip, t);
+            else chip.parentNode.insertBefore(chip, t.nextSibling);
+            break;
+          }
+        }
+      });
+      function end() {
+        if (linkDrag.chip !== chip) return;
+        chip.classList.remove("dragging");
+        chip.style.pointerEvents = "";
+        linkDrag.active = false;
+        linkDrag.chip = null;
+        persistLinkOrder(body);
+      }
+      chip.addEventListener("pointerup", end);
+      chip.addEventListener("pointercancel", end);
+    });
+  }
+  function persistLinkOrder(body) {
+    var order = [];
+    Array.prototype.forEach.call(body.querySelectorAll(".link-chip"), function (ch) { order.push(ch.getAttribute("data-id")); });
+    linkOrder = order;
+    try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+  }
+  function renderAiGadgetBody(body) {
+    var mode = aiGadgetMode || "chat";
+    var micSvg = '<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>';
+    if (mode === "button") {
+      body.innerHTML =
+        '<div class="g-ai">' +
+        '<button class="ai-talk" id="gAiTalk" aria-label="Talk">' + micSvg + '</button>' +
+        '<div class="ai-bubble" id="gAiBubble">Tap to talk</div>' +
+        '<div class="ai-modes"><button data-aimode="chat">Chat</button><button data-aimode="button" class="active">Button</button></div>' +
+        '</div>';
+    } else {
+      body.innerHTML =
+        '<div class="g-ai">' +
+        '<div class="ai-log" id="gAiLog"></div>' +
+        '<div class="ai-input"><input class="input" id="gAiInput" placeholder="Ask SEVT…"><button class="mic" id="gAiMic" aria-label="Voice">' + micSvg + '</button><button class="btn primary" id="gAiSend">Send</button></div>' +
+        '<div class="ai-modes"><button data-aimode="chat" class="active">Chat</button><button data-aimode="button">Button</button></div>' +
+        '</div>';
+    }
+    wireAiGadget(body);
+  }
+  function wireAiGadget(body) {
+    Array.prototype.forEach.call(body.querySelectorAll("[data-aimode]"), function (b) {
+      b.addEventListener("click", function () { setAiGadgetMode(b.getAttribute("data-aimode")); });
+    });
+    var send = body.querySelector("#gAiSend");
+    if (send) send.addEventListener("click", gAiSend);
+    var input = body.querySelector("#gAiInput");
+    if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") gAiSend(); });
+    var mic = body.querySelector("#gAiMic");
+    if (mic) mic.addEventListener("click", function () { gAiVoice(mic); });
+    var talk = body.querySelector("#gAiTalk");
+    if (talk) talk.addEventListener("click", function () { gAiTalk(talk); });
+  }
+  function setAiGadgetMode(mode) {
+    aiGadgetMode = mode === "button" ? "button" : "chat";
+    try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    if (state.view === "home") renderHome();
+    renderGadgetList();
+  }
+  function gAiLogMsg(role, text) {
+    var log = $("#gAiLog"); if (!log) return;
+    var m = document.createElement("div");
+    m.className = "msg " + role;
+    m.textContent = text;
+    log.appendChild(m);
+    log.scrollTop = log.scrollHeight;
+  }
+  function gAiBotEl() {
+    var bot = document.createElement("div");
+    bot.className = "msg bot";
+    var log = $("#gAiLog");
+    if (log) { log.appendChild(bot); log.scrollTop = log.scrollHeight; }
+    bot.textContent = "…";
+    return bot;
+  }
+  function gAiSend() {
+    var input = $("#gAiInput"); if (!input) return;
+    var t = input.value.trim(); if (!t) return;
+    input.value = "";
+    gAiLogMsg("user", t);
+    respond(t, gAiBotEl());
+  }
+  function gAiVoice(btn) {
+    listenToAi(function (t) {
+      gAiLogMsg("user", t);
+      respond(t, gAiBotEl());
+    }, btn);
+  }
+  function gAiTalk(btn) {
+    var bubble = $("#gAiBubble");
+    if (bubble) bubble.textContent = "Listening…";
+    listenToAi(function (t) {
+      if (bubble) bubble.textContent = "…";
+      respond(t, bubble);
+    }, btn);
+  }
+  function listenToAi(onResult, btn) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast("Voice not supported in this browser"); return; }
+    var rec = new SR();
+    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
+    if (btn) btn.classList.add("listening");
+    rec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
+    rec.onerror = function () { toast("Voice error"); };
+    rec.onend = function () { if (btn) btn.classList.remove("listening"); };
+    rec.start();
   }
 
   function openItem(it) {
@@ -484,11 +667,13 @@
   function renderNavigate() {
     var c = $("#view-navigate");
     c.innerHTML =
+      '<div class="nav-top">' +
       '<div class="head"><h1>GPS</h1><span class="sub">OpenStreetMap inside SEVT</span></div>' +
       '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…">' +
       '<button class="btn primary" id="mapGo">Search</button>' +
       '<button class="btn" id="mapRoute">Route from here</button>' +
       '<button class="btn" id="mapGoogle">Use Google Map</button></div>' +
+      '</div>' +
       '<div class="map-wrap"><div id="mapCanvas"></div></div>';
     initNavMap();
     $("#mapGo").addEventListener("click", function () { geocode($("#mapQuery").value); });
@@ -598,6 +783,55 @@
   function setDestination(addr) {
     switchView("navigate");
     setTimeout(function () { var i = $("#mapQuery"); if (i) { i.value = addr; geocode(addr); } }, 40);
+  }
+
+  /* ---------- Phone share -> Tesla (Supabase Realtime) ---------- */
+  function handleNavRequest(row) {
+    if (!row) return;
+    switchView("navigate");
+    setTimeout(function () {
+      var origin = (row.origin_lat != null && row.origin_lon != null) ? { lat: row.origin_lat, lon: row.origin_lon } : null;
+      var dest = (row.lat != null && row.lon != null) ? { lat: row.lat, lon: row.lon } : null;
+      var label = row.label || "";
+      if (origin && dest) {
+        setDest(dest.lat, dest.lon, label);
+        drawRoute(origin, dest);
+        toast("Route received from phone");
+      } else if (dest) {
+        setDest(dest.lat, dest.lon, label);
+        toast("Destination received from phone");
+      } else if (row.url) {
+        resolveSharedUrl(row.url, label);
+        toast("Destination received from phone");
+      } else if (label) {
+        var q = $("#mapQuery"); if (q) q.value = label;
+        geocode(label);
+        toast("Destination received from phone");
+      }
+    }, 220);
+  }
+  function resolveSharedUrl(url, label) {
+    var m = String(url).match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (m) { setDest(parseFloat(m[1]), parseFloat(m[2]), label || ""); return; }
+    var q = null;
+    try { q = new URL(url).searchParams.get("q"); } catch (e) {}
+    if (q) { var i = $("#mapQuery"); if (i) i.value = q; geocode(q); return; }
+    var place = String(url).match(/\/place\/([^/@]+)/);
+    if (place) { var nm = decodeURIComponent(place[1]).replace(/\+/g, " "); var p = $("#mapQuery"); if (p) p.value = nm; geocode(nm); return; }
+    if (label) { var l = $("#mapQuery"); if (l) l.value = label; geocode(label); }
+    else toast("Couldn\u2019t read that link \u2014 open it manually in Search.");
+  }
+  function subscribeNav() {
+    if (!sb || !currentUser) return;
+    unsubscribeNav();
+    navChannel = sb.channel("sevt-nav-" + currentUser.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "nav_requests", filter: "user_id=eq." + currentUser.id }, function (payload) {
+        handleNavRequest(payload.new);
+      })
+      .subscribe();
+  }
+  function unsubscribeNav() {
+    if (navChannel) { try { sb.removeChannel(navChannel); } catch (e) {} navChannel = null; }
   }
 
   /* ---------- Car (GPS dashboard) ---------- */
@@ -1276,10 +1510,12 @@
         loadProfile();
         loadSettings();
         loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
+        if (currentUser) subscribeNav(); else unsubscribeNav();
       });
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
         updateAuthUI();
+        if (currentUser) subscribeNav(); else unsubscribeNav();
         return Promise.all([loadProfile(), loadSettings(), loadSites()]);
       }).catch(function () { currentUser = null; updateAuthUI(); return loadSites(); });
     }
@@ -1337,6 +1573,8 @@
         if (d.layout) { layout = d.layout; try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {} }
         if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
         if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
+        if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
+        if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
         updateAuthUI();
       }).catch(function () {});
     }
@@ -1344,7 +1582,7 @@
   }
   function saveSettings() {
     if (sb && currentUser) {
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }

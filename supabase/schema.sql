@@ -109,3 +109,42 @@ returns text language sql security definer set search_path = public as $$
   select username from public.profiles where lower(email) = lower(mail) limit 1;
 $$;
 grant execute on function public.username_for_email(text) to anon, authenticated;
+
+-- ---------- NAV REQUESTS (phone -> Tesla browser, realtime) ----------
+create table if not exists public.nav_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null default 'place',
+  label text,
+  url text,
+  lat double precision,
+  lon double precision,
+  origin_lat double precision,
+  origin_lon double precision,
+  created_at timestamptz not null default now()
+);
+
+alter table public.nav_requests enable row level security;
+
+drop policy if exists "nav_requests_select_own" on public.nav_requests;
+create policy "nav_requests_select_own" on public.nav_requests
+  for select using (auth.uid() = user_id);
+
+drop policy if exists "nav_requests_insert_own" on public.nav_requests;
+create policy "nav_requests_insert_own" on public.nav_requests
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "nav_requests_delete_own" on public.nav_requests;
+create policy "nav_requests_delete_own" on public.nav_requests
+  for delete using (auth.uid() = user_id);
+
+-- Enable realtime for phone -> car push
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'nav_requests'
+  ) then
+    alter publication supabase_realtime add table public.nav_requests;
+  end if;
+end $$;
