@@ -252,6 +252,28 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .settings-nav button.active{background:var(--panel2);color:var(--accent)}
 .settings-nav button:hover{background:var(--panel2);color:var(--text)}
 .settings-content{min-width:0}
+.avatar-xl{width:132px;height:132px;border-radius:50%;overflow:hidden;background:var(--panel2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:3rem}
+.avatar-xl img{width:100%;height:100%;object-fit:cover}
+.avatar-xl.rect{border-radius:18px}
+.ring{padding:4px;border-radius:50%;display:inline-flex}
+.ring.rect{border-radius:24px}
+.ring.ring-silver{background:linear-gradient(135deg,#e8edf2,#9aa4b2)}
+.ring.ring-gold{background:linear-gradient(135deg,#ffe08a,#f0a820)}
+.ring.ring-birthday{background:linear-gradient(135deg,#ff5c8a,#7ff0ea)}
+.badge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.badge-card{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:16px;text-align:center;opacity:.45}
+.badge-card.earned{opacity:1;border-color:var(--accent)}
+.badge-card .bi{width:54px;height:54px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;background:var(--bg2);border:2px solid var(--border)}
+.badge-card.earned .bi{border-color:var(--accent);box-shadow:0 0 16px rgba(240,168,32,.35)}
+.badge-card .bn{font-weight:600;font-size:.9rem}
+.badge-card .bd{color:var(--muted);font-size:.78rem;margin-top:4px;line-height:1.35}
+.acct-avatar{width:30px;height:30px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:var(--panel2);font-size:.9rem}
+.acct-avatar img{width:100%;height:100%;object-fit:cover}
+.acct-avatar.rect{border-radius:8px}
+.acct-avatar.small{width:24px;height:24px}
+.acct-avatar.large{width:38px;height:38px}
+.acct-btn{display:inline-flex;align-items:center;gap:8px}
+.acct-btn .acct-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
 @media (max-width:760px){.settings-layout{grid-template-columns:1fr}}
 
 [hidden]{display:none!important}
@@ -411,7 +433,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   <div class="bday-char">🎉</div>
 </div>
 
-<script src="src/supabase.min.js?v=5"></script>
-<script src="src/main.js?v=5"></script>
+<script src="src/supabase.min.js?v=7"></script>
+<script src="src/main.js?v=7"></script>
 </body>
 </html>

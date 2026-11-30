@@ -23,6 +23,10 @@
   var currentUser = null;
   var authMode = "signin";
   var timeFormat = localStorage.getItem("sevt.timeFormat") || "24h";
+  var speedUnit = localStorage.getItem("sevt.speedUnit") || "kmh";
+  var tempUnit = localStorage.getItem("sevt.tempUnit") || "C";
+  var avatarSize = localStorage.getItem("sevt.avatarSize") || "medium";
+  var avatarShape = localStorage.getItem("sevt.avatarShape") || "circle";
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -277,7 +281,7 @@
     var p = $("#carPane"); if (!p) return;
     if (carTab === "speed") {
       p.innerHTML = '<div class="panel"><div class="dash">' +
-        '<div class="speed"><span id="carSpeed">--</span><span class="u">km/h</span></div>' +
+        '<div class="speed"><span id="carSpeed">--</span><span class="u">' + (speedUnit === "mph" ? "mph" : "km/h") + '</span></div>' +
         '<div class="h" id="carHeading">Heading —</div>' +
         '<div class="row">' +
         '<div class="stat"><div class="k">Latitude</div><div class="v" id="carLat">—</div></div>' +
@@ -289,7 +293,7 @@
       if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
       watchId = navigator.geolocation.watchPosition(onCarPos, function () { setGps("", "No fix"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     } else if (carTab === "temp") {
-      p.innerHTML = '<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px">Temperature</h3><p style="color:var(--muted)">Cabin &amp; battery temperature need a live vehicle-data connection (S3XY Commander / Tesla BLE). This lights up once the car-data bridge is connected.</p></div>';
+      p.innerHTML = '<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px">Temperature (°' + tempUnit + ')</h3><p style="color:var(--muted)">Cabin &amp; battery temperature need a live vehicle-data connection (S3XY Commander / Tesla BLE). Shown in °' + tempUnit + '. This lights up once the car-data bridge is connected.</p></div>';
     } else {
       p.innerHTML = '<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px">Diagnostics</h3><p style="color:var(--muted)">Battery health, tire pressure and service codes need the car-data connection. Coming with the S3XY Commander integration.</p></div>';
     }
@@ -300,7 +304,7 @@
     setGps("ok", "GPS locked");
     var c = pos.coords;
     var speed = 0;
-    if (typeof c.speed === "number" && !isNaN(c.speed)) speed = c.speed * 3.6;
+    if (typeof c.speed === "number" && !isNaN(c.speed)) speed = c.speed * (speedUnit === "mph" ? 2.23694 : 3.6);
     $("#carSpeed").textContent = Math.max(0, Math.round(speed));
     if (typeof c.heading === "number" && !isNaN(c.heading) && c.heading >= 0) {
       var idx = Math.round(c.heading / 22.5) % 16;
@@ -521,6 +525,8 @@
 
   /* ---------- Settings ---------- */
   var settingsTab = "general";
+  var settingsTab = "general";
+  function sh(t) { return '<h2 style="font-size:1.1rem;margin-bottom:14px">' + t + '</h2>'; }
   function renderSettings() {
     var c = $("#view-settings");
     c.innerHTML =
@@ -529,7 +535,9 @@
       '<div class="settings-nav">' +
       settingsNavBtn("general", "General") +
       settingsNavBtn("profile", "Profile") +
+      settingsNavBtn("car", "EV Car") +
       settingsNavBtn("themes", "Themes") +
+      settingsNavBtn("badges", "Badges") +
       settingsNavBtn("ai", "AI Assistant") +
       settingsNavBtn("sites", "Custom sites") +
       settingsNavBtn("about", "About") +
@@ -546,68 +554,175 @@
   }
   function renderSettingsContent() {
     var d = $("#settingsContent"); if (!d) return;
-    if (settingsTab === "general") {
-      d.innerHTML =
-        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">General</h2>' +
-        '<div class="field"><label>Time format</label>' +
-        '<div style="display:flex;gap:10px"><button class="btn' + (timeFormat === "24h" ? " primary" : "") + '" id="tf24">24-hour</button><button class="btn' + (timeFormat === "12h" ? " primary" : "") + '" id="tf12">12-hour (AM/PM)</button></div></div>' +
-        '<button class="btn" id="genTheme">Open theme picker</button>' +
-        '</div>';
-      $("#tf24").addEventListener("click", function () { setTimeFormat("24h"); });
-      $("#tf12").addEventListener("click", function () { setTimeFormat("12h"); });
-      $("#genTheme").addEventListener("click", openTheme);
-    } else if (settingsTab === "profile") {
-      var av = currentProfile && currentProfile.avatar;
-      var avHtml = av ? avatarHtml(av) : "?";
-      d.innerHTML =
-        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Profile</h2>' +
-        '<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px"><div class="avatar-big">' + avHtml + '</div><div style="min-width:0"><div style="font-weight:700">' + esc((currentProfile && currentProfile.username) || "") + '</div><div style="color:var(--muted);font-size:.85rem">' + esc((currentUser && currentUser.email) || "") + '</div></div></div>' +
-        (currentUser ? '<button class="btn primary" id="openProf">Edit profile</button>' : '<div style="color:var(--muted)">Sign in to manage your profile.</div>') +
-        '</div>';
-      var op = $("#openProf"); if (op) op.addEventListener("click", openProfile);
-    } else if (settingsTab === "themes") {
-      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Theme</h2><div class="theme-grid" id="themeGrid2"></div></div>';
-      renderThemeGridInto("#themeGrid2");
-    } else if (settingsTab === "ai") {
-      var pr = aiCfg.provider || "openai";
-      var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
-      d.innerHTML =
-        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">AI Assistant</h2>' +
-        '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
-        '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
-        '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
-        '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
-        '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
-        '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across devices. Only enter it if you are comfortable with that.</div></div>';
-      $("#aiSave").addEventListener("click", function () {
-        aiCfg.provider = $("#aiProvider").value;
-        aiCfg.model = $("#aiModel").value.trim() || PROVIDERS[aiCfg.provider].model;
-        aiCfg.apiKey = $("#aiKey").value.trim();
-        aiCfg.baseUrl = $("#aiBase").value.trim();
-        save(LS_AI, aiCfg);
-        if (sb && currentUser) saveSettings();
-        toast("AI settings saved");
-      });
-      $("#aiClear").addEventListener("click", function () {
-        aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
-        save(LS_AI, aiCfg);
-        if (sb && currentUser) saveSettings();
-        renderSettings();
-        toast("AI settings cleared");
-      });
-    } else if (settingsTab === "sites") {
-      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Custom sites</h2><div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
-      $("#addSite").addEventListener("click", openAddSite);
-      renderSiteList();
-    } else {
-      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">About</h2><p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
+    if (settingsTab === "general") renderGeneralTab(d);
+    else if (settingsTab === "profile") renderProfileTab(d);
+    else if (settingsTab === "car") renderCarSettingsTab(d);
+    else if (settingsTab === "themes") { d.innerHTML = '<div class="panel">' + sh("Theme") + '<div class="theme-grid" id="themeGrid2"></div></div>'; renderThemeGridInto("#themeGrid2"); }
+    else if (settingsTab === "badges") renderBadgesTab(d);
+    else if (settingsTab === "ai") renderAiTab(d);
+    else if (settingsTab === "sites") renderSitesTab(d);
+    else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
+  }
+  function renderGeneralTab(d) {
+    d.innerHTML = '<div class="panel">' + sh("General") +
+      '<div class="field"><label>Time format</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (timeFormat === "24h" ? " primary" : "") + '" id="tf24">24-hour</button><button class="btn' + (timeFormat === "12h" ? " primary" : "") + '" id="tf12">12-hour (AM/PM)</button></div></div>' +
+      '<div class="field"><label>Avatar size (top bar)</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (avatarSize === "small" ? " primary" : "") + '" id="asS">Small</button><button class="btn' + (avatarSize === "medium" ? " primary" : "") + '" id="asM">Medium</button><button class="btn' + (avatarSize === "large" ? " primary" : "") + '" id="asL">Large</button></div></div>' +
+      '<div class="field"><label>Avatar shape</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (avatarShape === "circle" ? " primary" : "") + '" id="ashC">Circle</button><button class="btn' + (avatarShape === "rect" ? " primary" : "") + '" id="ashR">Rectangle</button></div></div>' +
+      '</div>';
+    $("#tf24").addEventListener("click", function () { setTimeFormat("24h"); });
+    $("#tf12").addEventListener("click", function () { setTimeFormat("12h"); });
+    $("#asS").addEventListener("click", function () { setAvatarSize("small"); });
+    $("#asM").addEventListener("click", function () { setAvatarSize("medium"); });
+    $("#asL").addEventListener("click", function () { setAvatarSize("large"); });
+    $("#ashC").addEventListener("click", function () { setAvatarShape("circle"); });
+    $("#ashR").addEventListener("click", function () { setAvatarShape("rect"); });
+  }
+  function renderCarSettingsTab(d) {
+    d.innerHTML = '<div class="panel">' + sh("EV Car") +
+      '<div class="field"><label>Speedometer unit</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (speedUnit === "kmh" ? " primary" : "") + '" id="suK">km/h</button><button class="btn' + (speedUnit === "mph" ? " primary" : "") + '" id="suM">mph</button></div></div>' +
+      '<div class="field"><label>Temperature unit</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (tempUnit === "C" ? " primary" : "") + '" id="tuC">°C</button><button class="btn' + (tempUnit === "F" ? " primary" : "") + '" id="tuF">°F</button></div></div>' +
+      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">These apply to the EV Car tab. More regional car settings (climate, diagnostics) come with the car-data integration.</div>' +
+      '</div>';
+    $("#suK").addEventListener("click", function () { setSpeedUnit("kmh"); });
+    $("#suM").addEventListener("click", function () { setSpeedUnit("mph"); });
+    $("#tuC").addEventListener("click", function () { setTempUnit("C"); });
+    $("#tuF").addEventListener("click", function () { setTempUnit("F"); });
+  }
+  function renderProfileTab(d) {
+    if (!currentUser) {
+      d.innerHTML = '<div class="panel">' + sh("Profile") +
+        '<p style="color:var(--muted);margin-bottom:16px">You are not signed in. Create an account or log in to set up your profile, avatar and badges.</p>' +
+        '<div style="display:flex;gap:10px"><button class="btn primary" id="pReg">Register</button><button class="btn" id="pLog">Log in</button></div></div>';
+      $("#pReg").addEventListener("click", function () { openAuth("signup"); });
+      $("#pLog").addEventListener("click", function () { openAuth("signin"); });
+      return;
     }
+    pfAvatar = (currentProfile && currentProfile.avatar) || AVATARS[0];
+    var ring = topBadgeRing();
+    var ringCls = ring ? "ring ring-" + ring : "";
+    if (avatarShape === "rect") ringCls += " rect";
+    d.innerHTML = '<div class="panel">' + sh("Profile") +
+      '<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px;flex-wrap:wrap">' +
+      '<span class="' + ringCls + '"><span class="avatar-xl' + (avatarShape === "rect" ? " rect" : "") + '" id="pfBig">' + avatarHtml(pfAvatar) + '</span></span>' +
+      '<div><label class="btn" style="cursor:pointer">Upload photo<input type="file" id="pfUpload" accept="image/*" hidden></label><div style="color:var(--muted);font-size:.8rem;margin-top:8px">or pick an avatar below</div></div>' +
+      '</div>' +
+      '<div class="avatar-grid" id="pfGrid" style="margin-bottom:16px"></div>' +
+      '<div class="field"><label>Username</label><input class="input" id="pfUsername" value="' + esc((currentProfile && currentProfile.username) || "") + '"></div>' +
+      '<div class="field"><label>Birthday</label><input class="input" id="pfBirthday" type="date" value="' + esc((currentProfile && currentProfile.birthday) || "") + '"></div>' +
+      '<div style="color:var(--muted);font-size:.82rem;margin-bottom:12px">Member since ' + (currentUser.created_at ? new Date(currentUser.created_at).toLocaleDateString() : "—") + '</div>' +
+      '<div id="pfErr" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:8px"></div>' +
+      '<button class="btn primary" id="pfSaveInline">Save profile</button></div>';
+    renderPfGridInline();
+    $("#pfUpload").addEventListener("change", function (e) { handleProfileUpload(e.target.files && e.target.files[0], function () { renderPfGridInline(); var big = $("#pfBig"); if (big) big.innerHTML = avatarHtml(pfAvatar); }); });
+    $("#pfSaveInline").addEventListener("click", saveProfileInline);
+  }
+  function renderPfGridInline() {
+    var g = $("#pfGrid"); if (!g) return;
+    g.innerHTML = "";
+    AVATARS.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "avatar-opt" + (a === pfAvatar ? " sel" : "");
+      b.innerHTML = avatarHtml(a);
+      b.addEventListener("click", function () { pfAvatar = a; renderPfGridInline(); var big = $("#pfBig"); if (big) big.innerHTML = avatarHtml(pfAvatar); });
+      g.appendChild(b);
+    });
+  }
+  function saveProfileInline() {
+    if (!sb || !currentUser) { $("#pfErr").textContent = "Not signed in."; return; }
+    var uname = $("#pfUsername").value.trim();
+    var bday = $("#pfBirthday").value || null;
+    if (!uname) { $("#pfErr").textContent = "Username can't be empty."; return; }
+    sb.from("profiles").update({ username: uname, avatar: pfAvatar, birthday: bday }).eq("id", currentUser.id).then(function (r) {
+      if (r.error) { $("#pfErr").textContent = r.error.message; return; }
+      sb.auth.updateUser({ data: { username: uname, avatar: pfAvatar, birthday: bday || "" } });
+      currentProfile = currentProfile || {};
+      currentProfile.username = uname; currentProfile.avatar = pfAvatar; currentProfile.birthday = bday; currentProfile.email = currentUser.email;
+      updateAuthUI();
+      toast("Profile saved");
+      renderSettingsContent();
+    }).catch(function (e) { $("#pfErr").textContent = e.message; });
+  }
+  function renderBadgesTab(d) {
+    if (!currentUser) {
+      d.innerHTML = '<div class="panel">' + sh("Badges") + '<p style="color:var(--muted);margin-bottom:16px">Sign in to see your badges. Badges are earned over time — registration milestones, birthdays and more — and appear as a frame around your profile picture.</p><button class="btn primary" id="bLog">Log in</button></div>';
+      $("#bLog").addEventListener("click", function () { openAuth("signin"); });
+      return;
+    }
+    var earned = badgesFor();
+    var any = false;
+    var cards = BADGE_DEFS.map(function (b) {
+      var isE = !!earned[b.id]; if (isE) any = true;
+      return '<div class="badge-card' + (isE ? " earned" : "") + '"><div class="bi">' + b.icon + '</div><div class="bn">' + esc(b.name) + '</div><div class="bd">' + esc(isE ? "Unlocked" : b.desc) + '</div></div>';
+    }).join("");
+    d.innerHTML = '<div class="panel">' + sh("Badges") +
+      (any ? '<p style="color:var(--muted);margin-bottom:14px">Your earned badges appear as a frame around your picture.</p>' :
+             '<p style="color:var(--muted);margin-bottom:14px">You don\u2019t have any badges yet. Here\u2019s how it works: stay registered to unlock milestone badges, and get the Birthday badge on your birthday. Badges stay locked until earned, then frame your picture.</p>') +
+      '<div class="badge-grid">' + cards + '</div></div>';
+  }
+  function renderAiTab(d) {
+    var pr = aiCfg.provider || "openai";
+    var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
+    d.innerHTML = '<div class="panel">' + sh("AI Assistant") +
+      '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
+      '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
+      '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
+      '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
+      '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
+      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across devices. Only enter it if you are comfortable with that.</div></div>';
+    $("#aiSave").addEventListener("click", function () {
+      aiCfg.provider = $("#aiProvider").value;
+      aiCfg.model = $("#aiModel").value.trim() || PROVIDERS[aiCfg.provider].model;
+      aiCfg.apiKey = $("#aiKey").value.trim();
+      aiCfg.baseUrl = $("#aiBase").value.trim();
+      save(LS_AI, aiCfg);
+      if (sb && currentUser) saveSettings();
+      toast("AI settings saved");
+    });
+    $("#aiClear").addEventListener("click", function () {
+      aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
+      save(LS_AI, aiCfg);
+      if (sb && currentUser) saveSettings();
+      renderSettings();
+      toast("AI settings cleared");
+    });
+  }
+  function renderSitesTab(d) {
+    d.innerHTML = '<div class="panel">' + sh("Custom sites") + '<div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
+    $("#addSite").addEventListener("click", openAddSite);
+    renderSiteList();
   }
   function setTimeFormat(f) {
     timeFormat = f;
     try { localStorage.setItem("sevt.timeFormat", f); } catch (e) {}
     if (sb && currentUser) saveSettings();
     tick();
+    renderSettingsContent();
+  }
+  function setAvatarSize(v) {
+    avatarSize = v;
+    try { localStorage.setItem("sevt.avatarSize", v); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    updateAuthUI();
+    renderSettingsContent();
+  }
+  function setAvatarShape(v) {
+    avatarShape = v;
+    try { localStorage.setItem("sevt.avatarShape", v); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    updateAuthUI();
+    renderSettingsContent();
+  }
+  function setSpeedUnit(v) {
+    speedUnit = v;
+    try { localStorage.setItem("sevt.speedUnit", v); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    renderSettingsContent();
+  }
+  function setTempUnit(v) {
+    tempUnit = v;
+    try { localStorage.setItem("sevt.tempUnit", v); } catch (e) {}
+    if (sb && currentUser) saveSettings();
     renderSettingsContent();
   }
   function renderThemeGridInto(sel) {
@@ -675,7 +790,7 @@
   }
 
   /* ---------- Avatars ---------- */
-  var AVATARS = ["assets/avatars/fox.svg", "assets/avatars/cat.svg", "assets/avatars/panda.svg", "assets/avatars/bear.svg", "assets/avatars/owl.svg", "assets/avatars/rabbit.svg"];
+  var AVATARS = ["assets/avatars/camel.jpg", "assets/avatars/lion.jpg", "assets/avatars/horse.jpg", "assets/avatars/wolf.jpg", "assets/avatars/alligator.jpg", "assets/avatars/ankylosaurus.jpg", "assets/avatars/oryx.jpg", "assets/avatars/arcticfox.jpg", "assets/avatars/baboon.jpg", "assets/avatars/cobra.jpg", "assets/avatars/falcon.jpg", "assets/avatars/elephant.jpg", "assets/avatars/rabbit.jpg", "assets/avatars/trex.jpg"];
   function isImgAvatar(a){ return !!a && (String(a).indexOf("data:")===0 || String(a).indexOf("assets/")===0 || String(a).indexOf("http")===0); }
   function avatarHtml(a){ return isImgAvatar(a) ? '<img src="'+a+'" alt="">' : esc(a||"?"); }
   var selectedAvatar = AVATARS[0];
@@ -752,10 +867,18 @@
       acct.hidden = !currentUser;
       if (currentUser) {
         var name = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email ? currentUser.email.split("@")[0] : "Account");
-        acct.textContent = name;
+        var av = currentProfile && currentProfile.avatar ? avatarHtml(currentProfile.avatar) : esc(String(name).charAt(0).toUpperCase());
+        acct.innerHTML = '<span class="acct-avatar ' + avatarSizeClass() + (avatarShape === "rect" ? " rect" : "") + '">' + av + '</span><span class="acct-name">' + esc(name) + '</span>';
+        var avEl = acct.querySelector(".acct-avatar");
+        var ring = topBadgeRing();
+        if (ring && avEl) {
+          var col = ring === "gold" ? "#f0a820" : (ring === "silver" ? "#cdd4dc" : "#ff5c8a");
+          avEl.style.boxShadow = "0 0 0 2px " + col;
+        }
       }
     }
   }
+  function avatarSizeClass() { return avatarSize === "small" ? " small" : (avatarSize === "large" ? " large" : ""); }
   function loadProfile() {
     if (sb && currentUser) {
       return sb.from("profiles").select("username,avatar,email,birthday").eq("id", currentUser.id).maybeSingle().then(function (r) {
@@ -775,13 +898,18 @@
         if (d.theme) applyTheme(d.theme);
         if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
         if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
+        if (d.speedUnit) { speedUnit = d.speedUnit; try { localStorage.setItem("sevt.speedUnit", speedUnit); } catch (e) {} }
+        if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
+        if (d.avatarSize) { avatarSize = d.avatarSize; try { localStorage.setItem("sevt.avatarSize", avatarSize); } catch (e) {} }
+        if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
+        updateAuthUI();
       }).catch(function () {});
     }
     return Promise.resolve();
   }
   function saveSettings() {
     if (sb && currentUser) {
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -947,6 +1075,7 @@
 
   /* ---------- Account menu + profile + birthday ---------- */
   function closeAcctMenu() { var m = $("#acctMenu"); if (m) m.hidden = true; }
+  function goToProfile() { settingsTab = "profile"; switchView("settings"); }
   function openAcctMenu() {
     if (!currentUser) { openAuth("signin"); return; }
     var m = $("#acctMenu");
@@ -973,7 +1102,7 @@
       btn.addEventListener("click", function () {
         var act = btn.getAttribute("data-act");
         closeAcctMenu();
-        if (act === "profile") openProfile();
+        if (act === "profile") goToProfile();
         else if (act === "themes") openTheme();
         else if (act === "settings") switchView("settings");
         else if (act === "signout") { if (sb) sb.auth.signOut(); toast("Signed out"); }
@@ -1009,19 +1138,19 @@
     var p = $("#pfAvatarPreview"); if (!p) return;
     p.innerHTML = avatarHtml(pfAvatar);
   }
-  function handleProfileUpload(file) {
+  function handleProfileUpload(file, cb) {
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function (e) {
       var img = new Image();
       img.onload = function () {
-        var size = 128, canvas = document.createElement("canvas");
+        var size = 256, canvas = document.createElement("canvas");
         canvas.width = size; canvas.height = size;
         var ctx = canvas.getContext("2d");
         var s = Math.min(img.width, img.height);
         ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-        pfAvatar = canvas.toDataURL("image/jpeg", 0.82);
-        renderPfAvatarGrid(); updatePfPreview();
+        pfAvatar = canvas.toDataURL("image/jpeg", 0.85);
+        if (cb) cb(); else { renderPfAvatarGrid(); updatePfPreview(); }
       };
       img.src = e.target.result;
     };
@@ -1125,6 +1254,34 @@
         t0 += n[1];
       });
     } catch (e) {}
+  }
+
+  /* ---------- Badges ---------- */
+  var BADGE_DEFS = [
+    { id: "member_6m", name: "6-Month Member", desc: "Registered for 6 months", icon: "\ud83c\udf96\ufe0f", ring: "silver" },
+    { id: "member_1y", name: "1-Year Member", desc: "Registered for 1 year", icon: "\ud83c\udfc5", ring: "gold" },
+    { id: "birthday", name: "Birthday", desc: "Unlocked on your birthday", icon: "\ud83c\udf82", ring: "birthday" }
+  ];
+  function badgesFor() {
+    var earned = {};
+    if (currentUser && currentUser.created_at) {
+      var months = (Date.now() - new Date(currentUser.created_at).getTime()) / (1000 * 60 * 60 * 24 * 30.44);
+      if (months >= 12) earned.member_1y = true;
+      if (months >= 6) earned.member_6m = true;
+    }
+    if (currentProfile && currentProfile.birthday) {
+      var p = String(currentProfile.birthday).split("-");
+      var now = new Date();
+      if (p.length >= 3 && (now.getMonth() + 1) === parseInt(p[1], 10) && now.getDate() === parseInt(p[2], 10)) earned.birthday = true;
+    }
+    return earned;
+  }
+  function topBadgeRing() {
+    var e = badgesFor();
+    if (e.member_1y) return "gold";
+    if (e.birthday) return "birthday";
+    if (e.member_6m) return "silver";
+    return null;
   }
 
   /* ---------- Boot ---------- */
