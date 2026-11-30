@@ -48,6 +48,7 @@
   var navChannel = null;
   var linkDrag = { active: false, moved: false, chip: null };
   var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
+  var aiRec = null, aiRecBtn = null;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -180,6 +181,10 @@
     var s = Math.min(bw / sw, bh / sh);
     s = Math.max(0.5, Math.min(4, s));
     scaleEl.style.transform = "scale(" + s + ")";
+  }
+  function refitGadgetFromBody(body) {
+    var el = body && body.closest ? body.closest(".gadget") : null;
+    if (el && el._scale) applyGadgetScale(el);
   }
   function minGadgetHeight(el) {
     var body = el.querySelector(".g-body"), head = el.querySelector(".g-head");
@@ -458,20 +463,21 @@
   var WMO_TEXT = { 0: "Clear", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Showers", 95: "Thunderstorm", 96: "Storm", 99: "Storm" };
   function renderWeatherBody(body) {
     body.innerHTML = '<div class="g-scale"><div class="g-weather"><div class="temp" id="gwTemp">--°</div><div class="cond" id="gwCond">Loading…</div><div class="place" id="gwPlace"></div></div></div>';
-    if (!navigator.geolocation) { var c0 = $("#gwCond"); if (c0) c0.textContent = "GPS unavailable"; return; }
+    if (!navigator.geolocation) { var c0 = $("#gwCond"); if (c0) c0.textContent = "GPS unavailable"; refitGadgetFromBody(body); return; }
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude.toFixed(4), lon = pos.coords.longitude.toFixed(4);
       fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current_weather=true&timezone=auto")
         .then(function (r) { return r.json(); }).then(function (d) {
           var cw = d.current_weather;
-          if (!cw) { var cx = $("#gwCond"); if (cx) cx.textContent = "No data"; return; }
+          if (!cw) { var cx = $("#gwCond"); if (cx) cx.textContent = "No data"; refitGadgetFromBody(body); return; }
           var val = tempUnit === "F" ? Math.round(cw.temperature * 9 / 5 + 32) : Math.round(cw.temperature);
           var tp = $("#gwTemp"); if (tp) tp.textContent = val + "°" + tempUnit;
           var code = cw.weathercode != null ? cw.weathercode : cw.weather_code;
           var cn = $("#gwCond"); if (cn) cn.textContent = WMO_TEXT[code] || "—";
           var pl = $("#gwPlace"); if (pl) pl.textContent = lat + ", " + lon;
-        }).catch(function () { var ce = $("#gwCond"); if (ce) ce.textContent = "Weather unavailable"; });
-    }, function () { var cd = $("#gwCond"); if (cd) cd.textContent = "Enable location"; }, { enableHighAccuracy: true, timeout: 15000 });
+          refitGadgetFromBody(body);
+        }).catch(function () { var ce = $("#gwCond"); if (ce) ce.textContent = "Weather unavailable"; refitGadgetFromBody(body); });
+    }, function () { var cd = $("#gwCond"); if (cd) cd.textContent = "Enable location"; refitGadgetFromBody(body); }, { enableHighAccuracy: true, timeout: 15000 });
   }
   function renderLinksBody(body) {
     var hidden = hiddenDefaults || [];
@@ -638,22 +644,30 @@
   }
   function gAiTalk(btn) {
     var bubble = $("#gAiBubble");
-    if (bubble) bubble.textContent = "Listening…";
-    listenToAi(function (t) {
-      if (bubble) bubble.textContent = "…";
+    var started = listenToAi(function (t) {
+      if (bubble) bubble.textContent = "\u2026";
       respond(t, bubble);
     }, btn);
+    if (bubble) bubble.textContent = started ? "Listening\u2026" : "Tap to talk";
   }
   function listenToAi(onResult, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { toast("Voice not supported in this browser"); return; }
-    var rec = new SR();
-    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
+    if (!SR) { toast("Voice not supported in this browser"); return false; }
+    if (aiRec) {
+      try { aiRec.stop(); } catch (e) {}
+      aiRec = null;
+      if (aiRecBtn) { aiRecBtn.classList.remove("listening"); aiRecBtn = null; }
+      return false;
+    }
+    aiRec = new SR();
+    aiRecBtn = btn;
+    aiRec.lang = "en-US"; aiRec.interimResults = false; aiRec.maxAlternatives = 1;
     if (btn) btn.classList.add("listening");
-    rec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
-    rec.onerror = function () { toast("Voice error"); };
-    rec.onend = function () { if (btn) btn.classList.remove("listening"); };
-    rec.start();
+    aiRec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
+    aiRec.onerror = function () { toast("Voice error"); };
+    aiRec.onend = function () { if (aiRecBtn) aiRecBtn.classList.remove("listening"); aiRec = null; aiRecBtn = null; };
+    aiRec.start();
+    return true;
   }
 
   function openItem(it) {
