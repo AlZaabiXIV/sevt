@@ -622,6 +622,7 @@
       return sb.from("profiles").select("username,avatar,email,birthday").eq("id", currentUser.id).maybeSingle().then(function (r) {
         currentProfile = r.data || { username: (currentUser.email || "").split("@")[0], avatar: null, email: currentUser.email };
         updateAuthUI();
+        checkBirthday();
       }).catch(function () { currentProfile = null; updateAuthUI(); });
     }
     currentProfile = null;
@@ -687,7 +688,7 @@
 
     var sIn = $("#signinBtn"); if (sIn) sIn.addEventListener("click", function () { openAuth("signin"); });
     var sUp = $("#signupBtn"); if (sUp) sUp.addEventListener("click", function () { openAuth("signup"); });
-    var acct = $("#accountBtn"); if (acct) acct.addEventListener("click", openAccount);
+    var acct = $("#accountBtn"); if (acct) acct.addEventListener("click", openAcctMenu);
 
     var c1 = $("#authCancel"); if (c1) c1.addEventListener("click", closeAuth);
     var c2 = $("#authCancel2"); if (c2) c2.addEventListener("click", closeAuth);
@@ -701,6 +702,17 @@
     var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
     var am = $("#authModal"); if (am) am.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
     var af = $("#suAvatarFile"); if (af) af.addEventListener("change", function (e) { handleAvatarUpload(e.target.files && e.target.files[0]); });
+
+    var pfClose = $("#pfCancel"); if (pfClose) pfClose.addEventListener("click", function () { $("#profileModal").hidden = true; });
+    var pfSave = $("#pfSave"); if (pfSave) pfSave.addEventListener("click", saveProfile);
+    var pfFile = $("#pfAvatarFile"); if (pfFile) pfFile.addEventListener("change", function (e) { handleProfileUpload(e.target.files && e.target.files[0]); });
+    var bClose = $("#bdayClose"); if (bClose) bClose.addEventListener("click", stopBday);
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.closest && (t.closest("#acctMenu") || t.closest("#accountBtn"))) return;
+      closeAcctMenu();
+    });
+    window.addEventListener("resize", closeAcctMenu);
   }
   function openAuth(mode) {
     $("#authErr").textContent = "";
@@ -790,6 +802,189 @@
       if (r.data) toast("Your username is: " + r.data);
       else toast("No account found for that email.");
     }).catch(function () { toast("Lookup failed."); });
+  }
+
+  /* ---------- Account menu + profile + birthday ---------- */
+  function closeAcctMenu() { var m = $("#acctMenu"); if (m) m.hidden = true; }
+  function openAcctMenu() {
+    if (!currentUser) { openAuth("signin"); return; }
+    var m = $("#acctMenu");
+    var name = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email || "");
+    var av = currentProfile && currentProfile.avatar ? currentProfile.avatar : "";
+    var avHtml = String(av).indexOf("data:") === 0 ? '<img src="' + av + '" style="width:100%;height:100%;object-fit:cover">' : (av || "?");
+    m.innerHTML =
+      '<div class="acct-menu-head"><div class="avatar-big">' + avHtml + '</div><div class="meta"><div class="n">' + esc(name) + '</div><div class="e">' + esc(currentUser.email || "") + '</div></div></div>' +
+      '<button type="button" data-act="profile">Profile</button>' +
+      '<button type="button" data-act="themes">Themes</button>' +
+      '<button type="button" data-act="settings">Settings</button>' +
+      '<div class="sep"></div>' +
+      '<button type="button" data-act="signout" class="danger">Sign out</button>';
+    m.hidden = false;
+    var b = $("#accountBtn");
+    if (b) {
+      var r = b.getBoundingClientRect();
+      var mw = m.offsetWidth;
+      var left = Math.max(12, Math.min(r.right - mw, window.innerWidth - mw - 12));
+      m.style.left = left + "px";
+      m.style.top = (r.bottom + 8) + "px";
+    }
+    Array.prototype.forEach.call(m.querySelectorAll("button[data-act]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var act = btn.getAttribute("data-act");
+        closeAcctMenu();
+        if (act === "profile") openProfile();
+        else if (act === "themes") openTheme();
+        else if (act === "settings") switchView("settings");
+        else if (act === "signout") { if (sb) sb.auth.signOut(); toast("Signed out"); }
+      });
+    });
+  }
+
+  var pfAvatar = "";
+  function openProfile() {
+    if (!currentUser) { openAuth("signin"); return; }
+    $("#pfErr").textContent = "";
+    pfAvatar = (currentProfile && currentProfile.avatar) || AVATARS[0];
+    $("#pfUsername").value = (currentProfile && currentProfile.username) || "";
+    $("#pfBirthday").value = (currentProfile && currentProfile.birthday) || "";
+    $("#pfSince").textContent = currentUser.created_at ? new Date(currentUser.created_at).toLocaleDateString() : "—";
+    renderPfAvatarGrid();
+    updatePfPreview();
+    $("#profileModal").hidden = false;
+  }
+  function renderPfAvatarGrid() {
+    var g = $("#pfAvatarGrid"); if (!g) return;
+    g.innerHTML = "";
+    AVATARS.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "avatar-opt" + (a === pfAvatar ? " sel" : "");
+      b.textContent = a;
+      b.addEventListener("click", function () { pfAvatar = a; renderPfAvatarGrid(); updatePfPreview(); });
+      g.appendChild(b);
+    });
+  }
+  function updatePfPreview() {
+    var p = $("#pfAvatarPreview"); if (!p) return;
+    if (String(pfAvatar).indexOf("data:") === 0) p.innerHTML = '<img src="' + pfAvatar + '">';
+    else p.textContent = pfAvatar || "?";
+  }
+  function handleProfileUpload(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      var img = new Image();
+      img.onload = function () {
+        var size = 128, canvas = document.createElement("canvas");
+        canvas.width = size; canvas.height = size;
+        var ctx = canvas.getContext("2d");
+        var s = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        pfAvatar = canvas.toDataURL("image/jpeg", 0.82);
+        renderPfAvatarGrid(); updatePfPreview();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function saveProfile() {
+    if (!sb || !currentUser) { $("#pfErr").textContent = "Not signed in."; return; }
+    var uname = $("#pfUsername").value.trim();
+    var bday = $("#pfBirthday").value || null;
+    if (!uname) { $("#pfErr").textContent = "Username can't be empty."; return; }
+    sb.from("profiles").update({ username: uname, avatar: pfAvatar, birthday: bday }).eq("id", currentUser.id).then(function (r) {
+      if (r.error) { $("#pfErr").textContent = r.error.message; return; }
+      sb.auth.updateUser({ data: { username: uname, avatar: pfAvatar, birthday: bday || "" } });
+      currentProfile = currentProfile || {};
+      currentProfile.username = uname;
+      currentProfile.avatar = pfAvatar;
+      currentProfile.birthday = bday;
+      currentProfile.email = currentUser.email;
+      $("#profileModal").hidden = true;
+      updateAuthUI();
+      toast("Profile saved");
+      checkBirthday();
+    }).catch(function (e) { $("#pfErr").textContent = e.message; });
+  }
+
+  var bdayShown = false, bdayRAF = null, bdayAudio = null;
+  function checkBirthday() {
+    if (bdayShown) return;
+    if (!currentProfile || !currentProfile.birthday) return;
+    var p = String(currentProfile.birthday).split("-");
+    if (p.length < 3) return;
+    var now = new Date();
+    var m = parseInt(p[1], 10), d = parseInt(p[2], 10), y = parseInt(p[0], 10);
+    if (now.getMonth() + 1 === m && now.getDate() === d) {
+      bdayShown = true;
+      var age = now.getFullYear() - y;
+      var name = currentProfile.username || (currentUser && currentUser.email ? currentUser.email.split("@")[0] : "friend");
+      startBday(name, age);
+    }
+  }
+  function startBday(name, age) {
+    var ov = $("#bdayOverlay"); if (!ov) return;
+    $("#bdayName").textContent = name;
+    $("#bdayAge").textContent = age > 0 ? ("You are " + age + " today! \ud83c\udf88") : "Have a wonderful day!";
+    ov.hidden = false;
+    fireworks();
+    playBirthdaySong();
+  }
+  function stopBday() {
+    var ov = $("#bdayOverlay"); if (ov) ov.hidden = true;
+    if (bdayRAF) { cancelAnimationFrame(bdayRAF); bdayRAF = null; }
+    if (bdayAudio) { try { bdayAudio.close(); } catch (e) {} bdayAudio = null; }
+  }
+  function fireworks() {
+    var canvas = $("#bdayCanvas"); if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    var parts = [];
+    function spawn() {
+      var x = Math.random() * canvas.width, y = Math.random() * canvas.height * 0.6;
+      var hue = Math.floor(Math.random() * 360);
+      for (var i = 0; i < 40; i++) {
+        var a = Math.random() * Math.PI * 2, sp = Math.random() * 4 + 1;
+        parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 60 + Math.random() * 40, hue: hue });
+      }
+    }
+    var t = 0;
+    function loop() {
+      ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (t % 30 === 0) spawn();
+      t++;
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life -= 1;
+        if (p.life <= 0) { parts.splice(i, 1); continue; }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        ctx.fillStyle = "hsla(" + p.hue + ",100%," + Math.min(70, p.life) + "%,0.9)";
+        ctx.fill();
+      }
+      bdayRAF = requestAnimationFrame(loop);
+    }
+    loop();
+  }
+  function playBirthdaySong() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      bdayAudio = new AC();
+      var ctx = bdayAudio;
+      var notes = [[392,.4],[392,.2],[440,.6],[392,.6],[523,.6],[494,1.0],[392,.4],[392,.2],[440,.6],[392,.6],[587,.6],[523,1.0],[392,.4],[392,.2],[784,.6],[659,.6],[523,.6],[494,.6],[440,.9],[698,.4],[698,.2],[659,.6],[523,.6],[587,.6],[523,1.0]];
+      var t0 = ctx.currentTime + 0.1;
+      notes.forEach(function (n) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "triangle"; o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1]);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0); o.stop(t0 + n[1] + 0.02);
+        t0 += n[1];
+      });
+    } catch (e) {}
   }
 
   /* ---------- Boot ---------- */
