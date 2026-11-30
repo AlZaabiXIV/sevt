@@ -47,6 +47,7 @@
   var aiGadgetMode = localStorage.getItem("sevt.aiGadgetMode") || "chat";
   var navChannel = null;
   var linkDrag = { active: false, moved: false, chip: null };
+  var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -72,6 +73,7 @@
     }
     $("#clockDate").textContent = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
     updateGadgetClock();
+    updateEvc();
   }
   setInterval(tick, 1000); tick();
 
@@ -112,7 +114,7 @@
       layout = {
         clock: { x: 24, y: 24, w: 320, h: 168 },
         weather: { x: Math.max(24, snap(bw - 324)), y: 24, w: 300, h: 200 },
-        speed: { x: 24, y: 216, w: 300, h: 180 },
+        speed: { x: 24, y: 216, w: 460, h: 380 },
         ai: { x: 368, y: 240, w: 320, h: 300 },
         links: { x: Math.max(24, snap((bw - 648) / 2)), y: Math.max(24, snap(bh - 384)), w: 648, h: 360 }
       };
@@ -141,7 +143,7 @@
     return {
       clock: { x: 24, y: 24, w: 320, h: 168 },
       weather: { x: 368, y: 24, w: 300, h: 200 },
-      speed: { x: 24, y: 216, w: 300, h: 180 },
+      speed: { x: 24, y: 216, w: 460, h: 380 },
       ai: { x: 368, y: 240, w: 320, h: 300 },
       links: { x: 24, y: 420, w: 648, h: 360 }
     };
@@ -168,11 +170,16 @@
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
   }
   function applyGadgetScale(el) {
-    var s = el.querySelector(".g-scale");
-    if (!s || !el._refW || !el._refH) return;
-    var scale = Math.min(el.offsetWidth / el._refW, el.offsetHeight / el._refH);
-    scale = Math.max(0.6, Math.min(4, scale));
-    s.style.transform = "scale(" + scale + ")";
+    var scaleEl = el.querySelector(".g-scale");
+    var body = el.querySelector(".g-body");
+    if (!scaleEl || !body) return;
+    scaleEl.style.transform = "none";
+    var sw = scaleEl.offsetWidth, sh = scaleEl.offsetHeight;
+    var bw = body.clientWidth, bh = body.clientHeight;
+    if (!sw || !sh || !bw || !bh) { return; }
+    var s = Math.min(bw / sw, bh / sh);
+    s = Math.max(0.5, Math.min(4, s));
+    scaleEl.style.transform = "scale(" + s + ")";
   }
   function minGadgetHeight(el) {
     var body = el.querySelector(".g-body"), head = el.querySelector(".g-head");
@@ -331,14 +338,122 @@
     if (d) d.textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   }
   function renderSpeedBody(body) {
-    body.innerHTML = '<div class="g-scale"><div class="g-speed"><div class="v" id="gSpeedVal">--</div><div class="u">' + (speedUnit === "mph" ? "mph" : "km/h") + '</div></div></div>';
-    if (!navigator.geolocation) return;
-    if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
-    gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
-      var s = pos.coords.speed;
-      var v = (typeof s === "number" && !isNaN(s)) ? s * (speedUnit === "mph" ? 2.23694 : 3.6) : 0;
-      var el = $("#gSpeedVal"); if (el) el.textContent = Math.max(0, Math.round(v));
-    }, function () {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    body.innerHTML =
+      '<div class="g-scale"><div class="evc">' +
+        '<div class="evc-top"><span class="mode" id="evcMode">\u2014</span><span class="time" id="evcTime">--:--</span></div>' +
+        '<div class="evc-main">' +
+          '<div class="evc-gear"><span class="gear" data-gear="P">P</span><span class="gear" data-gear="R">R</span><span class="gear" data-gear="N">N</span><span class="gear" data-gear="D">D</span></div>' +
+          '<div class="evc-speed"><span class="v" id="evcSpeed">--</span><span class="u" id="evcUnit">km/h</span></div>' +
+        '</div>' +
+        '<div class="evc-heading" id="evcHeading">Heading \u2014</div>' +
+        '<div class="evc-gauges">' +
+          '<div class="evc-motor"><span class="lbl">Front</span><span class="val" id="evcFront">\u2014</span><span class="bar"><span class="fill" id="evcFrontBar"></span></span></div>' +
+          '<div class="evc-motor"><span class="lbl">Rear</span><span class="val" id="evcRear">\u2014</span><span class="bar"><span class="fill" id="evcRearBar"></span></span></div>' +
+        '</div>' +
+        '<div class="evc-bottom">' +
+          '<div class="evc-cell"><div class="lbl">Charge</div><div class="val" id="evcCharge">\u2014</div><div class="mini"><i id="evcChargeBar"></i></div></div>' +
+          '<div class="evc-cell"><div class="lbl">Batt Temp</div><div class="val" id="evcBattTemp">\u2014</div></div>' +
+          '<div class="evc-cell"><div class="lbl">Range</div><div class="val" id="evcRange">\u2014</div></div>' +
+          '<div class="evc-cell"><div class="lbl">Device</div><div class="val" id="evcDevice">\u2014</div></div>' +
+        '</div>' +
+        '<div class="evc-signals"><span class="sig" id="evcLeft">\u25c0</span><span class="sig" id="evcRight">\u25b6</span><button class="evc-demo" id="evcDemo">Demo</button></div>' +
+      '</div></div>';
+    $("#evcDemo").addEventListener("click", toggleEvcDemo);
+    startEvcTelemetry();
+    updateEvc();
+  }
+  function startEvcTelemetry() {
+    if (navigator.geolocation) {
+      if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
+      gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
+        evc.speed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed)) ? pos.coords.speed : 0;
+        if (typeof pos.coords.heading === "number" && !isNaN(pos.coords.heading) && pos.coords.heading >= 0) evc.heading = pos.coords.heading;
+        updateEvc();
+      }, function () {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    }
+    if (navigator.getBattery) {
+      navigator.getBattery().then(function (b) {
+        function readBattery() { evc.deviceBatt = Math.round(b.level * 100); updateEvc(); }
+        readBattery();
+        try { b.addEventListener("levelchange", readBattery); } catch (e) {}
+      }).catch(function () {});
+    }
+  }
+  function formatClockTime(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    var mm = (m < 10 ? "0" : "") + m;
+    if (timeFormat === "12h") { var ap = h >= 12 ? "PM" : "AM"; var h12 = h % 12; if (h12 === 0) h12 = 12; return h12 + ":" + mm + " " + ap; }
+    return (h < 10 ? "0" : "") + h + ":" + mm;
+  }
+  function headingText(deg) {
+    if (typeof COMPASS === "undefined") return Math.round(deg) + "\u00b0";
+    return COMPASS[Math.round(deg / 22.5) % 16] + " " + Math.round(deg) + "\u00b0";
+  }
+  function setMotorUi(valId, barId, kw) {
+    var val = document.getElementById(valId);
+    if (val) val.textContent = kw != null ? (kw > 0 ? "+" : "") + Math.round(kw) + " kW" : "\u2014";
+    var fill = document.getElementById(barId);
+    if (!fill) return;
+    if (kw == null || kw === 0) { fill.style.width = "0"; return; }
+    var max = 150, pct = Math.min(100, Math.abs(kw) / max * 100);
+    if (kw > 0) { fill.style.left = "50%"; fill.style.width = (pct / 2) + "%"; fill.style.background = "var(--accent)"; }
+    else { fill.style.left = (50 - pct / 2) + "%"; fill.style.width = (pct / 2) + "%"; fill.style.background = "var(--ok)"; }
+  }
+  function updateEvc() {
+    var spd = $("#evcSpeed"); if (!spd) return;
+    var displaySpeed = evc.speed != null ? evc.speed * (speedUnit === "mph" ? 2.23694 : 3.6) : null;
+    spd.textContent = displaySpeed != null ? Math.max(0, Math.round(displaySpeed)) : "--";
+    var unit = $("#evcUnit"); if (unit) unit.textContent = speedUnit === "mph" ? "mph" : "km/h";
+    var heading = $("#evcHeading"); if (heading) heading.textContent = evc.heading != null ? ("Heading " + headingText(evc.heading)) : "Heading \u2014";
+    var time = $("#evcTime"); if (time) time.textContent = formatClockTime(new Date());
+    var mode = $("#evcMode"); if (mode) mode.textContent = evc.mode || "\u2014";
+    var gears = document.querySelectorAll("#gadget-speed .gear");
+    Array.prototype.forEach.call(gears, function (g) { g.classList.toggle("active", g.getAttribute("data-gear") === evc.gear); });
+    setMotorUi("evcFront", "evcFrontBar", evc.front);
+    setMotorUi("evcRear", "evcRearBar", evc.rear);
+    var ch = $("#evcCharge"); if (ch) ch.textContent = evc.charge != null ? evc.charge + "%" : "\u2014";
+    var cb = $("#evcChargeBar"); if (cb) cb.style.width = (evc.charge != null ? Math.max(0, Math.min(100, evc.charge)) : 0) + "%";
+    var bt = $("#evcBattTemp"); if (bt) bt.textContent = evc.battTemp != null ? evc.battTemp + "\u00b0" + tempUnit : "\u2014";
+    var rng = $("#evcRange");
+    if (rng) {
+      var rangeVal = evc.range != null ? (speedUnit === "mph" ? evc.range * 0.621371 : evc.range) : null;
+      rng.textContent = rangeVal != null ? Math.round(rangeVal) + (speedUnit === "mph" ? " mi" : " km") : "\u2014";
+    }
+    var dev = $("#evcDevice"); if (dev) dev.textContent = evc.deviceBatt != null ? evc.deviceBatt + "%" : "\u2014";
+    var left = $("#evcLeft"); if (left) left.classList.toggle("on", !!evc.left);
+    var right = $("#evcRight"); if (right) right.classList.toggle("on", !!evc.right);
+    var demo = $("#evcDemo"); if (demo) demo.classList.toggle("on", !!evc.demo);
+  }
+  function toggleEvcDemo() {
+    evc.demo = !evc.demo;
+    if (evc.demo) startEvcDemo(); else stopEvcDemo();
+    updateEvc();
+  }
+  function startEvcDemo() {
+    stopEvcDemo();
+    var gears = ["P", "R", "N", "D"];
+    var modes = ["Chill", "Standard", "Sport", "Insane", "Ludicrous", "Track"];
+    var t = 0;
+    evc.demoTimer = setInterval(function () {
+      t++;
+      evc.gear = gears[Math.floor(t / 3) % gears.length];
+      evc.mode = modes[Math.floor(t / 6) % modes.length];
+      evc.charge = 69 + Math.round(Math.sin(t / 6) * 4);
+      evc.battTemp = 23 + Math.round(Math.sin(t / 8) * 3);
+      evc.range = 156 - (t % 20) * 0.5;
+      var phase = t % 20;
+      if (phase < 8) { evc.front = -(8 + phase * 3); evc.rear = 30 + phase * 12; }
+      else if (phase < 14) { evc.front = 10 + (phase - 8) * 5; evc.rear = 90 + (phase - 8) * 8; }
+      else { evc.front = -5 - (phase - 14) * 2; evc.rear = 20 - (phase - 14) * 3; }
+      evc.left = (t % 7) === 1;
+      evc.right = (t % 11) === 2;
+      updateEvc();
+    }, 900);
+  }
+  function stopEvcDemo() {
+    if (evc.demoTimer) { clearInterval(evc.demoTimer); evc.demoTimer = null; }
+    evc.front = evc.rear = evc.charge = evc.battTemp = evc.range = evc.mode = evc.gear = null;
+    evc.left = evc.right = false;
   }
   var WMO_TEXT = { 0: "Clear", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Showers", 95: "Thunderstorm", 96: "Storm", 99: "Storm" };
   function renderWeatherBody(body) {

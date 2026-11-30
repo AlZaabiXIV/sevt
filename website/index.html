@@ -310,9 +310,37 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .g-body.scale{overflow:hidden;display:flex;align-items:center;justify-content:center;padding:0}
 .g-body.autofit{overflow:hidden}
 .g-scale{transform-origin:center center;display:inline-block}
-.g-speed{text-align:center;padding:4px 0}
-.g-speed .v{font-family:"Space Grotesk",sans-serif;font-size:3.4rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-.g-speed .u{color:var(--muted);margin-top:6px;letter-spacing:.1em;text-transform:uppercase;font-size:.8rem}
+.evc{width:460px;display:flex;flex-direction:column;gap:8px;padding:12px 16px;color:var(--text)}
+.evc-top{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.evc-top .mode{font-weight:700;color:var(--accent)}
+.evc-top .time{font-variant-numeric:tabular-nums}
+.evc-main{display:flex;align-items:center;gap:14px}
+.evc-gear{display:flex;flex-direction:column;gap:4px}
+.gear{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem;opacity:.42}
+.gear.active{background:var(--accent);border-color:var(--accent);color:#16110a;opacity:1}
+.evc-speed{flex:1;display:flex;align-items:baseline;justify-content:center;gap:8px}
+.evc-speed .v{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:5.6rem;line-height:.85;font-variant-numeric:tabular-nums}
+.evc-speed .u{color:var(--muted);font-size:.9rem;letter-spacing:.1em}
+.evc-heading{font-size:.78rem;color:var(--muted);letter-spacing:.08em;text-align:center}
+.evc-gauges{display:flex;flex-direction:column;gap:6px}
+.evc-motor{display:flex;align-items:center;gap:8px;font-size:.72rem}
+.evc-motor .lbl{width:48px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.evc-motor .val{width:78px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.evc-motor .bar{flex:1;height:8px;border-radius:6px;background:var(--panel2);position:relative;overflow:hidden}
+.evc-motor .bar::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--border2)}
+.evc-motor .bar .fill{position:absolute;top:0;bottom:0;border-radius:6px;transition:left .2s ease-out,width .2s ease-out,background .2s ease-out}
+.evc-bottom{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.evc-cell{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:7px 8px;text-align:center;min-width:0}
+.evc-cell .lbl{font-size:.58rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.evc-cell .val{font-size:1.08rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evc-cell .mini{height:3px;border-radius:3px;background:var(--border);margin-top:6px;overflow:hidden}
+.evc-cell .mini i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s ease-out}
+.evc-signals{display:flex;align-items:center;gap:10px}
+.evc-signals .sig{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted);opacity:.4;font-size:.8rem}
+.evc-signals .sig.on{opacity:1;color:#0c1a10;background:var(--ok);border-color:var(--ok);animation:evcblink 1s steps(2,start) infinite}
+@keyframes evcblink{50%{opacity:.25}}
+.evc-demo{margin-left:auto;background:var(--panel2);border:1px solid var(--border);color:var(--muted);font-size:.66rem;padding:5px 12px;border-radius:8px;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.evc-demo.on{background:var(--accent);border-color:var(--accent);color:#16110a;font-weight:700}
 .gadget-list{display:flex;flex-direction:column;gap:8px}
 .gadget-row{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
 .gadget-row .grow{flex:1;min-width:0}
@@ -523,7 +551,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="src/supabase.min.js?v=12"></script>
-<script src="src/main.js?v=12"></script>
+<script src="src/supabase.min.js?v=13"></script>
+<script src="src/main.js?v=13"></script>
 </body>
 </html>
