@@ -60,6 +60,7 @@
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function toast(msg) { var t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("show"); }, 2600); }
+  function isMobile() { return window.innerWidth <= 820; }
 
   /* ---------- Clock ---------- */
   function tick() {
@@ -165,12 +166,13 @@
     g.render(el.querySelector(".g-body"));
     makeDraggable(el, g.id);
     if (g.resizable) makeResizable(el, g.id);
-    if (g.scale) applyGadgetScale(el);
-    if (g.autofit) fitLinksGadget(el);
+    if (g.scale && !isMobile()) applyGadgetScale(el);
+    if (g.autofit && !isMobile()) fitLinksGadget(el);
     var xb = el.querySelector(".g-close");
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
   }
   function applyGadgetScale(el, force) {
+    if (isMobile()) return;
     var scaleEl = el.querySelector(".g-scale");
     var body = el.querySelector(".g-body");
     if (!scaleEl || !body) return;
@@ -204,6 +206,7 @@
     return (head ? head.offsetHeight : 0) + padTop + padBottom + content + 2;
   }
   function fitLinksGadget(el) {
+    if (isMobile()) return;
     var need = minGadgetHeight(el);
     if (need > el.offsetHeight) {
       el.style.height = need + "px";
@@ -216,6 +219,7 @@
   function snap(v) { return Math.round(v / GRID) * GRID; }
   function clampVal(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function makeDraggable(el, id) {
+    if (isMobile()) return;
     var head = el.querySelector(".g-head");
     var sx, sy, ox, oy, dragging = false, pid = null;
     head.addEventListener("pointerdown", function (e) {
@@ -251,6 +255,7 @@
     head.addEventListener("pointercancel", endDrag);
   }
   function makeResizable(el, id) {
+    if (isMobile()) return;
     var handle = el.querySelector(".g-resize"); if (!handle) return;
     var sx, sy, ow, oh, resizing = false, pid = null;
     handle.addEventListener("pointerdown", function (e) {
@@ -534,6 +539,7 @@
   }
   function makeLinksSortable(body) {
     if (!currentUser) return;
+    if (isMobile()) return;
     Array.prototype.forEach.call(body.querySelectorAll(".link-chip"), function (chip) {
       chip.addEventListener("pointerdown", function (e) {
         if (e.target.closest && e.target.closest(".x")) return;
