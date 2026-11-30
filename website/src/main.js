@@ -52,6 +52,7 @@
   var aiRec = null, aiRecBtn = null, aiListening = false;
   var bigBubbleEnabled = localStorage.getItem("sevt.bigBubble") !== "0";
   var bigBubbleTimer = null;
+  var talkOn = false, talkRec = null, talkBusy = false;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -662,16 +663,57 @@
     }, btn);
   }
   function gAiTalk(btn) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast("Voice not supported in this browser"); return; }
+    if (talkOn) { stopTalk(); return; }
     var bubble = $("#gAiBubble");
-    var started = listenToAi(function (t) {
-      if (bubble) bubble.textContent = "\u2026";
-      var bot = {
-        set textContent(v) { if (bubble) bubble.textContent = v; if (bigBubbleEnabled) showBigBubble(v); },
-        get textContent() { return bubble ? bubble.textContent : ""; }
-      };
-      respond(t, bot);
-    }, btn);
-    if (bubble) bubble.textContent = started ? "Listening\u2026" : "Tap to talk";
+    talkOn = true;
+    if (btn) btn.classList.add("listening");
+    if (bubble) bubble.textContent = "Listening\u2026";
+    talkRec = new SR();
+    talkRec.lang = "en-US";
+    talkRec.continuous = true;
+    talkRec.interimResults = false;
+    talkRec.maxAlternatives = 1;
+    talkRec.onresult = function (e) {
+      var res = e.results[e.results.length - 1];
+      if (res && res.isFinal) {
+        var t = (res[0].transcript || "").trim();
+        if (t) handleTalkTranscript(t, bubble);
+      }
+    };
+    talkRec.onerror = function () { toast("Voice error"); };
+    talkRec.onend = function () {
+      if (talkOn) { try { talkRec.start(); } catch (e2) { stopTalk(); } }
+    };
+    try { talkRec.start(); } catch (e) { stopTalk(); toast("Voice couldn't start"); }
+  }
+  function stopTalk() {
+    talkOn = false;
+    if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
+    var btn = $("#gAiTalk"); if (btn) btn.classList.remove("listening");
+    var bubble = $("#gAiBubble");
+    if (bubble && bubble.textContent === "Listening\u2026") bubble.textContent = "Tap to talk";
+  }
+  function handleTalkTranscript(t, bubble) {
+    if (/stop listening|turn (yourself )?off|be quiet|shut up/i.test(t)) {
+      var ok = "Okay, I'll stop listening.";
+      if (bubble) bubble.textContent = ok;
+      if (bigBubbleEnabled) showBigBubble(ok);
+      stopTalk();
+      return;
+    }
+    if (talkBusy) return;
+    talkBusy = true;
+    if (bubble) bubble.textContent = "\u2026";
+    respond(t, bubble, function (text, hadAction) {
+      talkBusy = false;
+      if (bigBubbleEnabled) showBigBubble(text);
+      if (hadAction) {
+        stopTalk();
+        if (bubble) bubble.textContent = "Tap to talk";
+      }
+    });
   }
   function showBigBubble(text) {
     var el = $("#aiBigBubble");
@@ -1385,26 +1427,34 @@
     return "Unknown tool";
   }
 
-  function respond(userText, botEl) {
+  function respond(userText, botEl, cb) {
     if (!aiCfg.provider || !aiCfg.apiKey) {
-      botEl.textContent = commandParser(userText);
+      var t0 = commandParser(userText);
+      if (botEl) botEl.textContent = t0;
+      if (cb) cb(t0, false);
       return;
     }
     var sys = "You are SEVT, the in-car voice assistant for a Tesla dashboard. Use tools to control the car. Keep replies short and friendly.";
     var messages = [{ role: "system", content: sys }, { role: "user", content: userText }];
     dispatch(messages).then(function (res) {
       var text = res.text, calls = res.calls;
+      var hadAction = !!(calls && calls.length);
       var guard = 0;
       function next() {
-        if (!calls || !calls.length || guard >= 5) { botEl.textContent = text || "Done."; return Promise.resolve(); }
+        if (!calls || !calls.length || guard >= 5) {
+          if (botEl) botEl.textContent = text || "Done.";
+          if (cb) cb(text || "Done.", hadAction);
+          return Promise.resolve();
+        }
         var results = calls.map(function (c) { return runTool(c.name, c.args || {}); });
+        hadAction = true;
         messages.push({ role: "assistant", content: text || null, tool_calls: calls });
         calls.forEach(function (c, i) { messages.push({ role: "tool", tool_call_id: c.id, content: results[i] }); });
         guard++;
         return dispatch(messages).then(function (r2) { text = r2.text; calls = r2.calls; return next(); });
       }
-      next().catch(function (e) { botEl.textContent = "Error: " + e.message; });
-    }).catch(function (e) { botEl.textContent = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; });
+      next().catch(function (e) { var em = "Error: " + e.message; if (botEl) botEl.textContent = em; if (cb) cb(em, hadAction); });
+    }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; if (cb) cb(em, false); });
   }
 
   function dispatch(messages) {
