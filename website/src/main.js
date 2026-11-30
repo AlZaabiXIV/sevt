@@ -40,6 +40,9 @@
   ];
   var layout = load("sevt.layout", null);
   var hiddenDefaults = load("sevt.hiddenDefaults", []);
+  var GRID = 24;
+  var gadgetPrefs = load("sevt.gadgets", null);
+  var gSpeedWatch = null;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -73,6 +76,7 @@
     if (name === "youtube") { openYoutubeNormal(); return; }
     state.view = name;
     if (name !== "car" && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (name !== "home" && gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
     $$(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-view") === name); });
     $$(".view").forEach(function (v) { v.hidden = v.id !== "view-" + name; });
     renderView(name);
@@ -98,34 +102,67 @@
     var c = $("#view-home");
     c.innerHTML = '<div class="board" id="board"></div>';
     var board = $("#board");
-    createGadget(board, "clock", "Clock", renderClockBody);
-    createGadget(board, "weather", "Weather", renderWeatherBody);
-    createGadget(board, "links", "My Sites", renderLinksBody, true);
+    if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
+    if (!layout) {
+      var bw = board.clientWidth || 1120, bh = board.clientHeight || 520;
+      layout = {
+        clock: { x: 24, y: 24, w: 320, h: 168 },
+        weather: { x: Math.max(24, snap(bw - 324)), y: 24, w: 300, h: 200 },
+        speed: { x: 24, y: 216, w: 300, h: 180 },
+        links: { x: Math.max(24, snap((bw - 648) / 2)), y: Math.max(24, snap(bh - 384)), w: 648, h: 360 }
+      };
+    }
+    GADGETS.forEach(function (g) {
+      if (!gadgetVisible(g.id)) return;
+      var p = layout[g.id] || { x: 24, y: 24, w: 300, h: 180 };
+      createGadget(board, g, p);
+    });
+  }
+  var GADGETS = [
+    { id: "links", title: "My Sites", removable: false, locked: true, resizable: true, desc: "Your quick links and custom sites.", render: renderLinksBody },
+    { id: "clock", title: "Clock", removable: true, defaultOn: true, fit: true, desc: "Live clock with date.", render: renderClockBody },
+    { id: "weather", title: "Weather", removable: true, defaultOn: true, desc: "Current weather for your location.", render: renderWeatherBody },
+    { id: "speed", title: "Speedometer", removable: true, defaultOn: false, desc: "Current speed from GPS.", render: renderSpeedBody }
+  ];
+  function gadgetById(id) { for (var i = 0; i < GADGETS.length; i++) { if (GADGETS[i].id === id) return GADGETS[i]; } return null; }
+  function gadgetVisible(id) {
+    var g = gadgetById(id); if (!g) return false;
+    if (g.locked) return true;
+    if (gadgetPrefs && typeof gadgetPrefs[id] === "boolean") return gadgetPrefs[id];
+    return g.defaultOn !== false;
   }
   function defaultLayout() {
     return {
-      clock: { x: 16, y: 16, w: 330, h: 168 },
-      weather: { x: 362, y: 16, w: 300, h: 200 },
-      links: { x: 16, y: 200, w: 646, h: 360 }
+      clock: { x: 24, y: 24, w: 320, h: 168 },
+      weather: { x: 368, y: 24, w: 300, h: 200 },
+      speed: { x: 24, y: 216, w: 300, h: 180 },
+      links: { x: 24, y: 420, w: 648, h: 360 }
     };
   }
-  function createGadget(board, id, title, renderBody, resizable) {
-    var g = (layout && layout[id]) || defaultLayout()[id] || { x: 16, y: 16, w: 330, h: 200 };
+  function createGadget(board, g, pos) {
     var el = document.createElement("div");
     el.className = "gadget";
-    el.id = "gadget-" + id;
-    el.style.left = g.x + "px"; el.style.top = g.y + "px";
-    el.style.width = g.w + "px"; el.style.height = g.h + "px";
-    el.innerHTML = '<div class="g-head"><span class="g-title">' + esc(title) + '</span></div><div class="g-body"></div>' + (resizable ? '<div class="g-resize"></div>' : "");
+    el.id = "gadget-" + g.id;
+    el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
+    el.style.width = pos.w + "px"; el.style.height = pos.h + "px";
+    el.innerHTML = '<div class="g-head"><span class="g-title">' + esc(g.title) + '</span>' +
+      (g.removable ? '<button class="g-close" data-gid="' + g.id + '" aria-label="Remove">\u00d7</button>' : "") +
+      '</div><div class="g-body' + (g.fit ? " fit" : "") + '"></div>' +
+      (g.resizable ? '<div class="g-resize"></div>' : "");
     board.appendChild(el);
-    renderBody(el.querySelector(".g-body"));
-    makeDraggable(el, id);
-    if (resizable) makeResizable(el, id);
+    g.render(el.querySelector(".g-body"));
+    makeDraggable(el, g.id);
+    if (g.resizable) makeResizable(el, g.id);
+    var xb = el.querySelector(".g-close");
+    if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
   }
+  function snap(v) { return Math.round(v / GRID) * GRID; }
+  function clampVal(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function makeDraggable(el, id) {
     var head = el.querySelector(".g-head");
     var sx, sy, ox, oy, dragging = false, pid = null;
     head.addEventListener("pointerdown", function (e) {
+      if (e.target && e.target.closest && e.target.closest(".g-close")) return;
       dragging = true; pid = e.pointerId;
       sx = e.clientX; sy = e.clientY;
       ox = parseFloat(el.style.left) || 0; oy = parseFloat(el.style.top) || 0;
@@ -135,12 +172,18 @@
     });
     head.addEventListener("pointermove", function (e) {
       if (!dragging || e.pointerId !== pid) return;
-      el.style.left = Math.max(0, ox + (e.clientX - sx)) + "px";
-      el.style.top = Math.max(0, oy + (e.clientY - sy)) + "px";
+      var board = el.parentElement;
+      var bw = board.clientWidth, bh = board.clientHeight;
+      var gw = el.offsetWidth, gh = el.offsetHeight;
+      var x = clampVal(ox + (e.clientX - sx), 0, Math.max(0, bw - gw));
+      var y = clampVal(oy + (e.clientY - sy), 0, Math.max(0, bh - gh));
+      el.style.left = x + "px";
+      el.style.top = y + "px";
     });
     function endDrag() {
       if (!dragging) return;
       dragging = false; el.classList.remove("dragging");
+      placeAndResolve(el);
       if (!layout) layout = defaultLayout();
       layout[id] = layout[id] || {};
       layout[id].x = parseFloat(el.style.left) || 0;
@@ -161,20 +204,66 @@
     });
     handle.addEventListener("pointermove", function (e) {
       if (!resizing || e.pointerId !== pid) return;
-      el.style.width = Math.max(220, ow + (e.clientX - sx)) + "px";
-      el.style.height = Math.max(140, oh + (e.clientY - sy)) + "px";
+      var board = el.parentElement;
+      var bw = board.clientWidth, bh = board.clientHeight;
+      var x = parseFloat(el.style.left) || 0, y = parseFloat(el.style.top) || 0;
+      var w = clampVal(ow + (e.clientX - sx), 220, Math.max(220, bw - x));
+      var h = clampVal(oh + (e.clientY - sy), 140, Math.max(140, bh - y));
+      el.style.width = w + "px";
+      el.style.height = h + "px";
     });
     function endResize() {
       if (!resizing) return;
       resizing = false;
+      var w = snap(Math.max(220, el.offsetWidth));
+      var h = snap(Math.max(140, el.offsetHeight));
+      el.style.width = w + "px";
+      el.style.height = h + "px";
+      placeAndResolve(el);
       if (!layout) layout = defaultLayout();
       layout[id] = layout[id] || {};
-      layout[id].w = el.offsetWidth; layout[id].h = el.offsetHeight;
+      layout[id].w = w; layout[id].h = h;
       layout[id].x = parseFloat(el.style.left) || 0; layout[id].y = parseFloat(el.style.top) || 0;
       saveLayout();
     }
     handle.addEventListener("pointerup", endResize);
     handle.addEventListener("pointercancel", endResize);
+  }
+  function placeAndResolve(el) {
+    var board = el.parentElement;
+    var bw = board.clientWidth, bh = board.clientHeight;
+    var gw = el.offsetWidth, gh = el.offsetHeight;
+    var x0 = snap(clampVal(parseFloat(el.style.left) || 0, 0, Math.max(0, bw - gw)));
+    var y0 = snap(clampVal(parseFloat(el.style.top) || 0, 0, Math.max(0, bh - gh)));
+    var spot = findFreeSpot(el, board, x0, y0);
+    el.style.left = spot.x + "px";
+    el.style.top = spot.y + "px";
+  }
+  function findFreeSpot(el, board, x0, y0) {
+    var bw = board.clientWidth, bh = board.clientHeight;
+    var gw = el.offsetWidth, gh = el.offsetHeight;
+    var maxX = Math.max(0, bw - gw), maxY = Math.max(0, bh - gh);
+    var best = null, bestD = Infinity;
+    for (var cy = 0; cy <= maxY; cy += GRID) {
+      for (var cx = 0; cx <= maxX; cx += GRID) {
+        if (!isFree(cx, cy, el, board)) continue;
+        var d = (cx - x0) * (cx - x0) + (cy - y0) * (cy - y0);
+        if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+      }
+    }
+    return best || { x: clampVal(x0, 0, maxX), y: clampVal(y0, 0, maxY) };
+  }
+  function isFree(x, y, el, board) {
+    var gw = el.offsetWidth, gh = el.offsetHeight;
+    var siblings = board.querySelectorAll(".gadget");
+    for (var i = 0; i < siblings.length; i++) {
+      var s = siblings[i];
+      if (s === el) continue;
+      var sx = parseFloat(s.style.left) || 0, sy = parseFloat(s.style.top) || 0;
+      var sw = s.offsetWidth, sh = s.offsetHeight;
+      if (x < sx + sw && x + gw > sx && y < sy + sh && y + gh > sy) return false;
+    }
+    return true;
   }
   function saveLayout() {
     try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {}
@@ -195,6 +284,16 @@
     if (timeFormat === "12h") { var ap = h >= 12 ? "PM" : "AM"; var h12 = h % 12; if (h12 === 0) h12 = 12; t.textContent = h12 + ":" + (m < 10 ? "0" : "") + m + " " + ap; }
     else t.textContent = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
     if (d) d.textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  }
+  function renderSpeedBody(body) {
+    body.innerHTML = '<div class="g-speed"><div class="v" id="gSpeedVal">--</div><div class="u">' + (speedUnit === "mph" ? "mph" : "km/h") + '</div></div>';
+    if (!navigator.geolocation) return;
+    if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
+    gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
+      var s = pos.coords.speed;
+      var v = (typeof s === "number" && !isNaN(s)) ? s * (speedUnit === "mph" ? 2.23694 : 3.6) : 0;
+      var el = $("#gSpeedVal"); if (el) el.textContent = Math.max(0, Math.round(v));
+    }, function () {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   }
   var WMO_TEXT = { 0: "Clear", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Showers", 95: "Thunderstorm", 96: "Storm", 99: "Storm" };
   function renderWeatherBody(body) {
@@ -378,40 +477,127 @@
     toast("Media added");
   }
 
-  /* ---------- Navigate ---------- */
-  function navLinkFor(addr) { return location.origin + location.pathname + "#nav=" + encodeURIComponent(addr); }
+  /* ---------- Navigate (OpenStreetMap + Google Maps handoff) ---------- */
+  var navMap = null, navMarker = null, navOriginMarker = null, navRouteLine = null;
+  var navOrigin = null, navDest = null, navDestName = "";
+
   function renderNavigate() {
     var c = $("#view-navigate");
     c.innerHTML =
-      '<div class="head"><h1>Navigate</h1><span class="sub">Google Maps inside SEVT</span></div>' +
-      '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…"><button class="btn primary" id="mapGo">Go</button><button class="btn" id="mapLink">Copy link</button></div>' +
-      '<div class="map-wrap"><iframe id="mapFrame" src="https://maps.google.com/maps?q=Dubai&z=12&output=embed" allowfullscreen></iframe></div>';
-    $("#mapGo").addEventListener("click", function () { setMap($("#mapQuery").value); });
-    $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") setMap($("#mapQuery").value); });
-    $("#mapLink").addEventListener("click", function () { copyNavLink($("#mapQuery").value); });
+      '<div class="head"><h1>GPS</h1><span class="sub">OpenStreetMap inside SEVT</span></div>' +
+      '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…">' +
+      '<button class="btn primary" id="mapGo">Search</button>' +
+      '<button class="btn" id="mapRoute">Route from here</button>' +
+      '<button class="btn" id="mapGoogle">Use Google Map</button></div>' +
+      '<div class="map-wrap"><div id="mapCanvas"></div></div>';
+    initNavMap();
+    $("#mapGo").addEventListener("click", function () { geocode($("#mapQuery").value); });
+    $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") geocode($("#mapQuery").value); });
+    $("#mapRoute").addEventListener("click", routeFromHere);
+    $("#mapGoogle").addEventListener("click", openInGoogle);
     if (location.hash.indexOf("#nav=") === 0) {
-      try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; setMap(d); } catch (e) {}
+      try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; geocode(d); } catch (e) {}
     }
   }
-  function setMap(q) {
-    if (!q || !q.trim()) return;
-    var f = $("#mapFrame");
-    if (f) f.src = "https://maps.google.com/maps?q=" + encodeURIComponent(q.trim()) + "&z=14&output=embed";
+
+  function initNavMap() {
+    var wrap = $("#mapCanvas");
+    if (!wrap) return;
+    if (navMap) { try { navMap.remove(); } catch (e) {} navMap = null; }
+    navMarker = null; navOriginMarker = null; navRouteLine = null; navOrigin = null; navDest = null; navDestName = "";
+    if (!window.L) {
+      wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">Map library couldn\u2019t load. Check your connection and refresh.</div>';
+      return;
+    }
+    navMap = L.map(wrap, { zoomControl: true });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(navMap);
+    navMap.setView([25.2048, 55.2708], 11);
+    navMap.on("click", function (e) { setDest(e.latlng.lat, e.latlng.lng, ""); });
   }
-  function startNav(addr) {
-    if (!addr || !addr.trim()) { toast("Enter a destination"); return; }
-    openExternal("https://www.google.com/maps/dir//" + encodeURIComponent(addr.trim()));
+
+  function geocode(q) {
+    q = (q || "").trim();
+    if (!q) { toast("Enter a place or address"); return; }
+    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q=" + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.length) { toast("No result found"); return; }
+        var r = d[0];
+        setDest(parseFloat(r.lat), parseFloat(r.lon), r.display_name || q);
+      })
+      .catch(function () { toast("Search failed"); });
   }
-  function copyNavLink(addr) {
-    if (!addr || !addr.trim()) { toast("Enter a destination"); return; }
-    var url = navLinkFor(addr.trim());
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { toast("Link copied"); }, function () { prompt("Copy this link:", url); });
-    } else { prompt("Copy this link:", url); }
+
+  function setDest(lat, lon, name) {
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    navDest = { lat: lat, lon: lon };
+    navDestName = name || "";
+    clearRoute();
+    if (!navMap) return;
+    if (navMarker) { navMap.removeLayer(navMarker); navMarker = null; }
+    var label = name || (lat.toFixed(5) + ", " + lon.toFixed(5));
+    navMarker = L.marker([lat, lon]).addTo(navMap).bindPopup(label).openPopup();
+    navMap.setView([lat, lon], Math.max(navMap.getZoom(), 14));
   }
+
+  function routeFromHere() {
+    if (!navDest) { toast("Pick a destination first (search or tap the map)"); return; }
+    if (!navigator.geolocation) { toast("Location unavailable"); return; }
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      drawRoute({ lat: pos.coords.latitude, lon: pos.coords.longitude }, navDest);
+    }, function () { toast("Couldn\u2019t get your location"); }, { enableHighAccuracy: true, timeout: 15000 });
+  }
+
+  function drawRoute(a, b) {
+    if (!navMap || !window.L) return;
+    if (navRouteLine) navMap.removeLayer(navRouteLine);
+    if (navOriginMarker) navMap.removeLayer(navOriginMarker);
+    navRouteLine = null; navOriginMarker = null;
+    navOrigin = a;
+    var url = "https://router.project-osrm.org/route/v1/driving/" + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=full&geometries=geojson";
+    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.routes || !d.routes.length) { toast("Couldn\u2019t build a route"); return; }
+      var coords = d.routes[0].geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
+      navRouteLine = L.polyline(coords, { color: "#f0a820", weight: 5, opacity: 0.9 }).addTo(navMap);
+      navOriginMarker = L.marker([a.lat, a.lon]).addTo(navMap).bindPopup("Start");
+      navMap.fitBounds(L.latLngBounds(coords), { padding: [40, 40] });
+      toast("Route ready \u2014 tap Use Google Map to open it there");
+    }).catch(function () { toast("Routing service unavailable"); });
+  }
+
+  function clearRoute() {
+    if (navMap) {
+      if (navRouteLine) navMap.removeLayer(navRouteLine);
+      if (navOriginMarker) navMap.removeLayer(navOriginMarker);
+    }
+    navRouteLine = null; navOriginMarker = null; navOrigin = null;
+  }
+
+  function openInGoogle() {
+    var url;
+    if (navOrigin && navDest) {
+      url = "https://www.google.com/maps/dir/?api=1&origin=" + navOrigin.lat + "," + navOrigin.lon + "&destination=" + navDest.lat + "," + navDest.lon;
+    } else if (navDest) {
+      url = "https://www.google.com/maps/search/?api=1&query=" + navDest.lat + "," + navDest.lon;
+    } else {
+      toast("Pick a location or route first");
+      return;
+    }
+    var go = function () { window.location.href = url; };
+    if (!isFull()) {
+      try {
+        var p = enterFullscreen();
+        if (p && p.then) p.then(go, go); else go();
+      } catch (e) { go(); }
+    } else { go(); }
+  }
+
   function setDestination(addr) {
     switchView("navigate");
-    setTimeout(function () { var i = $("#mapQuery"); if (i) { i.value = addr; setMap(addr); } }, 30);
+    setTimeout(function () { var i = $("#mapQuery"); if (i) { i.value = addr; geocode(addr); } }, 40);
   }
 
   /* ---------- Car (GPS dashboard) ---------- */
@@ -690,6 +876,7 @@
       settingsNavBtn("general", "General") +
       settingsNavBtn("profile", "Profile") +
       settingsNavBtn("car", "EV Car") +
+      settingsNavBtn("gadgets", "Gadgets") +
       settingsNavBtn("themes", "Themes") +
       settingsNavBtn("emblems", "Emblems") +
       settingsNavBtn("ai", "AI Assistant") +
@@ -711,6 +898,7 @@
     if (settingsTab === "general") renderGeneralTab(d);
     else if (settingsTab === "profile") renderProfileTab(d);
     else if (settingsTab === "car") renderCarSettingsTab(d);
+    else if (settingsTab === "gadgets") renderGadgetsTab(d);
     else if (settingsTab === "themes") { d.innerHTML = '<div class="panel">' + sh("Theme") + '<div class="theme-grid" id="themeGrid2"></div></div>'; renderThemeGridInto("#themeGrid2"); }
     else if (settingsTab === "emblems") renderEmblemsTab(d);
     else if (settingsTab === "ai") renderAiTab(d);
@@ -895,6 +1083,41 @@
     if (sb && currentUser) saveSettings();
     renderSettingsContent();
   }
+  function renderGadgetsTab(d) {
+    d.innerHTML = '<div class="panel">' + sh("Gadgets") +
+      '<p style="color:var(--muted);line-height:1.6;margin-bottom:14px">Gadgets are the movable tiles on your homepage. My Sites is always there. Others you can add or remove here \u2014 or remove them with the \u00d7 on the gadget itself.</p>' +
+      '<div class="gadget-list" id="gadgetList"></div></div>';
+    renderGadgetList();
+  }
+  function renderGadgetList() {
+    var list = $("#gadgetList"); if (!list) return;
+    list.innerHTML = "";
+    GADGETS.forEach(function (g) {
+      var row = document.createElement("div");
+      row.className = "gadget-row";
+      var visible = gadgetVisible(g.id);
+      var name = g.title + (g.locked ? ' <span style="color:var(--muted);font-weight:400">(always on)</span>' : "");
+      var action = g.locked
+        ? '<span class="badge-lock">Locked</span>'
+        : '<button class="btn' + (visible ? "" : " primary") + '" data-gid="' + g.id + '">' + (visible ? "Remove" : "Add") + '</button>';
+      row.innerHTML = '<div class="grow"><div class="name">' + name + '</div><div class="desc">' + esc(g.desc) + '</div></div>' + action;
+      list.appendChild(row);
+      var b = row.querySelector("button[data-gid]");
+      if (b) b.addEventListener("click", function () { toggleGadget(g.id); });
+    });
+  }
+  function toggleGadget(id) {
+    var g = gadgetById(id); if (!g || g.locked) return;
+    var vis = gadgetVisible(id);
+    gadgetPrefs = gadgetPrefs || {};
+    gadgetPrefs[id] = !vis;
+    try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    renderGadgetList();
+    if (state.view === "home") renderHome();
+    toast((gadgetPrefs[id] ? "Added " : "Removed ") + g.title);
+  }
+
   function renderThemeGridInto(sel) {
     var grid = $(sel); if (!grid) return;
     renderThemePickerInto(grid, function () { renderThemeGridInto(sel); });
@@ -1113,6 +1336,7 @@
         if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
         if (d.layout) { layout = d.layout; try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {} }
         if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
+        if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
         updateAuthUI();
       }).catch(function () {});
     }
@@ -1120,7 +1344,7 @@
   }
   function saveSettings() {
     if (sb && currentUser) {
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -1165,6 +1389,7 @@
     var tc = $("#themeClose"); if (tc) tc.addEventListener("click", function () { $("#themeModal").hidden = true; });
     var tm = $("#themeModal"); if (tm) tm.addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     var aiB = $("#aiBtn"); if (aiB) aiB.addEventListener("click", function () { switchView("assistant"); });
+    var gBtn = $("#gadgetsBtn"); if (gBtn) gBtn.addEventListener("click", function () { settingsTab = "gadgets"; switchView("settings"); });
     var bHome = $("#brandHome"); if (bHome) bHome.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("#aiBtn")) return; switchView("home"); });
     var cOk = $("#confirmOk"); if (cOk) cOk.addEventListener("click", doConfirm);
     var cNo = $("#confirmCancel"); if (cNo) cNo.addEventListener("click", closeConfirm);
