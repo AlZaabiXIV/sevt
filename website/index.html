@@ -254,6 +254,19 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .nav-top{padding:8px 24px 12px;border-bottom:1px solid var(--border);flex:none}
 .map-wrap{flex:1;min-height:0;border:0;border-radius:0;background:#0b0e12;position:relative}
 #mapCanvas{width:100%;height:100%;background:#0b0e12}
+.map-start{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:500;background:var(--accent);color:#16110a;font:700 1rem "Space Grotesk",sans-serif;border:0;border-radius:999px;padding:14px 28px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.5);letter-spacing:.04em}
+.map-start:hover{background:var(--accent2)}
+.nav-hud{position:absolute;top:14px;left:14px;right:14px;z-index:500;display:flex;align-items:center;gap:12px;background:rgba(7,9,12,.92);border:1px solid var(--border);border-radius:16px;padding:12px 14px;backdrop-filter:blur(10px)}
+.nav-hud .hud-turn{width:46px;height:46px;border-radius:12px;background:var(--accent);color:#16110a;display:flex;align-items:center;justify-content:center;font-size:1.6rem;flex:none}
+.nav-hud .hud-info{flex:1;min-width:0}
+.nav-hud .hud-instr{font-weight:700;font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-hud .hud-sub{color:var(--muted);font-size:.82rem;margin-top:2px;display:flex;gap:8px}
+.nav-hud .hud-btn{width:40px;height:40px;border-radius:10px;background:var(--panel2);border:1px solid var(--border);color:var(--text);cursor:pointer;flex:none;font-size:1rem}
+.nav-hud .hud-btn:hover{background:var(--border)}
+.nav-you{background:transparent;border:0}
+.nav-dot{width:30px;height:30px;border-radius:50%;background:#2ea8ff;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.6)}
+.nav-head{width:100%;height:100%;display:flex;align-items:center;justify-content:center;transform-origin:50% 50%}
+.nav-head::after{content:"";width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:10px solid #fff;margin-top:-7px}
 .car-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .car-tab{background:var(--panel);border:1px solid var(--border);border-radius:11px;color:var(--muted);padding:10px 18px;font:600 .92rem "Outfit",sans-serif;cursor:pointer}
 .car-tab.active{background:var(--accent);border-color:var(--accent);color:#16110a}
@@ -551,7 +564,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="src/supabase.min.js?v=15"></script>
-<script src="src/main.js?v=15"></script>
+<script src="src/supabase.min.js?v=16"></script>
+<script src="src/main.js?v=16"></script>
 </body>
 </html>

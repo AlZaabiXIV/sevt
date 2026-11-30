@@ -819,6 +819,9 @@
   var navOrigin = null, navDest = null, navDestName = "";
   var mapLayer = localStorage.getItem("sevt.mapLayer") || "standard";
   var standardLayer = null, satelliteLayer = null;
+  var navSteps = [], navStepIndex = 0, navActive = false, navReady = false;
+  var navUserMarker = null, navPosWatch = null, navFollow = true, navMuted = false, navRouteCoords = [];
+  var navRecalcAt = 0;
 
   function renderNavigate() {
     var c = $("#view-navigate");
@@ -831,7 +834,14 @@
       '<button class="btn" id="mapSat">Satellite</button>' +
       '<button class="btn" id="mapGoogle">Use Google Map</button></div>' +
       '</div>' +
-      '<div class="map-wrap"><div id="mapCanvas"></div></div>';
+      '<div class="map-wrap"><div id="mapCanvas"></div>' +
+      '<button class="map-start" id="mapStart" hidden>Start Navigation</button>' +
+      '<div class="nav-hud" id="navHud" hidden>' +
+        '<div class="hud-turn" id="hudTurn">\u2191</div>' +
+        '<div class="hud-info"><div class="hud-instr" id="hudInstr">\u2014</div><div class="hud-sub"><span id="hudDist"></span><span id="hudRemain"></span></div></div>' +
+        '<button class="hud-btn" id="hudMute" title="Mute voice">\ud83d\udd0a</button>' +
+        '<button class="hud-btn" id="hudExit" title="Exit navigation">\u00d7</button>' +
+      '</div></div>';
     initNavMap();
     $("#mapGo").addEventListener("click", function () { geocode($("#mapQuery").value); });
     $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") geocode($("#mapQuery").value); });
@@ -839,6 +849,9 @@
     $("#mapSat").addEventListener("click", toggleMapLayer);
     $("#mapSat").textContent = mapLayer === "satellite" ? "Standard" : "Satellite";
     $("#mapGoogle").addEventListener("click", openInGoogle);
+    $("#mapStart").addEventListener("click", startNavMode);
+    $("#hudExit").addEventListener("click", exitNavMode);
+    $("#hudMute").addEventListener("click", toggleNavMute);
     if (location.hash.indexOf("#nav=") === 0) {
       try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; geocode(d); } catch (e) {}
     }
@@ -849,6 +862,7 @@
     if (!wrap) return;
     if (navMap) { try { navMap.remove(); } catch (e) {} navMap = null; }
     navMarker = null; navOriginMarker = null; navRouteLine = null; navOrigin = null; navDest = null; navDestName = "";
+    resetNavSession();
     if (!window.L) {
       wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">Map library couldn\u2019t load. Check your connection and refresh.</div>';
       return;
@@ -899,6 +913,7 @@
     if (!isFinite(lat) || !isFinite(lon)) return;
     navDest = { lat: lat, lon: lon };
     navDestName = name || "";
+    resetNavSession();
     clearRoute();
     if (!navMap) return;
     if (navMarker) { navMap.removeLayer(navMarker); navMarker = null; }
@@ -910,6 +925,7 @@
   function routeFromHere() {
     if (!navDest) { toast("Pick a destination first (search or tap the map)"); return; }
     if (!navigator.geolocation) { toast("Location unavailable"); return; }
+    resetNavSession();
     navigator.geolocation.getCurrentPosition(function (pos) {
       drawRoute({ lat: pos.coords.latitude, lon: pos.coords.longitude }, navDest);
     }, function () { toast("Couldn\u2019t get your location"); }, { enableHighAccuracy: true, timeout: 15000 });
@@ -921,14 +937,24 @@
     if (navOriginMarker) navMap.removeLayer(navOriginMarker);
     navRouteLine = null; navOriginMarker = null;
     navOrigin = a;
-    var url = "https://router.project-osrm.org/route/v1/driving/" + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=full&geometries=geojson";
+    var url = "https://router.project-osrm.org/route/v1/driving/" + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=full&geometries=geojson&steps=true";
     fetch(url).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.routes || !d.routes.length) { toast("Couldn\u2019t build a route"); return; }
-      var coords = d.routes[0].geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
+      var route = d.routes[0];
+      var coords = route.geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
+      navRouteCoords = coords;
       navRouteLine = L.polyline(coords, { color: "#f0a820", weight: 5, opacity: 0.9 }).addTo(navMap);
       navOriginMarker = L.marker([a.lat, a.lon]).addTo(navMap).bindPopup("Start");
       navMap.fitBounds(L.latLngBounds(coords), { padding: [40, 40] });
-      toast("Route ready \u2014 tap Use Google Map to open it there");
+      navSteps = [];
+      (route.legs || []).forEach(function (leg) {
+        (leg.steps || []).forEach(function (st) { navSteps.push(st); });
+      });
+      navStepIndex = 0;
+      navReady = true;
+      if (!navActive) { var st = $("#mapStart"); if (st) st.hidden = false; }
+      else { var hd = $("#navHud"); if (hd) hd.hidden = false; }
+      toast(navActive ? "Route updated" : "Route ready \u2014 tap Start");
     }).catch(function () { toast("Routing service unavailable"); });
   }
 
@@ -940,10 +966,174 @@
     navRouteLine = null; navOriginMarker = null; navOrigin = null;
   }
 
+  /* ---------- Turn-by-turn navigation ---------- */
+  function resetNavSession() {
+    navActive = false; navReady = false; navSteps = []; navStepIndex = 0; navRouteCoords = [];
+    if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} navPosWatch = null; }
+    if (navUserMarker && navMap) { try { navMap.removeLayer(navUserMarker); } catch (e) {} }
+    navUserMarker = null;
+    var hud = $("#navHud"); if (hud) hud.hidden = true;
+    var start = $("#mapStart"); if (start) start.hidden = true;
+    if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  }
+  function startNavMode() {
+    if (!navMap || !navRouteLine || !navReady) { toast("Build a route first"); return; }
+    navActive = true;
+    navStepIndex = 0;
+    var start = $("#mapStart"); if (start) start.hidden = true;
+    var hud = $("#navHud"); if (hud) hud.hidden = false;
+    if (navOrigin) {
+      if (navUserMarker) navMap.removeLayer(navUserMarker);
+      navUserMarker = L.marker([navOrigin.lat, navOrigin.lon], { icon: userIcon(0), zIndexOffset: 1000 }).addTo(navMap);
+      navMap.setView([navOrigin.lat, navOrigin.lon], Math.max(navMap.getZoom(), 16));
+    }
+    if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} }
+    navPosWatch = navigator.geolocation.watchPosition(onNavPos, function () { toast("GPS lost"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    toast("Navigation started");
+  }
+  function exitNavMode() {
+    navActive = false;
+    if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} navPosWatch = null; }
+    if (navUserMarker && navMap) { try { navMap.removeLayer(navUserMarker); } catch (e) {} }
+    navUserMarker = null;
+    var hud = $("#navHud"); if (hud) hud.hidden = true;
+    if (navRouteLine) { var start = $("#mapStart"); if (start) start.hidden = false; }
+    if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  }
+  function toggleNavMute() {
+    navMuted = !navMuted;
+    var m = $("#hudMute"); if (m) m.textContent = navMuted ? "\ud83d\udd07" : "\ud83d\udd0a";
+    if (navMuted && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  }
+  function userIcon(heading) {
+    return L.divIcon({
+      className: "nav-you",
+      html: '<div class="nav-dot"><div class="nav-head" style="transform:rotate(' + (heading || 0) + 'deg)"></div></div>',
+      iconSize: [30, 30], iconAnchor: [15, 15]
+    });
+  }
+  function onNavPos(pos) {
+    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+    var heading = (typeof pos.coords.heading === "number" && !isNaN(pos.coords.heading) && pos.coords.heading >= 0) ? pos.coords.heading : null;
+    if (!navUserMarker) {
+      navUserMarker = L.marker([lat, lon], { icon: userIcon(heading || 0), zIndexOffset: 1000 }).addTo(navMap);
+    } else {
+      navUserMarker.setLatLng([lat, lon]);
+      if (heading != null) navUserMarker.setIcon(userIcon(heading));
+    }
+    if (navFollow) navMap.panTo([lat, lon], { animate: true });
+    updateNavHud(lat, lon);
+  }
+  function updateNavHud(lat, lon) {
+    if (!navActive) return;
+    var instr = $("#hudInstr"), dist = $("#hudDist"), remain = $("#hudRemain"), turn = $("#hudTurn");
+    if (!instr) return;
+    if (!navSteps.length) { instr.textContent = "Continue straight"; return; }
+    var si = Math.min(navStepIndex, navSteps.length - 1);
+    var cur = navSteps[si];
+    var loc = cur && cur.maneuver ? cur.maneuver.location : null;
+    var dNext = loc ? haversine(lat, lon, loc[1], loc[0]) : 0;
+    if (dNext < 40 && si < navSteps.length - 1) {
+      navStepIndex = si + 1;
+      si = navStepIndex;
+      cur = navSteps[si];
+      loc = cur && cur.maneuver ? cur.maneuver.location : null;
+      dNext = loc ? haversine(lat, lon, loc[1], loc[0]) : 0;
+      speak(stepText(cur));
+    }
+    var txt = stepText(cur);
+    instr.textContent = txt;
+    if (turn) turn.textContent = arrowFor(cur && cur.maneuver ? cur.maneuver.modifier : null);
+    if (dist) dist.textContent = dNext >= 1000 ? (dNext / 1000).toFixed(1) + " km" : Math.round(dNext) + " m";
+    var rem = dNext;
+    for (var j = si + 1; j < navSteps.length; j++) rem += navSteps[j].distance || 0;
+    var remMin = Math.max(0, Math.round(rem / 13.9 / 60));
+    if (remain) remain.textContent = (rem >= 1000 ? (rem / 1000).toFixed(1) + " km" : Math.round(rem) + " m") + " \u00b7 " + remMin + " min";
+    var arrived = si >= navSteps.length - 1 && dNext < 30;
+    if (arrived) {
+      instr.textContent = "You have arrived";
+      if (dist) dist.textContent = "";
+      if (turn) turn.textContent = "\ud83c\udfc1";
+    }
+    var off = distanceToRoute(lat, lon);
+    if (off > 120 && !arrived) maybeRecalc(lat, lon);
+  }
+  function maybeRecalc(lat, lon) {
+    var now = Date.now();
+    if (now - navRecalcAt < 10000) return;
+    navRecalcAt = now;
+    toast("Off route \u2014 recalculating");
+    speak("Recalculating");
+    if (navDest) drawRoute({ lat: lat, lon: lon }, navDest);
+  }
+  function distanceToRoute(lat, lon) {
+    if (!navRouteCoords.length) return 0;
+    var min = Infinity;
+    for (var i = 0; i < navRouteCoords.length - 1; i++) {
+      var d = distanceToSegment(lat, lon, navRouteCoords[i][0], navRouteCoords[i][1], navRouteCoords[i + 1][0], navRouteCoords[i + 1][1]);
+      if (d < min) min = d;
+    }
+    return min;
+  }
+  function haversine(lat1, lon1, lat2, lon2) {
+    var R = 6371000, p = Math.PI / 180;
+    var dLat = (lat2 - lat1) * p, dLon = (lon2 - lon1) * p;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function distanceToSegment(lat, lon, lat1, lon1, lat2, lon2) {
+    var p = Math.PI / 180;
+    var x = lon * p, y = lat * p, x1 = lon1 * p, y1 = lat1 * p, x2 = lon2 * p, y2 = lat2 * p;
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 ? ((x - x1) * dx + (y - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    var cy = y1 + t * dy, cx = x1 + t * dx;
+    return haversine(lat, lon, cy / p, cx / p);
+  }
+  function speak(text) {
+    if (navMuted || !text) return;
+    try {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.rate = 1; u.pitch = 1;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function stepText(st) {
+    if (!st) return "Continue";
+    var m = st.maneuver || {};
+    var name = st.name || st.ref || "";
+    var dir = modifierWord(m.modifier);
+    switch (m.type) {
+      case "depart": return "Head " + dir + (name ? " on " + name : "");
+      case "arrive": return "Arrive at your destination";
+      case "turn": return "Turn " + dir + (name ? " onto " + name : "");
+      case "new name": return "Continue onto " + (name || "the road");
+      case "continue": return "Continue " + dir + (name ? " onto " + name : "");
+      case "merge": return "Merge " + dir;
+      case "on ramp": return "Take the ramp " + dir;
+      case "off ramp": return "Take the exit " + dir;
+      case "fork": return "Keep " + dir + " at the fork";
+      case "end of road": return "Turn " + dir + (name ? " onto " + name : "");
+      case "roundabout": case "rotary": return "At the roundabout take the " + (m.exit ? m.exit + " exit" : dir);
+      default: return "Continue";
+    }
+  }
+  function modifierWord(mod) {
+    var map = { uturn: "a U-turn", sharp_right: "sharp right", right: "right", slight_right: "slight right", straight: "straight", slight_left: "slight left", left: "left", sharp_left: "sharp left" };
+    return map[mod] || "straight";
+  }
+  function arrowFor(mod) {
+    var map = { uturn: "\u21a9", sharp_right: "\u21b1", right: "\u2192", slight_right: "\u2197", straight: "\u2191", slight_left: "\u2196", left: "\u2190", sharp_left: "\u21b0" };
+    return map[mod] || "\u2191";
+  }
+
   function openInGoogle() {
     var url;
     if (navOrigin && navDest) {
-      url = "https://www.google.com/maps/dir/?api=1&origin=" + navOrigin.lat + "," + navOrigin.lon + "&destination=" + navDest.lat + "," + navDest.lon;
+      url = "https://www.google.com/maps/dir/?api=1&origin=" + navOrigin.lat + "," + navOrigin.lon + "&destination=" + navDest.lat + "," + navDest.lon + "&travelmode=driving&dir_action=navigate";
     } else if (navDest) {
       url = "https://www.google.com/maps/search/?api=1&query=" + navDest.lat + "," + navDest.lon;
     } else {
