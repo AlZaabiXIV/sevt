@@ -1368,7 +1368,7 @@
       var text = res.text, calls = res.calls;
       var guard = 0;
       function next() {
-        if (!calls || !calls.length || guard >= 5) { botEl.textContent = text || "Done."; return; }
+        if (!calls || !calls.length || guard >= 5) { botEl.textContent = text || "Done."; return Promise.resolve(); }
         var results = calls.map(function (c) { return runTool(c.name, c.args || {}); });
         messages.push({ role: "assistant", content: text || null, tool_calls: calls });
         calls.forEach(function (c, i) { messages.push({ role: "tool", tool_call_id: c.id, content: results[i] }); });
