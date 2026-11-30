@@ -16,7 +16,7 @@
     },
     {
       "id": "plexer",
-      "name": "Plexer",
+      "name": "PLEXer",
       "desc": "Stream your movies and TV shows from home",
       "url": "apps/plexer.html",
       "svg": "<path d='M4 5l7 7-7 7'/><path d='M12 5l7 7-7 7'/>"

@@ -85,6 +85,8 @@ a:hover{text-decoration:underline}
 .theme-swatch{border:1px solid var(--border);border-radius:12px;padding:10px;cursor:pointer;background:var(--panel2);color:var(--text);font-size:.8rem;text-align:center}
 .theme-swatch.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(240,168,32,.35)}
 .theme-swatch .dot{width:100%;height:28px;border-radius:8px;margin-bottom:8px}
+.theme-group{margin-bottom:20px}
+.theme-group-title{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
 
 /* Tabs */
 .tabs{
@@ -283,6 +285,32 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .emblem-demo{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#55606e,#1b2027);display:block}
 .emblem-card .emblem-name{font-weight:600;font-size:.9rem}
 .emblem-card .emblem-state{color:var(--muted);font-size:.78rem}
+.board{position:relative;height:calc(100dvh - 240px);min-height:520px;border-radius:18px}
+.gadget{position:absolute;background:var(--panel);border:1px solid var(--border);border-radius:18px;box-shadow:0 12px 34px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden;transition:box-shadow .15s ease-out,border-color .15s ease-out}
+.gadget.dragging{border-color:var(--accent);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.g-head{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:grab;user-select:none;color:var(--muted);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;touch-action:none}
+.g-head:active{cursor:grabbing}
+.g-head .g-title{font-weight:600}
+.g-body{flex:1;padding:0 16px 16px;overflow:auto;min-height:0}
+.g-resize{position:absolute;right:2px;bottom:2px;width:20px;height:20px;cursor:nwse-resize;opacity:.55;touch-action:none}
+.g-resize::after{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted)}
+.g-clock{text-align:center;padding:6px 16px 20px}
+.g-clock .t{font-family:"Space Grotesk",sans-serif;font-size:3.2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.g-clock .d{color:var(--muted);margin-top:8px}
+.g-weather{text-align:center;padding:4px 0}
+.g-weather .temp{font-family:"Space Grotesk",sans-serif;font-size:3rem;font-weight:700;line-height:1}
+.g-weather .cond{color:var(--muted);margin-top:6px}
+.g-weather .place{color:var(--muted);font-size:.78rem;margin-top:4px}
+.links{display:flex;flex-wrap:wrap;gap:10px}
+.link-chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;width:92px;padding:12px 8px;background:var(--panel2);border:1px solid var(--border);border-radius:14px;color:var(--text);cursor:pointer;text-decoration:none}
+.link-chip:hover{border-color:var(--accent)}
+.link-chip .lico{width:40px;height:40px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.link-chip .lico img{width:100%;height:100%;object-fit:contain;padding:6px}
+.link-chip .lname{font-size:.78rem;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.link-chip .x{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--bg2);border:1px solid var(--border2);color:var(--err);font-size:.85rem;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer}
+.link-chip:hover .x{display:flex}
+.add-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:92px;padding:12px 8px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);cursor:pointer;background:transparent;font-size:.8rem}
+.add-chip:hover{border-color:var(--accent);color:var(--accent)}
 .acct-btn{display:inline-flex;align-items:center;gap:8px}
 .acct-btn .acct-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
 @media (max-width:760px){.settings-layout{grid-template-columns:1fr}}
@@ -301,15 +329,15 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">
-    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+  <div class="brand" id="brandHome" style="cursor:pointer" title="Home">
+    <svg class="mark" id="brandMark" viewBox="0 0 48 48" aria-hidden="true">
       <defs><linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd97a"/><stop offset="1" stop-color="#f0a820"/></linearGradient></defs>
       <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="none" stroke="#f0a820" stroke-width="2" opacity=".35"/>
       <path d="M27 6 10 28h11l-2.5 14L38 21H26l1-15z" fill="url(#bolt)"/>
     </svg>
     <div>
-      <div class="sevt">SEVT</div>
-      <div class="tag">Sinistero Electric Vehicle Tools</div>
+      <div class="sevt" id="brandWord">SEVT</div>
+      <div class="tag" id="brandTag">Sinistero Electric Vehicle Tools</div>
     </div>
     <button class="icon-btn" id="aiBtn" aria-label="AI Assist" title="AI Assist"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg></button>
   </div>
@@ -452,7 +480,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   <div class="bday-char">🎉</div>
 </div>
 
-<script src="src/supabase.min.js?v=9"></script>
-<script src="src/main.js?v=9"></script>
+<script src="src/supabase.min.js?v=10"></script>
+<script src="src/main.js?v=10"></script>
 </body>
 </html>
