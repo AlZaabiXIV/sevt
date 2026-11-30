@@ -22,6 +22,7 @@
   var sb = null;
   var currentUser = null;
   var authMode = "signin";
+  var timeFormat = localStorage.getItem("sevt.timeFormat") || "24h";
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -38,7 +39,13 @@
   function tick() {
     var d = new Date();
     var h = d.getHours(), m = d.getMinutes();
-    $("#clockTime").textContent = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+    if (timeFormat === "12h") {
+      var ap = h >= 12 ? "PM" : "AM";
+      var h12 = h % 12; if (h12 === 0) h12 = 12;
+      $("#clockTime").textContent = h12 + ":" + (m < 10 ? "0" : "") + m + " " + ap;
+    } else {
+      $("#clockTime").textContent = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+    }
     $("#clockDate").textContent = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   }
   setInterval(tick, 1000); tick();
@@ -54,7 +61,7 @@
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
   var fsBtn = $("#fsBtn");
-  if (fsBtn) fsBtn.addEventListener("mousedown", function () { goFullScreenYoutube(); });
+  if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
 
   function renderView(name) {
     if (name === "home") renderHome();
@@ -96,12 +103,19 @@
 
   function openItem(it) {
     if (it.kind === "youtube") { openYoutubeNormal(); return; }
-    if (it.kind === "site") { openExternal(it.url); return; }
+    if (it.kind === "site") { openExternal(it.url, it.name); return; }
     location.href = it.url;
   }
-  function openExternal(url) {
-    var w = window.open(url, "_blank", "noopener");
-    if (!w) location.href = url;
+  var pendingFn = null;
+  function confirmLeave(msg, fn) {
+    pendingFn = fn;
+    $("#confirmMsg").textContent = msg;
+    $("#confirmModal").hidden = false;
+  }
+  function closeConfirm() { $("#confirmModal").hidden = true; pendingFn = null; }
+  function doConfirm() { var fn = pendingFn; closeConfirm(); if (fn) fn(); }
+  function openExternal(url, label) {
+    confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
   function openApp(id) {
     var map = { plexer: "apps/plexer.html", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
@@ -137,7 +151,8 @@
     else enterFullscreen().catch(function () { toast("Full screen not available"); });
   }
   function openYoutubeNormal(url) {
-    window.location.href = url || "https://www.youtube.com";
+    var u = url || "https://www.youtube.com";
+    confirmLeave("You are about to leave SEVT and open YouTube. Continue?", function () { window.location.href = u; });
   }
 
   /* ---------- YouTube (redirect + fullscreen) ---------- */
@@ -151,16 +166,58 @@
   }
 
   /* ---------- Media ---------- */
+  var MEDIA_SERVICES = [
+    { name: "Netflix", url: "https://www.netflix.com", domain: "netflix.com" },
+    { name: "Disney+", url: "https://www.disneyplus.com", domain: "disneyplus.com" },
+    { name: "Prime Video", url: "https://www.primevideo.com", domain: "primevideo.com" },
+    { name: "YouTube", url: "https://www.youtube.com", domain: "youtube.com" },
+    { name: "Hulu", url: "https://www.hulu.com", domain: "hulu.com" },
+    { name: "Apple TV+", url: "https://tv.apple.com", domain: "tv.apple.com" },
+    { name: "Shahid", url: "https://shahid.mbc.net", domain: "shahid.mbc.net" },
+    { name: "Spotify", url: "https://open.spotify.com", domain: "spotify.com" }
+  ];
+  function domainOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+  function faviconFor(domain) { return "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(domain) + "&sz=128"; }
   function renderMedia() {
     var c = $("#view-media");
-    c.innerHTML =
-      '<div class="head"><h1>Media</h1><span class="sub">Stream your home library</span></div>' +
-      '<div class="panel" style="text-align:center;padding:40px 24px">' +
-      '<div style="font-family:Space Grotesk,sans-serif;font-size:1.5rem;font-weight:700">Plexer</div>' +
-      '<div class="sub" style="margin:8px 0 22px">Your movies & TV shows, streamed from home.</div>' +
-      '<button class="btn primary" id="openPlexer">Open Plexer</button>' +
-      '</div>';
-    $("#openPlexer").addEventListener("click", function () { location.href = "apps/plexer.html"; });
+    var custom = load("sevt.media", []);
+    var items = [{ name: "Plexer (Home)", internal: "apps/plexer.html" }]
+      .concat(MEDIA_SERVICES)
+      .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
+    c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
+    var g = $("#mediaGrid");
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.className = "media-tile";
+      var logo;
+      if (it.internal) logo = '<span class="media-logo" style="background:rgba(240,168,32,.12);color:var(--accent);font-weight:700;font-size:1.1rem">P</span>';
+      else if (it.domain) logo = '<span class="media-logo"><img src="' + faviconFor(it.domain) + '" alt=""></span>';
+      else logo = '<span class="media-logo plus">?</span>';
+      b.innerHTML = logo + '<span class="media-name">' + esc(it.name) + '</span>';
+      b.addEventListener("click", function () {
+        if (it.internal) location.href = it.internal;
+        else openExternal(it.url, it.name);
+      });
+      g.appendChild(b);
+    });
+    var add = document.createElement("button");
+    add.className = "media-tile add";
+    add.innerHTML = '<span class="media-logo plus">+</span><span class="media-name">Add media</span>';
+    add.addEventListener("click", addMedia);
+    g.appendChild(add);
+  }
+  function addMedia() {
+    var name = prompt("Media name (e.g., Shahid, OSN):");
+    if (!name || !name.trim()) return;
+    var url = prompt("Media address (https://…):");
+    if (!url || !url.trim()) return;
+    url = url.trim();
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    var custom = load("sevt.media", []);
+    custom.push({ name: name.trim(), url: url });
+    save("sevt.media", custom);
+    renderMedia();
+    toast("Media added");
   }
 
   /* ---------- Navigate ---------- */
@@ -168,17 +225,20 @@
   function renderNavigate() {
     var c = $("#view-navigate");
     c.innerHTML =
-      '<div class="head"><h1>Navigate</h1><span class="sub">Send a destination to the car</span></div>' +
-      '<div class="panel">' +
-      '<div class="field"><label>Destination</label><input class="input" id="navDest" placeholder="e.g. Burj Khalifa, Dubai"></div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="navGo">Open in Google Maps</button><button class="btn" id="navLink">Copy link + QR</button></div>' +
-      '<div id="navQr" style="margin-top:18px"></div>' +
-      '</div>';
-    $("#navGo").addEventListener("click", function () { startNav($("#navDest").value); });
-    $("#navLink").addEventListener("click", function () { copyNavLink($("#navDest").value); });
+      '<div class="head"><h1>Navigate</h1><span class="sub">Google Maps inside SEVT</span></div>' +
+      '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…"><button class="btn primary" id="mapGo">Go</button><button class="btn" id="mapLink">Copy link</button></div>' +
+      '<div class="map-wrap"><iframe id="mapFrame" src="https://maps.google.com/maps?q=Dubai&z=12&output=embed" allowfullscreen></iframe></div>';
+    $("#mapGo").addEventListener("click", function () { setMap($("#mapQuery").value); });
+    $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") setMap($("#mapQuery").value); });
+    $("#mapLink").addEventListener("click", function () { copyNavLink($("#mapQuery").value); });
     if (location.hash.indexOf("#nav=") === 0) {
-      try { $("#navDest").value = decodeURIComponent(location.hash.slice(5)); } catch (e) {}
+      try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; setMap(d); } catch (e) {}
     }
+  }
+  function setMap(q) {
+    if (!q || !q.trim()) return;
+    var f = $("#mapFrame");
+    if (f) f.src = "https://maps.google.com/maps?q=" + encodeURIComponent(q.trim()) + "&z=14&output=embed";
   }
   function startNav(addr) {
     if (!addr || !addr.trim()) { toast("Enter a destination"); return; }
@@ -190,32 +250,49 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(function () { toast("Link copied"); }, function () { prompt("Copy this link:", url); });
     } else { prompt("Copy this link:", url); }
-    $("#navQr").innerHTML =
-      '<img class="qr" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(url) + '" alt="QR code">' +
-      '<div style="margin-top:10px;color:var(--muted);font-size:.85rem">Scan from your phone to open on the car.</div>';
   }
   function setDestination(addr) {
     switchView("navigate");
-    setTimeout(function () { var i = $("#navDest"); if (i) i.value = addr; }, 30);
+    setTimeout(function () { var i = $("#mapQuery"); if (i) { i.value = addr; setMap(addr); } }, 30);
   }
 
   /* ---------- Car (GPS dashboard) ---------- */
   var COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  var carTab = "speed";
   function renderCar() {
     var c = $("#view-car");
     c.innerHTML =
-      '<div class="head"><h1>Car</h1><span class="gps-pill" id="carGps">Searching</span></div>' +
-      '<div class="panel"><div class="dash">' +
-      '<div class="speed"><span id="carSpeed">--</span><span class="u">km/h</span></div>' +
-      '<div class="h" id="carHeading">Heading —</div>' +
-      '<div class="row">' +
-      '<div class="stat"><div class="k">Latitude</div><div class="v" id="carLat">—</div></div>' +
-      '<div class="stat"><div class="k">Longitude</div><div class="v" id="carLon">—</div></div>' +
-      '<div class="stat"><div class="k">Altitude</div><div class="v" id="carAlt">—</div></div>' +
-      '<div class="stat"><div class="k">Accuracy</div><div class="v" id="carAcc">—</div></div>' +
-      '</div></div></div>';
-    if (!navigator.geolocation) { setGps("err", "Unavailable"); return; }
-    watchId = navigator.geolocation.watchPosition(onCarPos, function () { setGps("", "No fix"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+      '<div class="head"><h1>EV Car</h1><span class="gps-pill" id="carGps">Searching</span></div>' +
+      '<div class="car-tabs">' +
+      '<button class="car-tab' + (carTab === "speed" ? " active" : "") + '" data-cartab="speed">Speedometer</button>' +
+      '<button class="car-tab' + (carTab === "temp" ? " active" : "") + '" data-cartab="temp">Temperature</button>' +
+      '<button class="car-tab' + (carTab === "diag" ? " active" : "") + '" data-cartab="diag">Diagnostics</button>' +
+      '</div><div id="carPane"></div>';
+    Array.prototype.forEach.call(c.querySelectorAll(".car-tab"), function (b) {
+      b.addEventListener("click", function () { carTab = b.getAttribute("data-cartab"); renderCar(); });
+    });
+    renderCarPane();
+  }
+  function renderCarPane() {
+    var p = $("#carPane"); if (!p) return;
+    if (carTab === "speed") {
+      p.innerHTML = '<div class="panel"><div class="dash">' +
+        '<div class="speed"><span id="carSpeed">--</span><span class="u">km/h</span></div>' +
+        '<div class="h" id="carHeading">Heading —</div>' +
+        '<div class="row">' +
+        '<div class="stat"><div class="k">Latitude</div><div class="v" id="carLat">—</div></div>' +
+        '<div class="stat"><div class="k">Longitude</div><div class="v" id="carLon">—</div></div>' +
+        '<div class="stat"><div class="k">Altitude</div><div class="v" id="carAlt">—</div></div>' +
+        '<div class="stat"><div class="k">Accuracy</div><div class="v" id="carAcc">—</div></div>' +
+        '</div></div></div>';
+      if (!navigator.geolocation) { setGps("err", "Unavailable"); return; }
+      if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      watchId = navigator.geolocation.watchPosition(onCarPos, function () { setGps("", "No fix"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    } else if (carTab === "temp") {
+      p.innerHTML = '<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px">Temperature</h3><p style="color:var(--muted)">Cabin &amp; battery temperature need a live vehicle-data connection (S3XY Commander / Tesla BLE). This lights up once the car-data bridge is connected.</p></div>';
+    } else {
+      p.innerHTML = '<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px">Diagnostics</h3><p style="color:var(--muted)">Battery health, tire pressure and service codes need the car-data connection. Coming with the S3XY Commander integration.</p></div>';
+    }
   }
   function setGps(cls, text) { var p = $("#carGps"); if (!p) return; p.className = "gps-pill" + (cls ? " " + cls : ""); p.textContent = text; }
   function onCarPos(pos) {
@@ -443,48 +520,109 @@
   }
 
   /* ---------- Settings ---------- */
+  var settingsTab = "general";
   function renderSettings() {
     var c = $("#view-settings");
-    var p = aiCfg.provider || "openai";
-    var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === p ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
     c.innerHTML =
-      '<div class="head"><h1>Settings</h1><span class="sub">AI assistant · custom sites</span></div>' +
-      '<div style="display:grid;gap:18px">' +
-      '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">AI Assistant</h2>' +
-      '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
-      '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
-      '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key (stays in this browser)" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
-      '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
-      '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
-      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across your devices. Only enter it if you are comfortable with that.</div></div>' +
-
-      '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Custom sites</h2><div class="list" id="siteList"></div>' +
-      '<button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>' +
+      '<div class="head"><h1>Settings</h1><span class="sub">Configure SEVT</span></div>' +
+      '<div class="settings-layout">' +
+      '<div class="settings-nav">' +
+      settingsNavBtn("general", "General") +
+      settingsNavBtn("profile", "Profile") +
+      settingsNavBtn("themes", "Themes") +
+      settingsNavBtn("ai", "AI Assistant") +
+      settingsNavBtn("sites", "Custom sites") +
+      settingsNavBtn("about", "About") +
+      '</div>' +
+      '<div class="settings-content" id="settingsContent"></div>' +
       '</div>';
-
-    $("#aiProvider").addEventListener("change", function () {
-      var k = $("#aiProvider").value;
-      if (!aiCfg.model) $("#aiModel").placeholder = PROVIDERS[k].model;
+    Array.prototype.forEach.call(c.querySelectorAll(".settings-nav button"), function (b) {
+      b.addEventListener("click", function () { settingsTab = b.getAttribute("data-stab"); renderSettings(); });
     });
-    $("#aiSave").addEventListener("click", function () {
-      aiCfg.provider = $("#aiProvider").value;
-      aiCfg.model = $("#aiModel").value.trim() || PROVIDERS[aiCfg.provider].model;
-      aiCfg.apiKey = $("#aiKey").value.trim();
-      aiCfg.baseUrl = $("#aiBase").value.trim();
-      save(LS_AI, aiCfg);
-      if (sb && currentUser) saveSettings();
-      toast("AI settings saved");
-    });
-    $("#aiClear").addEventListener("click", function () {
-      aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
-      save(LS_AI, aiCfg);
-      if (sb && currentUser) saveSettings();
-      renderSettings();
-      toast("AI settings cleared");
-    });
-    $("#addSite").addEventListener("click", openAddSite);
-    renderSiteList();
+    renderSettingsContent();
   }
+  function settingsNavBtn(id, label) {
+    return '<button data-stab="' + id + '" class="' + (settingsTab === id ? "active" : "") + '">' + label + '</button>';
+  }
+  function renderSettingsContent() {
+    var d = $("#settingsContent"); if (!d) return;
+    if (settingsTab === "general") {
+      d.innerHTML =
+        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">General</h2>' +
+        '<div class="field"><label>Time format</label>' +
+        '<div style="display:flex;gap:10px"><button class="btn' + (timeFormat === "24h" ? " primary" : "") + '" id="tf24">24-hour</button><button class="btn' + (timeFormat === "12h" ? " primary" : "") + '" id="tf12">12-hour (AM/PM)</button></div></div>' +
+        '<button class="btn" id="genTheme">Open theme picker</button>' +
+        '</div>';
+      $("#tf24").addEventListener("click", function () { setTimeFormat("24h"); });
+      $("#tf12").addEventListener("click", function () { setTimeFormat("12h"); });
+      $("#genTheme").addEventListener("click", openTheme);
+    } else if (settingsTab === "profile") {
+      var av = currentProfile && currentProfile.avatar;
+      var avHtml = av ? avatarHtml(av) : "?";
+      d.innerHTML =
+        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Profile</h2>' +
+        '<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px"><div class="avatar-big">' + avHtml + '</div><div style="min-width:0"><div style="font-weight:700">' + esc((currentProfile && currentProfile.username) || "") + '</div><div style="color:var(--muted);font-size:.85rem">' + esc((currentUser && currentUser.email) || "") + '</div></div></div>' +
+        (currentUser ? '<button class="btn primary" id="openProf">Edit profile</button>' : '<div style="color:var(--muted)">Sign in to manage your profile.</div>') +
+        '</div>';
+      var op = $("#openProf"); if (op) op.addEventListener("click", openProfile);
+    } else if (settingsTab === "themes") {
+      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Theme</h2><div class="theme-grid" id="themeGrid2"></div></div>';
+      renderThemeGridInto("#themeGrid2");
+    } else if (settingsTab === "ai") {
+      var pr = aiCfg.provider || "openai";
+      var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
+      d.innerHTML =
+        '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">AI Assistant</h2>' +
+        '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
+        '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
+        '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
+        '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
+        '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
+        '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across devices. Only enter it if you are comfortable with that.</div></div>';
+      $("#aiSave").addEventListener("click", function () {
+        aiCfg.provider = $("#aiProvider").value;
+        aiCfg.model = $("#aiModel").value.trim() || PROVIDERS[aiCfg.provider].model;
+        aiCfg.apiKey = $("#aiKey").value.trim();
+        aiCfg.baseUrl = $("#aiBase").value.trim();
+        save(LS_AI, aiCfg);
+        if (sb && currentUser) saveSettings();
+        toast("AI settings saved");
+      });
+      $("#aiClear").addEventListener("click", function () {
+        aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
+        save(LS_AI, aiCfg);
+        if (sb && currentUser) saveSettings();
+        renderSettings();
+        toast("AI settings cleared");
+      });
+    } else if (settingsTab === "sites") {
+      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Custom sites</h2><div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
+      $("#addSite").addEventListener("click", openAddSite);
+      renderSiteList();
+    } else {
+      d.innerHTML = '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">About</h2><p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
+    }
+  }
+  function setTimeFormat(f) {
+    timeFormat = f;
+    try { localStorage.setItem("sevt.timeFormat", f); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    tick();
+    renderSettingsContent();
+  }
+  function renderThemeGridInto(sel) {
+    var grid = $(sel); if (!grid) return;
+    grid.innerHTML = "";
+    THEMES.forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "theme-swatch" + (t.id === currentTheme ? " sel" : "");
+      b.innerHTML = '<div class="dot" style="background:linear-gradient(135deg,' + t.vars["--accent"] + ',' + t.vars["--bg"] + ')"></div>' + esc(t.name);
+      b.addEventListener("click", function () { applyTheme(t.id); renderThemeGridInto(sel); });
+      grid.appendChild(b);
+    });
+  }
+
   function renderSiteList() {
     var list = $("#siteList");
     if (!list) return;
@@ -537,7 +675,9 @@
   }
 
   /* ---------- Avatars ---------- */
-  var AVATARS = ["🙂", "😎", "🦊", "🐰", "🦒", "🐼", "🦄", "🐯", "🐸", "🐨", "🦁", "🐧", "🐙", "🦉", "🐳", "🐢", "🦋", "🐝", "🐲", "🦖", "🍕", "🎮", "⚡", "🚗"];
+  var AVATARS = ["assets/avatars/fox.svg", "assets/avatars/cat.svg", "assets/avatars/panda.svg", "assets/avatars/bear.svg", "assets/avatars/owl.svg", "assets/avatars/rabbit.svg"];
+  function isImgAvatar(a){ return !!a && (String(a).indexOf("data:")===0 || String(a).indexOf("assets/")===0 || String(a).indexOf("http")===0); }
+  function avatarHtml(a){ return isImgAvatar(a) ? '<img src="'+a+'" alt="">' : esc(a||"?"); }
   var selectedAvatar = AVATARS[0];
   function renderAvatarGrid() {
     var g = $("#suAvatarGrid");
@@ -547,7 +687,7 @@
       var b = document.createElement("button");
       b.type = "button";
       b.className = "avatar-opt" + (a === selectedAvatar ? " sel" : "");
-      b.textContent = a;
+      b.innerHTML = avatarHtml(a);
       b.addEventListener("click", function () { selectedAvatar = a; renderAvatarGrid(); updateAvatarPreview(); });
       g.appendChild(b);
     });
@@ -555,8 +695,7 @@
   function updateAvatarPreview() {
     var p = $("#suAvatarPreview");
     if (!p) return;
-    if (String(selectedAvatar).indexOf("data:") === 0) p.innerHTML = '<img src="' + selectedAvatar + '">';
-    else p.textContent = selectedAvatar || "\\ud83d\\ude42";
+    p.innerHTML = avatarHtml(selectedAvatar);
   }
   function handleAvatarUpload(file) {
     if (!file) return;
@@ -635,13 +774,14 @@
         var d = (r.data && r.data.data) || {};
         if (d.theme) applyTheme(d.theme);
         if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
+        if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
       }).catch(function () {});
     }
     return Promise.resolve();
   }
   function saveSettings() {
     if (sb && currentUser) {
-      var data = { theme: currentTheme, ai: aiCfg };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -685,6 +825,10 @@
     var th = $("#themeBtn"); if (th) th.addEventListener("click", openTheme);
     var tc = $("#themeClose"); if (tc) tc.addEventListener("click", function () { $("#themeModal").hidden = true; });
     var tm = $("#themeModal"); if (tm) tm.addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
+    var aiB = $("#aiBtn"); if (aiB) aiB.addEventListener("click", function () { switchView("assistant"); });
+    var cOk = $("#confirmOk"); if (cOk) cOk.addEventListener("click", doConfirm);
+    var cNo = $("#confirmCancel"); if (cNo) cNo.addEventListener("click", closeConfirm);
+    var cM = $("#confirmModal"); if (cM) cM.addEventListener("click", function (e) { if (e.target === this) closeConfirm(); });
 
     var sIn = $("#signinBtn"); if (sIn) sIn.addEventListener("click", function () { openAuth("signin"); });
     var sUp = $("#signupBtn"); if (sUp) sUp.addEventListener("click", function () { openAuth("signup"); });
@@ -741,10 +885,7 @@
     $("#acctUsername").textContent = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email || "");
     $("#acctEmail").textContent = currentUser.email || "";
     var av = $("#acctAvatar");
-    if (currentProfile && currentProfile.avatar) {
-      if (String(currentProfile.avatar).indexOf("data:") === 0) av.innerHTML = '<img src="' + currentProfile.avatar + '">';
-      else av.textContent = currentProfile.avatar;
-    } else { av.textContent = "?"; }
+    av.innerHTML = (currentProfile && currentProfile.avatar) ? avatarHtml(currentProfile.avatar) : "?";
     $("#authModal").hidden = false;
   }
   function closeAuth() { $("#authModal").hidden = true; }
@@ -811,7 +952,7 @@
     var m = $("#acctMenu");
     var name = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email || "");
     var av = currentProfile && currentProfile.avatar ? currentProfile.avatar : "";
-    var avHtml = String(av).indexOf("data:") === 0 ? '<img src="' + av + '" style="width:100%;height:100%;object-fit:cover">' : (av || "?");
+    var avHtml = avatarHtml(av);
     m.innerHTML =
       '<div class="acct-menu-head"><div class="avatar-big">' + avHtml + '</div><div class="meta"><div class="n">' + esc(name) + '</div><div class="e">' + esc(currentUser.email || "") + '</div></div></div>' +
       '<button type="button" data-act="profile">Profile</button>' +
@@ -859,15 +1000,14 @@
       var b = document.createElement("button");
       b.type = "button";
       b.className = "avatar-opt" + (a === pfAvatar ? " sel" : "");
-      b.textContent = a;
+      b.innerHTML = avatarHtml(a);
       b.addEventListener("click", function () { pfAvatar = a; renderPfAvatarGrid(); updatePfPreview(); });
       g.appendChild(b);
     });
   }
   function updatePfPreview() {
     var p = $("#pfAvatarPreview"); if (!p) return;
-    if (String(pfAvatar).indexOf("data:") === 0) p.innerHTML = '<img src="' + pfAvatar + '">';
-    else p.textContent = pfAvatar || "?";
+    p.innerHTML = avatarHtml(pfAvatar);
   }
   function handleProfileUpload(file) {
     if (!file) return;
