@@ -267,11 +267,22 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .badge-card.earned .bi{border-color:var(--accent);box-shadow:0 0 16px rgba(240,168,32,.35)}
 .badge-card .bn{font-weight:600;font-size:.9rem}
 .badge-card .bd{color:var(--muted);font-size:.78rem;margin-top:4px;line-height:1.35}
-.acct-avatar{width:30px;height:30px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:var(--panel2);font-size:.9rem}
+.acct-avatar{width:48px;height:48px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:var(--panel2);font-size:1.2rem}
 .acct-avatar img{width:100%;height:100%;object-fit:cover}
-.acct-avatar.rect{border-radius:8px}
-.acct-avatar.small{width:24px;height:24px}
-.acct-avatar.large{width:38px;height:38px}
+.acct-avatar.rect{border-radius:10px}
+.acct-avatar.small{width:36px;height:36px}
+.acct-avatar.large{width:60px;height:60px}
+.emblem-frame{display:inline-flex;padding:3px;border-radius:50%;flex:none}
+.emblem-frame.rect{border-radius:14px}
+.emblem-frame.frame-silver{background:linear-gradient(135deg,#f0f4f8,#9aa4b2)}
+.emblem-frame.frame-gold{background:linear-gradient(135deg,#ffe79a,#f0a820)}
+.emblem-frame.frame-birthday{background:linear-gradient(135deg,#ff5c8a,#ffd97a,#7ff0ea)}
+.emblem-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.emblem-card{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;color:var(--text);text-align:center}
+.emblem-card.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(240,168,32,.3)}
+.emblem-demo{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#55606e,#1b2027);display:block}
+.emblem-card .emblem-name{font-weight:600;font-size:.9rem}
+.emblem-card .emblem-state{color:var(--muted);font-size:.78rem}
 .acct-btn{display:inline-flex;align-items:center;gap:8px}
 .acct-btn .acct-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
 @media (max-width:760px){.settings-layout{grid-template-columns:1fr}}
@@ -441,7 +452,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   <div class="bday-char">🎉</div>
 </div>
 
-<script src="src/supabase.min.js?v=8"></script>
-<script src="src/main.js?v=8"></script>
+<script src="src/supabase.min.js?v=9"></script>
+<script src="src/main.js?v=9"></script>
 </body>
 </html>

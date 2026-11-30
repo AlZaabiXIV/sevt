@@ -27,6 +27,7 @@
   var tempUnit = localStorage.getItem("sevt.tempUnit") || "C";
   var avatarSize = localStorage.getItem("sevt.avatarSize") || "medium";
   var avatarShape = localStorage.getItem("sevt.avatarShape") || "circle";
+  var activeEmblem = localStorage.getItem("sevt.emblem") || "";
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -545,7 +546,7 @@
       settingsNavBtn("profile", "Profile") +
       settingsNavBtn("car", "EV Car") +
       settingsNavBtn("themes", "Themes") +
-      settingsNavBtn("badges", "Badges") +
+      settingsNavBtn("emblems", "Emblems") +
       settingsNavBtn("ai", "AI Assistant") +
       settingsNavBtn("sites", "Custom sites") +
       settingsNavBtn("about", "About") +
@@ -566,7 +567,7 @@
     else if (settingsTab === "profile") renderProfileTab(d);
     else if (settingsTab === "car") renderCarSettingsTab(d);
     else if (settingsTab === "themes") { d.innerHTML = '<div class="panel">' + sh("Theme") + '<div class="theme-grid" id="themeGrid2"></div></div>'; renderThemeGridInto("#themeGrid2"); }
-    else if (settingsTab === "badges") renderBadgesTab(d);
+    else if (settingsTab === "emblems") renderEmblemsTab(d);
     else if (settingsTab === "ai") renderAiTab(d);
     else if (settingsTab === "sites") renderSitesTab(d);
     else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
@@ -606,8 +607,9 @@
       return;
     }
     pfAvatar = (currentProfile && currentProfile.avatar) || AVATARS[0];
-    var ring = topBadgeRing();
-    var ringCls = ring ? "ring ring-" + ring : "";
+    var earnedNow = badgesFor();
+    var frameCls = (activeEmblem && earnedNow[activeEmblem]) ? emblemCls(activeEmblem) : "";
+    var ringCls = frameCls ? ("emblem-frame " + frameCls) : "";
     if (avatarShape === "rect") ringCls += " rect";
     d.innerHTML = '<div class="panel">' + sh("Profile") +
       '<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px;flex-wrap:wrap">' +
@@ -651,22 +653,37 @@
       renderSettingsContent();
     }).catch(function (e) { $("#pfErr").textContent = e.message; });
   }
-  function renderBadgesTab(d) {
+  function renderEmblemsTab(d) {
+    var explain = '<p style="color:var(--muted);line-height:1.6">Emblems are decorative frames that go around your profile picture for celebrations and milestones — a 6-month or 1-year membership frame, a birthday frame, and event frames we add over time. They stay hidden until you earn them. Once you earn one, tap it here to wear it around your picture (tap again to remove it).</p>';
     if (!currentUser) {
-      d.innerHTML = '<div class="panel">' + sh("Badges") + '<p style="color:var(--muted);margin-bottom:16px">Sign in to see your badges. Badges are earned over time — registration milestones, birthdays and more — and appear as a frame around your profile picture.</p><button class="btn primary" id="bLog">Log in</button></div>';
-      $("#bLog").addEventListener("click", function () { openAuth("signin"); });
+      d.innerHTML = '<div class="panel">' + sh("Emblems") + explain + '<button class="btn primary" id="eLog" style="margin-top:14px">Log in</button></div>';
+      $("#eLog").addEventListener("click", function () { openAuth("signin"); });
       return;
     }
     var earned = badgesFor();
-    var any = false;
-    var cards = BADGE_DEFS.map(function (b) {
-      var isE = !!earned[b.id]; if (isE) any = true;
-      return '<div class="badge-card' + (isE ? " earned" : "") + '"><div class="bi">' + b.icon + '</div><div class="bn">' + esc(b.name) + '</div><div class="bd">' + esc(isE ? "Unlocked" : b.desc) + '</div></div>';
+    var list = EMBLEMS.filter(function (e) { return earned[e.id]; });
+    if (!list.length) {
+      d.innerHTML = '<div class="panel">' + sh("Emblems") + explain + '<p style="color:var(--muted);margin-top:14px">You don\u2019t have any emblems yet.</p></div>';
+      return;
+    }
+    var cards = list.map(function (e) {
+      var on = activeEmblem === e.id;
+      return '<button class="emblem-card' + (on ? " active" : "") + '" data-emblem="' + e.id + '">' +
+        '<span class="emblem-frame ' + e.cls + '"><span class="emblem-demo"></span></span>' +
+        '<span class="emblem-name">' + esc(e.name) + '</span>' +
+        '<span class="emblem-state">' + (on ? "Wearing \u2014 tap to remove" : "Tap to wear") + '</span></button>';
     }).join("");
-    d.innerHTML = '<div class="panel">' + sh("Badges") +
-      (any ? '<p style="color:var(--muted);margin-bottom:14px">Your earned badges appear as a frame around your picture.</p>' :
-             '<p style="color:var(--muted);margin-bottom:14px">You don\u2019t have any badges yet. Here\u2019s how it works: stay registered to unlock milestone badges, and get the Birthday badge on your birthday. Badges stay locked until earned, then frame your picture.</p>') +
-      '<div class="badge-grid">' + cards + '</div></div>';
+    d.innerHTML = '<div class="panel">' + sh("Emblems") + explain + '<div class="emblem-grid" style="margin-top:16px">' + cards + '</div></div>';
+    Array.prototype.forEach.call(d.querySelectorAll(".emblem-card"), function (b) {
+      b.addEventListener("click", function () { toggleEmblem(b.getAttribute("data-emblem")); });
+    });
+  }
+  function toggleEmblem(id) {
+    activeEmblem = (activeEmblem === id) ? "" : id;
+    try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    updateAuthUI();
+    renderSettingsContent();
   }
   function renderAiTab(d) {
     var pr = aiCfg.provider || "openai";
@@ -876,13 +893,11 @@
       if (currentUser) {
         var name = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email ? currentUser.email.split("@")[0] : "Account");
         var av = currentProfile && currentProfile.avatar ? avatarHtml(currentProfile.avatar) : esc(String(name).charAt(0).toUpperCase());
-        acct.innerHTML = '<span class="acct-avatar ' + avatarSizeClass() + (avatarShape === "rect" ? " rect" : "") + '">' + av + '</span><span class="acct-name">' + esc(name) + '</span>';
-        var avEl = acct.querySelector(".acct-avatar");
-        var ring = topBadgeRing();
-        if (ring && avEl) {
-          var col = ring === "gold" ? "#f0a820" : (ring === "silver" ? "#cdd4dc" : "#ff5c8a");
-          avEl.style.boxShadow = "0 0 0 2px " + col;
-        }
+        var earned = badgesFor();
+        var frameCls = (activeEmblem && earned[activeEmblem]) ? emblemCls(activeEmblem) : "";
+        var avInner = '<span class="acct-avatar ' + avatarSizeClass() + (avatarShape === "rect" ? " rect" : "") + '">' + av + '</span>';
+        if (frameCls) avInner = '<span class="emblem-frame ' + frameCls + (avatarShape === "rect" ? " rect" : "") + '">' + avInner + '</span>';
+        acct.innerHTML = avInner + '<span class="acct-name">' + esc(name) + '</span>';
       }
     }
   }
@@ -916,6 +931,7 @@
         if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
         if (d.avatarSize) { avatarSize = d.avatarSize; try { localStorage.setItem("sevt.avatarSize", avatarSize); } catch (e) {} }
         if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
+        if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
         updateAuthUI();
       }).catch(function () {});
     }
@@ -923,7 +939,7 @@
   }
   function saveSettings() {
     if (sb && currentUser) {
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -1279,6 +1295,12 @@
     { id: "member_1y", name: "1-Year Member", desc: "Registered for 1 year", icon: "\ud83c\udfc5", ring: "gold" },
     { id: "birthday", name: "Birthday", desc: "Unlocked on your birthday", icon: "\ud83c\udf82", ring: "birthday" }
   ];
+  var EMBLEMS = [
+    { id: "member_6m", name: "6-Month Emblem", cls: "frame-silver" },
+    { id: "member_1y", name: "1-Year Emblem", cls: "frame-gold" },
+    { id: "birthday", name: "Birthday Emblem", cls: "frame-birthday" }
+  ];
+  function emblemCls(id) { for (var i = 0; i < EMBLEMS.length; i++) { if (EMBLEMS[i].id === id) return EMBLEMS[i].cls; } return "frame-silver"; }
   function badgesFor() {
     var earned = {};
     if (currentUser && currentUser.created_at) {
