@@ -118,6 +118,14 @@
   }
   function closeConfirm() { $("#confirmModal").hidden = true; pendingFn = null; }
   function doConfirm() { var fn = pendingFn; closeConfirm(); if (fn) fn(); }
+  function showMessage(title, body) {
+    var t = $("#msgTitle"), b = $("#msgBody"), m = $("#msgModal");
+    if (!m) return;
+    if (t) t.textContent = title;
+    if (b) b.textContent = body;
+    m.hidden = false;
+  }
+  function closeMessage() { var m = $("#msgModal"); if (m) m.hidden = true; }
   function openExternal(url, label) {
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
@@ -881,10 +889,16 @@
   function avatarSizeClass() { return avatarSize === "small" ? " small" : (avatarSize === "large" ? " large" : ""); }
   function loadProfile() {
     if (sb && currentUser) {
+      var md = currentUser.user_metadata || {};
       return sb.from("profiles").select("username,avatar,email,birthday").eq("id", currentUser.id).maybeSingle().then(function (r) {
-        currentProfile = r.data || { username: (currentUser.email || "").split("@")[0], avatar: null, email: currentUser.email };
+        var row = r.data || null;
+        var uname = (row && row.username) || md.username || (currentUser.email || "").split("@")[0];
+        currentProfile = { username: uname, avatar: (row && row.avatar) || md.avatar || null, birthday: (row && row.birthday) || md.birthday || null, email: currentUser.email };
         updateAuthUI();
         checkBirthday();
+        if (!row || !row.username) {
+          sb.from("profiles").upsert({ id: currentUser.id, username: uname, email: currentUser.email, avatar: currentProfile.avatar, birthday: currentProfile.birthday }, { onConflict: "id" }).then(function () {});
+        }
       }).catch(function () { currentProfile = null; updateAuthUI(); });
     }
     currentProfile = null;
@@ -957,6 +971,8 @@
     var cOk = $("#confirmOk"); if (cOk) cOk.addEventListener("click", doConfirm);
     var cNo = $("#confirmCancel"); if (cNo) cNo.addEventListener("click", closeConfirm);
     var cM = $("#confirmModal"); if (cM) cM.addEventListener("click", function (e) { if (e.target === this) closeConfirm(); });
+    var mOk = $("#msgOk"); if (mOk) mOk.addEventListener("click", closeMessage);
+    var mM = $("#msgModal"); if (mM) mM.addEventListener("click", function (e) { if (e.target === this) closeMessage(); });
 
     var sIn = $("#signinBtn"); if (sIn) sIn.addEventListener("click", function () { openAuth("signin"); });
     var sUp = $("#signupBtn"); if (sUp) sUp.addEventListener("click", function () { openAuth("signup"); });
@@ -1042,15 +1058,16 @@
     var birth = $("#suBirth").value;
     if (!email || !user || !pass) { setAuthError("#authErr2", "Email, username and password are required."); return; }
     if (!sb) { setAuthError("#authErr2", "Accounts unavailable."); return; }
-    sb.auth.signUp({ email: email, password: pass, options: { data: { username: user, avatar: selectedAvatar, birthday: birth } } }).then(function (r) {
-      if (r.error) { setAuthError("#authErr2", r.error.message); return; }
-      if (r.data && r.data.user && !r.data.session) {
-        setAuthError("#authErr2", "Account created! Check your email to confirm, then sign in.");
-        return;
-      }
+    var redirect = location.origin + location.pathname.replace(/[^/]*$/, "") + "verified.html";
+    sb.auth.signUp({ email: email, password: pass, options: { data: { username: user, avatar: selectedAvatar, birthday: birth }, emailRedirectTo: redirect } }).then(function (r) {
       closeAuth();
-      toast("Account created");
-    }).catch(function (e) { setAuthError("#authErr2", e.message); });
+      if (r.error) { showMessage("Couldn't create account", r.error.message); return; }
+      if (r.data && r.data.user && !r.data.session) {
+        showMessage("Account created", "We sent a verification link to " + email + ". Please verify your email, then sign in.");
+      } else {
+        showMessage("Account created", "Welcome to SEVT! You are now signed in.");
+      }
+    }).catch(function (e) { closeAuth(); showMessage("Couldn't create account", e.message); });
   }
   function forgotPassword() {
     if (!sb) return;
