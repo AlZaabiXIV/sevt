@@ -46,6 +46,7 @@
   var linkOrder = load("sevt.linkOrder", null);
   var aiGadgetMode = localStorage.getItem("sevt.aiGadgetMode") || "chat";
   var navChannel = null;
+  var settingsChannel = null, sitesChannel = null, lastLocalSave = 0;
   var linkDrag = { active: false, moved: false, chip: null };
   var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
   var aiRec = null, aiRecBtn = null, aiListening = false;
@@ -1387,18 +1388,26 @@
 
   function openaiTool(t) { return { type: "function", function: { name: t.name, description: t.description, parameters: t.params } }; }
   function openaiChat(messages) {
-    var base = (aiCfg.baseUrl || PROVIDERS[aiCfg.provider] ? PROVIDERS[aiCfg.provider].baseUrl : "").replace(/\/$/, "");
+    var base = (aiCfg.baseUrl || (PROVIDERS[aiCfg.provider] ? PROVIDERS[aiCfg.provider].baseUrl : "")).replace(/\/$/, "");
     var url = base + "/chat/completions";
-    return fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiCfg.apiKey },
-      body: JSON.stringify({ model: aiCfg.model, messages: messages, tools: TOOLS.map(openaiTool), tool_choice: "auto" })
-    }).then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 120)); }); return r.json(); })
-      .then(function (d) {
-        var m = d.choices[0].message;
-        var calls = (m.tool_calls || []).map(function (tc) { var a; try { a = JSON.parse(tc.function.arguments || "{}"); } catch (e) { a = {}; } return { id: tc.id, name: tc.function.name, args: a }; });
-        return { text: m.content, calls: calls };
+    function send(withTools) {
+      var body = { model: aiCfg.model, messages: messages };
+      if (withTools) { body.tools = TOOLS.map(openaiTool); body.tool_choice = "auto"; }
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiCfg.apiKey },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (r.status === 400 && withTools) return send(false);
+        if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 180)); });
+        return r.json();
       });
+    }
+    return send(true).then(function (d) {
+      var m = d.choices[0].message;
+      var calls = (m.tool_calls || []).map(function (tc) { var a; try { a = JSON.parse(tc.function.arguments || "{}"); } catch (e) { a = {}; } return { id: tc.id, name: tc.function.name, args: a }; });
+      return { text: m.content, calls: calls };
+    });
   }
 
   function anthropicChat(messages) {
@@ -1891,12 +1900,12 @@
         loadProfile();
         loadSettings();
         loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
-        if (currentUser) subscribeNav(); else unsubscribeNav();
+        if (currentUser) { subscribeNav(); subscribeLiveSync(); } else { unsubscribeNav(); unsubscribeLiveSync(); }
       });
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
         updateAuthUI();
-        if (currentUser) subscribeNav(); else unsubscribeNav();
+        if (currentUser) { subscribeNav(); subscribeLiveSync(); } else { unsubscribeNav(); unsubscribeLiveSync(); }
         return Promise.all([loadProfile(), loadSettings(), loadSites()]);
       }).catch(function () { currentUser = null; updateAuthUI(); return loadSites(); });
     }
@@ -1939,30 +1948,58 @@
     updateAuthUI();
     return Promise.resolve();
   }
+  function applySettingsData(d) {
+    d = d || {};
+    if (d.theme) applyTheme(d.theme);
+    if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
+    if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
+    if (d.speedUnit) { speedUnit = d.speedUnit; try { localStorage.setItem("sevt.speedUnit", speedUnit); } catch (e) {} }
+    if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
+    if (d.avatarSize) { avatarSize = d.avatarSize; try { localStorage.setItem("sevt.avatarSize", avatarSize); } catch (e) {} }
+    if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
+    if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
+    if (d.layout) { layout = d.layout; try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {} }
+    if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
+    if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
+    if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
+    if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
+    updateAuthUI();
+  }
   function loadSettings() {
     if (sb && currentUser) {
       return sb.from("user_settings").select("data").eq("user_id", currentUser.id).maybeSingle().then(function (r) {
-        var d = (r.data && r.data.data) || {};
-        if (d.theme) applyTheme(d.theme);
-        if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
-        if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
-        if (d.speedUnit) { speedUnit = d.speedUnit; try { localStorage.setItem("sevt.speedUnit", speedUnit); } catch (e) {} }
-        if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
-        if (d.avatarSize) { avatarSize = d.avatarSize; try { localStorage.setItem("sevt.avatarSize", avatarSize); } catch (e) {} }
-        if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
-        if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
-        if (d.layout) { layout = d.layout; try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {} }
-        if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
-        if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
-        if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
-        if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
-        updateAuthUI();
+        applySettingsData((r.data && r.data.data) || {});
       }).catch(function () {});
     }
     return Promise.resolve();
   }
+  function subscribeLiveSync() {
+    if (!sb || !currentUser) return;
+    unsubscribeLiveSync();
+    settingsChannel = sb.channel("sevt-settings-" + currentUser.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_settings", filter: "user_id=eq." + currentUser.id }, onSettingsRealtime)
+      .subscribe();
+    sitesChannel = sb.channel("sevt-sites-" + currentUser.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "custom_sites", filter: "user_id=eq." + currentUser.id }, onSitesRealtime)
+      .subscribe();
+  }
+  function unsubscribeLiveSync() {
+    if (settingsChannel) { try { sb.removeChannel(settingsChannel); } catch (e) {} settingsChannel = null; }
+    if (sitesChannel) { try { sb.removeChannel(sitesChannel); } catch (e) {} sitesChannel = null; }
+  }
+  function onSettingsRealtime(payload) {
+    if (Date.now() - lastLocalSave < 800) return;
+    applySettingsData(payload.new && payload.new.data ? payload.new.data : {});
+    if (state.view === "home") renderHome();
+    else if (state.view === "settings") renderSettings();
+  }
+  function onSitesRealtime() {
+    if (Date.now() - lastLocalSave < 800) return;
+    loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
+  }
   function saveSettings() {
     if (sb && currentUser) {
+      lastLocalSave = Date.now();
       var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
@@ -1981,6 +2018,7 @@
   function addSite(name, url) {
     var entry = { name: name, url: url };
     customSites.push(entry);
+    lastLocalSave = Date.now();
     if (sb && currentUser) {
       sb.from("custom_sites").insert({ name: name, url: url }).then(function (r) {
         if (r.error) { toast("Saved locally only: " + r.error.message); }
@@ -1994,6 +2032,7 @@
     var entry = customSites[idx];
     if (!entry) return;
     customSites.splice(idx, 1);
+    lastLocalSave = Date.now();
     if (sb && currentUser && entry.id) {
       sb.from("custom_sites").delete().eq("id", entry.id).then(function (r) {});
     }

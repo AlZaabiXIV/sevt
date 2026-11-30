@@ -148,3 +148,20 @@ begin
     alter publication supabase_realtime add table public.nav_requests;
   end if;
 end $$;
+
+-- Enable realtime for cross-device settings + sites sync
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'user_settings'
+  ) then
+    alter publication supabase_realtime add table public.user_settings;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'custom_sites'
+  ) then
+    alter publication supabase_realtime add table public.custom_sites;
+  end if;
+end $$;
