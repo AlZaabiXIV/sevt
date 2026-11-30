@@ -405,8 +405,12 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   .nav-cols{grid-template-columns:1fr}
 }
 @media (max-width:820px){
+  /* make the whole page scroll naturally, no hidden inner scroller */
+  html,body{height:auto;overflow-x:hidden}
+  body{display:block;overflow-y:auto;min-height:100dvh}
+
   /* top bar -> wraps into two rows */
-  .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;position:relative}
   .topbar .brand{order:1;flex:1;min-width:0;justify-self:auto}
   .topbar .topbar-right{order:2;justify-self:auto;gap:6px}
   .topbar .center-actions{order:3;width:100%;justify-content:center;margin-top:2px}
@@ -420,12 +424,13 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   .gadgets-btn{padding:10px 16px;min-height:40px;font-size:.85rem}
 
   /* tabs -> scrollable */
-  .tabs{justify-content:flex-start;padding:10px 8px 0;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tabs{display:flex;justify-content:flex-start;padding:10px 8px 0;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .tab{padding:9px 12px;font-size:.85rem;min-height:40px;gap:6px;flex:none}
 
-  /* stage + views */
-  .stage{padding:14px 12px 40px}
-  .view{max-width:none;flex:none;height:auto}
+  /* stage + views -> normal block flow */
+  .stage{display:block;flex:none;height:auto;overflow:visible;padding:14px 12px 40px}
+  .view{display:block;max-width:none;flex:none;height:auto}
+  #view-home{display:block}
   .head h1{font-size:1.3rem}
 
   /* settings */
@@ -434,25 +439,25 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   .settings-nav button{white-space:nowrap;flex:none}
 
   /* homepage board -> stacked vertical flow */
-  .board{display:flex;flex-direction:column;gap:14px;height:auto;min-height:0;flex:none;background-image:none;padding:0}
-  .gadget{position:static!important;left:auto!important;top:auto!important;width:100%!important;height:auto!important;min-height:0!important;margin:0}
+  .board{display:block;position:static;width:100%;height:auto;min-height:0;flex:none;background-image:none;padding:0}
+  .gadget{position:static!important;left:auto!important;top:auto!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:0!important;margin:0 0 14px}
   .g-head{cursor:default;touch-action:auto!important}
   .g-resize{display:none}
   .g-body{overflow:hidden}
-  .g-scale{display:block;width:100%!important;transform:none!important}
+  .g-scale{display:block;width:100%!important;max-width:100%!important;transform:none!important}
   .g-clock{width:100%}
   .g-weather{width:100%}
-  .evc{width:100%!important;height:auto!important}
+  .evc{width:100%!important;max-width:100%!important;height:auto!important}
   .evc-speed .v{font-size:4.2rem}
   .g-ai{height:auto}
   .g-ai .ai-log{min-height:140px;max-height:45vh}
   .link-chip{width:104px}
 
   /* GPS */
-  #view-navigate{margin:0}
+  #view-navigate{display:flex;flex-direction:column;margin:0;height:auto;min-height:70vh}
   .nav-top{padding:8px 12px}
   .nav-bar{gap:8px}
-  .map-wrap{min-height:52vh}
+  .map-wrap{flex:1;min-height:48vh}
   .nav-hud{left:8px;right:8px;top:8px}
 
   /* misc */
@@ -619,7 +624,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="src/supabase.min.js?v=17"></script>
-<script src="src/main.js?v=17"></script>
+<script src="src/supabase.min.js?v=18"></script>
+<script src="src/main.js?v=18"></script>
 </body>
 </html>

@@ -154,8 +154,14 @@
     var el = document.createElement("div");
     el.className = "gadget";
     el.id = "gadget-" + g.id;
-    el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
-    el.style.width = pos.w + "px"; el.style.height = pos.h + "px";
+    if (isMobile()) {
+      el.style.position = "static";
+      el.style.left = "auto"; el.style.top = "auto";
+      el.style.width = "100%"; el.style.height = "auto";
+    } else {
+      el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
+      el.style.width = pos.w + "px"; el.style.height = pos.h + "px";
+    }
     el._refW = g.refW; el._refH = g.refH; el._autofit = !!g.autofit; el._scale = !!g.scale;
     var bodyCls = "g-body" + (g.scale ? " scale" : "") + (g.autofit ? " autofit" : "");
     el.innerHTML = '<div class="g-head"><span class="g-title">' + esc(g.title) + '</span>' +
