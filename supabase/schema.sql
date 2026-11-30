@@ -126,6 +126,8 @@ create table if not exists public.nav_requests (
 
 alter table public.nav_requests enable row level security;
 
+grant select, insert, delete on public.nav_requests to authenticated;
+
 drop policy if exists "nav_requests_select_own" on public.nav_requests;
 create policy "nav_requests_select_own" on public.nav_requests
   for select using (auth.uid() = user_id);

@@ -1290,6 +1290,22 @@
         handleNavRequest(payload.new);
       })
       .subscribe();
+    fetchPendingNav();
+  }
+  function fetchPendingNav() {
+    if (!sb || !currentUser) return;
+    sb.from("nav_requests")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .then(function (r) {
+        if (r.error) return;
+        var row = r.data && r.data[0];
+        if (row && (Date.now() - new Date(row.created_at).getTime() < 10 * 60 * 1000)) {
+          handleNavRequest(row);
+        }
+      });
   }
   function unsubscribeNav() {
     if (navChannel) { try { sb.removeChannel(navChannel); } catch (e) {} navChannel = null; }
