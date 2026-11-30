@@ -363,10 +363,10 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .g-clock{text-align:center;padding:6px 16px 20px}
 .g-clock .t{font-family:"Space Grotesk",sans-serif;font-size:3.2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .g-clock .d{color:var(--muted);margin-top:8px}
-.g-weather{text-align:center;padding:4px 0}
-.g-weather .temp{font-family:"Space Grotesk",sans-serif;font-size:3rem;font-weight:700;line-height:1}
-.g-weather .cond{color:var(--muted);margin-top:6px}
-.g-weather .place{color:var(--muted);font-size:.78rem;margin-top:4px}
+.g-weather{width:260px;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 10px;overflow:hidden}
+.g-weather .temp{font-family:"Space Grotesk",sans-serif;font-size:2.4rem;font-weight:700;line-height:1}
+.g-weather .cond{color:var(--muted);margin-top:6px;font-size:.95rem}
+.g-weather .place{color:var(--muted);font-size:.75rem;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .links{display:flex;flex-wrap:wrap;gap:12px}
 .link-chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;width:112px;padding:14px 10px;background:var(--panel2);border:1px solid var(--border);border-radius:14px;color:var(--text);cursor:pointer;text-decoration:none}
 .link-chip:hover{border-color:var(--accent)}
@@ -551,7 +551,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="src/supabase.min.js?v=13"></script>
-<script src="src/main.js?v=13"></script>
+<script src="src/supabase.min.js?v=14"></script>
+<script src="src/main.js?v=14"></script>
 </body>
 </html>

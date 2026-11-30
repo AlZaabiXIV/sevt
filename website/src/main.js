@@ -48,7 +48,7 @@
   var navChannel = null;
   var linkDrag = { active: false, moved: false, chip: null };
   var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
-  var aiRec = null, aiRecBtn = null;
+  var aiRec = null, aiRecBtn = null, aiListening = false;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -170,21 +170,25 @@
     var xb = el.querySelector(".g-close");
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
   }
-  function applyGadgetScale(el) {
+  function applyGadgetScale(el, force) {
     var scaleEl = el.querySelector(".g-scale");
     var body = el.querySelector(".g-body");
     if (!scaleEl || !body) return;
-    scaleEl.style.transform = "none";
-    var sw = scaleEl.offsetWidth, sh = scaleEl.offsetHeight;
+    if (force || !el._natW || !el._natH) {
+      scaleEl.style.transform = "none";
+      el._natW = scaleEl.offsetWidth;
+      el._natH = scaleEl.offsetHeight;
+    }
     var bw = body.clientWidth, bh = body.clientHeight;
-    if (!sw || !sh || !bw || !bh) { return; }
-    var s = Math.min(bw / sw, bh / sh);
-    s = Math.max(0.5, Math.min(4, s));
+    if (!el._natW || !el._natH || !bw || !bh) return;
+    if (el._natW < 20 || el._natH < 20) return;
+    var s = Math.min(bw / el._natW, bh / el._natH);
+    s = Math.max(0.6, Math.min(2.5, s));
     scaleEl.style.transform = "scale(" + s + ")";
   }
   function refitGadgetFromBody(body) {
     var el = body && body.closest ? body.closest(".gadget") : null;
-    if (el && el._scale) applyGadgetScale(el);
+    if (el && el._scale) applyGadgetScale(el, true);
   }
   function minGadgetHeight(el) {
     var body = el.querySelector(".g-body"), head = el.querySelector(".g-head");
@@ -653,20 +657,33 @@
   function listenToAi(onResult, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return false; }
-    if (aiRec) {
-      try { aiRec.stop(); } catch (e) {}
+    if (aiListening) {
+      aiListening = false;
+      if (aiRec) { try { aiRec.abort(); } catch (e) { try { aiRec.stop(); } catch (e2) {} } }
       aiRec = null;
       if (aiRecBtn) { aiRecBtn.classList.remove("listening"); aiRecBtn = null; }
       return false;
     }
+    aiListening = true;
     aiRec = new SR();
     aiRecBtn = btn;
     aiRec.lang = "en-US"; aiRec.interimResults = false; aiRec.maxAlternatives = 1;
     if (btn) btn.classList.add("listening");
     aiRec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
     aiRec.onerror = function () { toast("Voice error"); };
-    aiRec.onend = function () { if (aiRecBtn) aiRecBtn.classList.remove("listening"); aiRec = null; aiRecBtn = null; };
-    aiRec.start();
+    aiRec.onend = function () {
+      aiListening = false;
+      if (aiRecBtn) aiRecBtn.classList.remove("listening");
+      aiRec = null; aiRecBtn = null;
+    };
+    try { aiRec.start(); }
+    catch (e) {
+      aiListening = false;
+      if (aiRecBtn) aiRecBtn.classList.remove("listening");
+      aiRec = null; aiRecBtn = null;
+      toast("Voice couldn't start");
+      return false;
+    }
     return true;
   }
 
