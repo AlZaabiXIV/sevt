@@ -177,7 +177,15 @@
   function minGadgetHeight(el) {
     var body = el.querySelector(".g-body"), head = el.querySelector(".g-head");
     if (!body) return 140;
-    return (head ? head.offsetHeight : 0) + body.scrollHeight + 2;
+    var cs = getComputedStyle(body);
+    var padTop = parseFloat(cs.paddingTop) || 0;
+    var padBottom = parseFloat(cs.paddingBottom) || 0;
+    var content = 0;
+    Array.prototype.forEach.call(body.children, function (ch) {
+      var m = getComputedStyle(ch);
+      content += ch.offsetHeight + (parseFloat(m.marginTop) || 0) + (parseFloat(m.marginBottom) || 0);
+    });
+    return (head ? head.offsetHeight : 0) + padTop + padBottom + content + 2;
   }
   function fitLinksGadget(el) {
     var need = minGadgetHeight(el);
