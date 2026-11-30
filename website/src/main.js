@@ -125,8 +125,17 @@
         links: { x: Math.max(24, snap((bw - 648) / 2)), y: Math.max(24, snap(bh - 384)), w: 648, h: 360 }
       };
     }
-    GADGETS.forEach(function (g) {
-      if (!gadgetVisible(g.id)) return;
+    var vis = GADGETS.filter(function (g) { return gadgetVisible(g.id); });
+    if (isMobile()) {
+      vis.sort(function (a, b) {
+        var la = layout && layout[a.id], lb = layout && layout[b.id];
+        var ya = la ? la.y : 0, yb = lb ? lb.y : 0;
+        if (ya !== yb) return ya - yb;
+        var xa = la ? la.x : 0, xb = lb ? lb.x : 0;
+        return xa - xb;
+      });
+    }
+    vis.forEach(function (g) {
       var p = layout[g.id] || { x: 24, y: 24, w: 300, h: 180 };
       createGadget(board, g, p);
     });
