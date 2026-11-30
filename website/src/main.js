@@ -817,6 +817,8 @@
   /* ---------- Navigate (OpenStreetMap + Google Maps handoff) ---------- */
   var navMap = null, navMarker = null, navOriginMarker = null, navRouteLine = null;
   var navOrigin = null, navDest = null, navDestName = "";
+  var mapLayer = localStorage.getItem("sevt.mapLayer") || "standard";
+  var standardLayer = null, satelliteLayer = null;
 
   function renderNavigate() {
     var c = $("#view-navigate");
@@ -826,6 +828,7 @@
       '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…">' +
       '<button class="btn primary" id="mapGo">Search</button>' +
       '<button class="btn" id="mapRoute">Route from here</button>' +
+      '<button class="btn" id="mapSat">Satellite</button>' +
       '<button class="btn" id="mapGoogle">Use Google Map</button></div>' +
       '</div>' +
       '<div class="map-wrap"><div id="mapCanvas"></div></div>';
@@ -833,6 +836,8 @@
     $("#mapGo").addEventListener("click", function () { geocode($("#mapQuery").value); });
     $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") geocode($("#mapQuery").value); });
     $("#mapRoute").addEventListener("click", routeFromHere);
+    $("#mapSat").addEventListener("click", toggleMapLayer);
+    $("#mapSat").textContent = mapLayer === "satellite" ? "Standard" : "Satellite";
     $("#mapGoogle").addEventListener("click", openInGoogle);
     if (location.hash.indexOf("#nav=") === 0) {
       try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; geocode(d); } catch (e) {}
@@ -849,12 +854,32 @@
       return;
     }
     navMap = L.map(wrap, { zoomControl: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    standardLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(navMap);
+    });
+    satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri &mdash; Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+    });
+    if (mapLayer === "satellite") satelliteLayer.addTo(navMap); else standardLayer.addTo(navMap);
     navMap.setView([25.2048, 55.2708], 11);
     navMap.on("click", function (e) { setDest(e.latlng.lat, e.latlng.lng, ""); });
+  }
+
+  function toggleMapLayer() {
+    if (!navMap) return;
+    mapLayer = mapLayer === "satellite" ? "standard" : "satellite";
+    try { localStorage.setItem("sevt.mapLayer", mapLayer); } catch (e) {}
+    if (mapLayer === "satellite") {
+      if (standardLayer) navMap.removeLayer(standardLayer);
+      if (satelliteLayer) satelliteLayer.addTo(navMap);
+    } else {
+      if (satelliteLayer) navMap.removeLayer(satelliteLayer);
+      if (standardLayer) standardLayer.addTo(navMap);
+    }
+    var btn = $("#mapSat");
+    if (btn) btn.textContent = mapLayer === "satellite" ? "Standard" : "Satellite";
   }
 
   function geocode(q) {
