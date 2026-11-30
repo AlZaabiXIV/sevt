@@ -50,6 +50,8 @@
   var linkDrag = { active: false, moved: false, chip: null };
   var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
   var aiRec = null, aiRecBtn = null, aiListening = false;
+  var bigBubbleEnabled = localStorage.getItem("sevt.bigBubble") !== "0";
+  var bigBubbleTimer = null;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -663,9 +665,35 @@
     var bubble = $("#gAiBubble");
     var started = listenToAi(function (t) {
       if (bubble) bubble.textContent = "\u2026";
-      respond(t, bubble);
+      var bot = {
+        set textContent(v) { if (bubble) bubble.textContent = v; if (bigBubbleEnabled) showBigBubble(v); },
+        get textContent() { return bubble ? bubble.textContent : ""; }
+      };
+      respond(t, bot);
     }, btn);
     if (bubble) bubble.textContent = started ? "Listening\u2026" : "Tap to talk";
+  }
+  function showBigBubble(text) {
+    var el = $("#aiBigBubble");
+    if (!el) return;
+    var t = $("#aiBigText"); if (t) t.textContent = text || "";
+    el.hidden = false;
+    requestAnimationFrame(function () { el.classList.add("show"); });
+    clearTimeout(bigBubbleTimer);
+    bigBubbleTimer = setTimeout(hideBigBubble, 7000);
+  }
+  function hideBigBubble() {
+    var el = $("#aiBigBubble");
+    if (!el) return;
+    el.classList.remove("show");
+    clearTimeout(bigBubbleTimer); bigBubbleTimer = null;
+    setTimeout(function () { if (el) el.hidden = true; }, 280);
+  }
+  function setBigBubble(v) {
+    bigBubbleEnabled = !!v;
+    try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    renderSettingsContent();
   }
   function listenToAi(onResult, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1650,6 +1678,7 @@
       '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
       '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
       '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
+      '<div class="field"><label>Big reply bubble (button mode)</label><div style="display:flex;gap:10px"><button class="btn' + (bigBubbleEnabled ? " primary" : "") + '" id="bbOn">On</button><button class="btn' + (bigBubbleEnabled ? "" : " primary") + '" id="bbOff">Off</button></div></div>' +
       '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
       '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across devices. Only enter it if you are comfortable with that.</div></div>';
     $("#aiSave").addEventListener("click", function () {
@@ -1661,6 +1690,8 @@
       if (sb && currentUser) saveSettings();
       toast("AI settings saved");
     });
+    $("#bbOn").addEventListener("click", function () { setBigBubble(true); });
+    $("#bbOff").addEventListener("click", function () { setBigBubble(false); });
     $("#aiClear").addEventListener("click", function () {
       aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
       save(LS_AI, aiCfg);
@@ -1963,6 +1994,7 @@
     if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
     if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
     if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
+    if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
     updateAuthUI();
   }
   function loadSettings() {
@@ -2000,7 +2032,7 @@
   function saveSettings() {
     if (sb && currentUser) {
       lastLocalSave = Date.now();
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -2048,6 +2080,7 @@
     var tm = $("#themeModal"); if (tm) tm.addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     var aiB = $("#aiBtn"); if (aiB) aiB.addEventListener("click", function () { switchView("assistant"); });
     var gBtn = $("#gadgetsBtn"); if (gBtn) gBtn.addEventListener("click", function () { settingsTab = "gadgets"; switchView("settings"); });
+    var bb = $("#aiBigBubble"); if (bb) bb.addEventListener("click", hideBigBubble);
     var bHome = $("#brandHome"); if (bHome) bHome.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("#aiBtn")) return; switchView("home"); });
     var cOk = $("#confirmOk"); if (cOk) cOk.addEventListener("click", doConfirm);
     var cNo = $("#confirmCancel"); if (cNo) cNo.addEventListener("click", closeConfirm);
