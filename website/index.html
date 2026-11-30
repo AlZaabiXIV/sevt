@@ -69,8 +69,22 @@ button{font-family:inherit;color:inherit}
 .fs-btn{background:var(--accent);color:#16110a;font-weight:700;letter-spacing:.12em;border:0;border-radius:12px;padding:12px 26px;font:700 1rem "Space Grotesk",sans-serif;cursor:pointer;text-transform:uppercase;box-shadow:0 0 24px rgba(240,168,32,.25);transition:background .15s ease-out,transform .15s ease-out;white-space:nowrap;min-height:44px}
 .fs-btn:hover{background:var(--accent2)}
 .fs-btn:active{transform:scale(.97)}
-.acct-btn{background:var(--panel2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:8px 14px;font:600 .9rem "Outfit",sans-serif;cursor:pointer;white-space:nowrap;min-height:40px;max-width:140px;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease-out,border-color .15s ease-out}
+.acct-btn{background:var(--panel2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:8px 14px;font:600 .9rem "Outfit",sans-serif;cursor:pointer;white-space:nowrap;min-height:40px;max-width:160px;overflow:hidden;text-overflow:ellipsis;transition:background .15s ease-out,border-color .15s ease-out}
 .acct-btn:hover{background:var(--border);border-color:var(--border2)}
+.acct-btn.gold{background:var(--accent);border-color:var(--accent);color:#16110a;font-weight:700}
+.acct-btn.gold:hover{background:var(--accent2);border-color:var(--accent2)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.avatar-big{width:48px;height:48px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:1.6rem;flex:none;overflow:hidden}
+.avatar-big img{width:100%;height:100%;object-fit:cover}
+.avatar-grid{display:flex;flex-wrap:wrap;gap:8px}
+.avatar-opt{width:40px;height:40px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:1.3rem;cursor:pointer;overflow:hidden;flex:none}
+.avatar-opt img{width:100%;height:100%;object-fit:cover}
+.avatar-opt.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(240,168,32,.35)}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+.theme-swatch{border:1px solid var(--border);border-radius:12px;padding:10px;cursor:pointer;background:var(--panel2);color:var(--text);font-size:.8rem;text-align:center}
+.theme-swatch.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(240,168,32,.35)}
+.theme-swatch .dot{width:100%;height:28px;border-radius:8px;margin-bottom:8px}
 
 /* Tabs */
 .tabs{
@@ -225,7 +239,12 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
   </div>
   <button class="fs-btn" id="fsBtn">FULL SCREEN</button>
   <div class="topbar-right" style="display:flex;align-items:center;gap:10px">
-    <button class="acct-btn" id="acctBtn">Sign in</button>
+    <button class="icon-btn" id="themeBtn" aria-label="Theme" title="Theme">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18 4.5 4.5 0 0 1 0-9 4.5 4.5 0 0 0 0-9z"/></svg>
+    </button>
+    <button class="acct-btn" id="signinBtn">Sign in</button>
+    <button class="acct-btn gold" id="signupBtn">Sign up</button>
+    <button class="acct-btn" id="accountBtn" hidden></button>
     <div class="clock">
       <div class="time" id="clockTime">--:--</div>
       <div class="date" id="clockDate">—</div>
@@ -258,27 +277,61 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 <div class="modal" id="authModal" hidden>
   <div class="modal-card">
     <h3 id="authTitle">Sign in</h3>
-    <div id="authForm">
-      <div class="field"><label for="authEmail">Email</label><input class="input" id="authEmail" type="email" autocomplete="email"></div>
-      <div class="field"><label for="authPass">Password</label><input class="input" id="authPass" type="password" autocomplete="current-password"></div>
-    </div>
+
     <div id="authAccount" hidden>
-      <div style="margin-bottom:14px">Signed in as <strong id="authEmailDisplay"></strong></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
+        <div class="avatar-big" id="acctAvatar">?</div>
+        <div style="min-width:0">
+          <div id="acctUsername" style="font-weight:700;overflow:hidden;text-overflow:ellipsis"></div>
+          <div id="acctEmail" style="color:var(--muted);font-size:.85rem;overflow:hidden;text-overflow:ellipsis"></div>
+        </div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between">
+        <button class="btn danger" id="authSignOut">Sign out</button>
+        <button class="btn primary" id="authCancel2">Close</button>
+      </div>
     </div>
-    <div id="authErr" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:10px"></div>
-    <div class="modal-actions" id="authActions">
-      <button class="btn" id="authToggle">Create account</button>
-      <button class="btn" id="authCancel">Cancel</button>
-      <button class="btn primary" id="authGo">Sign in</button>
-    </div>
-    <div class="modal-actions" id="authAccountActions" hidden>
-      <button class="btn" id="authCancel2">Close</button>
-      <button class="btn danger" id="authSignOut">Sign out</button>
-    </div>
+
+    <form id="authSignin" hidden>
+      <div class="field"><label for="siIdent">Email or username</label><input class="input" id="siIdent" autocomplete="username" autocapitalize="off"></div>
+      <div class="field"><label for="siPass">Password</label><input class="input" id="siPass" type="password" autocomplete="current-password"></div>
+      <div id="authErr" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:8px"></div>
+      <div class="modal-actions"><button type="button" class="btn" id="authCancel">Cancel</button><button type="submit" class="btn primary" id="siGo">Sign in</button></div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:.85rem">
+        <a href="#" id="forgotPass">Forgot password?</a>
+        <a href="#" id="forgotUser">Forgot username?</a>
+      </div>
+      <div style="text-align:center;margin-top:16px;color:var(--muted);font-size:.88rem">No account? <a href="#" id="toSignup">Create a new account</a></div>
+    </form>
+
+    <form id="authSignup" hidden>
+      <div class="field"><label for="suEmail">Email</label><input class="input" id="suEmail" type="email" autocomplete="email"></div>
+      <div class="field"><label for="suUser">Username</label><input class="input" id="suUser" autocomplete="username" autocapitalize="off"></div>
+      <div class="field"><label for="suPass">Password</label><input class="input" id="suPass" type="password" autocomplete="new-password"></div>
+      <div class="field"><label for="suBirth">Birthday (optional)</label><input class="input" id="suBirth" type="date"></div>
+      <div class="field"><label>Avatar</label>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <div class="avatar-big" id="suAvatarPreview">🙂</div>
+          <label class="btn" style="cursor:pointer">Upload<input type="file" id="suAvatarFile" accept="image/*" hidden></label>
+        </div>
+        <div class="avatar-grid" id="suAvatarGrid"></div>
+      </div>
+      <div id="authErr2" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:8px"></div>
+      <div class="modal-actions"><button type="button" class="btn" id="authCancel3">Cancel</button><button type="submit" class="btn primary" id="suGo">Sign up</button></div>
+      <div style="text-align:center;margin-top:16px;color:var(--muted);font-size:.88rem">Already have an account? <a href="#" id="toSignin">Log in</a></div>
+    </form>
   </div>
 </div>
 
-<script src="src/supabase.min.js?v=2"></script>
-<script src="src/main.js?v=2"></script>
+<div class="modal" id="themeModal" hidden>
+  <div class="modal-card">
+    <h3>Theme</h3>
+    <div class="theme-grid" id="themeGrid"></div>
+    <div class="modal-actions"><button class="btn" id="themeClose">Close</button></div>
+  </div>
+</div>
+
+<script src="src/supabase.min.js?v=3"></script>
+<script src="src/main.js?v=3"></script>
 </body>
 </html>

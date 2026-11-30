@@ -456,7 +456,7 @@
       '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key (stays in this browser)" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
       '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
       '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
-      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">Your key never leaves this browser — it is sent directly to your chosen AI provider.</div></div>' +
+      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across your devices. Only enter it if you are comfortable with that.</div></div>' +
 
       '<div class="panel"><h2 style="font-size:1.1rem;margin-bottom:14px">Custom sites</h2><div class="list" id="siteList"></div>' +
       '<button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>' +
@@ -472,11 +472,13 @@
       aiCfg.apiKey = $("#aiKey").value.trim();
       aiCfg.baseUrl = $("#aiBase").value.trim();
       save(LS_AI, aiCfg);
+      if (sb && currentUser) saveSettings();
       toast("AI settings saved");
     });
     $("#aiClear").addEventListener("click", function () {
       aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
       save(LS_AI, aiCfg);
+      if (sb && currentUser) saveSettings();
       renderSettings();
       toast("AI settings cleared");
     });
@@ -499,34 +501,148 @@
     });
   }
 
+  /* ---------- Themes ---------- */
+  var THEMES = [
+    { id: "default", name: "Amber", vars: { "--accent": "#f0a820", "--accent2": "#ffd97a", "--bg": "#07090c", "--bg2": "#0c1015", "--panel": "#10151b", "--panel2": "#151b22", "--border": "#1e252e", "--text": "#f2f4f7", "--muted": "#8a94a0" } },
+    { id: "vintage", name: "Vintage", vars: { "--accent": "#c9a06a", "--accent2": "#e6cfa6", "--bg": "#0e0b08", "--bg2": "#15110b", "--panel": "#1a150e", "--panel2": "#221b12", "--border": "#332a1e", "--text": "#f3ece0", "--muted": "#a69582" } },
+    { id: "golden", name: "Golden", vars: { "--accent": "#ffcf3f", "--accent2": "#ffe9a3", "--bg": "#0a0906", "--bg2": "#12100a", "--panel": "#181509", "--panel2": "#201b0e", "--border": "#31290f", "--text": "#fff8e6", "--muted": "#b3a576" } },
+    { id: "tiffany", name: "Tiffany", vars: { "--accent": "#0abab5", "--accent2": "#7ff0ea", "--bg": "#04100f", "--bg2": "#071a19", "--panel": "#0a2221", "--panel2": "#0e2b29", "--border": "#14403d", "--text": "#e6fbf9", "--muted": "#7fb8b3" } },
+    { id: "rose", name: "Rose", vars: { "--accent": "#ff5c8a", "--accent2": "#ffb3c7", "--bg": "#0f0709", "--bg2": "#170b10", "--panel": "#1e1016", "--panel2": "#28141c", "--border": "#3a1e29", "--text": "#ffeef2", "--muted": "#b98a99" } },
+    { id: "ocean", name: "Ocean", vars: { "--accent": "#3aa0ff", "--accent2": "#9ccbff", "--bg": "#050a12", "--bg2": "#081020", "--panel": "#0b1730", "--panel2": "#0f1f3f", "--border": "#1a2f55", "--text": "#e6f1ff", "--muted": "#7f97bb" } },
+    { id: "forest", name: "Forest", vars: { "--accent": "#3ecf7a", "--accent2": "#a3f0c4", "--bg": "#060f09", "--bg2": "#0a1810", "--panel": "#0d2016", "--panel2": "#11291d", "--border": "#1a3d2b", "--text": "#e8fff1", "--muted": "#84b39a" } },
+    { id: "mono", name: "Mono", vars: { "--accent": "#cfd6df", "--accent2": "#ffffff", "--bg": "#070809", "--bg2": "#0e1013", "--panel": "#14171b", "--panel2": "#1b1f24", "--border": "#2a3037", "--text": "#f2f4f7", "--muted": "#8a94a0" } }
+  ];
+  var currentTheme = localStorage.getItem("sevt.theme") || "default";
+  function applyTheme(id) {
+    currentTheme = id;
+    var t = THEMES.filter(function (x) { return x.id === id; })[0] || THEMES[0];
+    var root = document.documentElement;
+    Object.keys(t.vars).forEach(function (k) { root.style.setProperty(k, t.vars[k]); });
+    try { localStorage.setItem("sevt.theme", id); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+  }
+  function openTheme() {
+    var grid = $("#themeGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    THEMES.forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "theme-swatch" + (t.id === currentTheme ? " sel" : "");
+      b.innerHTML = '<div class="dot" style="background:linear-gradient(135deg,' + t.vars["--accent"] + ',' + t.vars["--bg"] + ')"></div>' + esc(t.name);
+      b.addEventListener("click", function () { applyTheme(t.id); openTheme(); });
+      grid.appendChild(b);
+    });
+    $("#themeModal").hidden = false;
+  }
+
+  /* ---------- Avatars ---------- */
+  var AVATARS = ["🙂", "😎", "🦊", "🐰", "🦒", "🐼", "🦄", "🐯", "🐸", "🐨", "🦁", "🐧", "🐙", "🦉", "🐳", "🐢", "🦋", "🐝", "🐲", "🦖", "🍕", "🎮", "⚡", "🚗"];
+  var selectedAvatar = AVATARS[0];
+  function renderAvatarGrid() {
+    var g = $("#suAvatarGrid");
+    if (!g) return;
+    g.innerHTML = "";
+    AVATARS.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "avatar-opt" + (a === selectedAvatar ? " sel" : "");
+      b.textContent = a;
+      b.addEventListener("click", function () { selectedAvatar = a; renderAvatarGrid(); updateAvatarPreview(); });
+      g.appendChild(b);
+    });
+  }
+  function updateAvatarPreview() {
+    var p = $("#suAvatarPreview");
+    if (!p) return;
+    if (String(selectedAvatar).indexOf("data:") === 0) p.innerHTML = '<img src="' + selectedAvatar + '">';
+    else p.textContent = selectedAvatar || "\\ud83d\\ude42";
+  }
+  function handleAvatarUpload(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      var img = new Image();
+      img.onload = function () {
+        var size = 128;
+        var canvas = document.createElement("canvas");
+        canvas.width = size; canvas.height = size;
+        var ctx = canvas.getContext("2d");
+        var s = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        selectedAvatar = canvas.toDataURL("image/jpeg", 0.82);
+        renderAvatarGrid();
+        updateAvatarPreview();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   /* ---------- Account / Supabase ---------- */
+  var currentProfile = null;
+
   function initSupabase() {
     if (window.supabase && window.supabase.createClient) {
       try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { persistSession: true, autoRefreshToken: true }); } catch (e) { sb = null; }
     }
     wireAuthUI();
+    applyTheme(currentTheme);
     if (sb) {
       sb.auth.onAuthStateChange(function (event, session) {
         currentUser = session && session.user ? session.user : null;
-        updateAcctBtn();
-        loadSites().then(function () {
-          if (state.view === "home") renderHome();
-          if (state.view === "settings") renderSettings();
-        });
+        updateAuthUI();
+        loadProfile();
+        loadSettings();
+        loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
       });
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
-        updateAcctBtn();
-        return loadSites();
-      }).catch(function () { currentUser = null; updateAcctBtn(); return loadSites(); });
+        updateAuthUI();
+        return Promise.all([loadProfile(), loadSettings(), loadSites()]);
+      }).catch(function () { currentUser = null; updateAuthUI(); return loadSites(); });
     }
-    updateAcctBtn();
+    updateAuthUI();
     return loadSites();
   }
-  function updateAcctBtn() {
-    var b = $("#acctBtn");
-    if (!b) return;
-    b.textContent = currentUser ? (currentUser.email ? currentUser.email.split("@")[0] : "Account") : "Sign in";
+  function updateAuthUI() {
+    var sIn = $("#signinBtn"), sUp = $("#signupBtn"), acct = $("#accountBtn");
+    if (sIn) sIn.hidden = !!currentUser;
+    if (sUp) sUp.hidden = !!currentUser;
+    if (acct) {
+      acct.hidden = !currentUser;
+      if (currentUser) {
+        var name = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email ? currentUser.email.split("@")[0] : "Account");
+        acct.textContent = name;
+      }
+    }
+  }
+  function loadProfile() {
+    if (sb && currentUser) {
+      return sb.from("profiles").select("username,avatar,email,birthday").eq("id", currentUser.id).maybeSingle().then(function (r) {
+        currentProfile = r.data || { username: (currentUser.email || "").split("@")[0], avatar: null, email: currentUser.email };
+        updateAuthUI();
+      }).catch(function () { currentProfile = null; updateAuthUI(); });
+    }
+    currentProfile = null;
+    updateAuthUI();
+    return Promise.resolve();
+  }
+  function loadSettings() {
+    if (sb && currentUser) {
+      return sb.from("user_settings").select("data").eq("user_id", currentUser.id).maybeSingle().then(function (r) {
+        var d = (r.data && r.data.data) || {};
+        if (d.theme) applyTheme(d.theme);
+        if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
+      }).catch(function () {});
+    }
+    return Promise.resolve();
+  }
+  function saveSettings() {
+    if (sb && currentUser) {
+      var data = { theme: currentTheme, ai: aiCfg };
+      sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
+    }
   }
   function loadSites() {
     if (sb && currentUser) {
@@ -563,48 +679,117 @@
     if (state.view === "home") renderHome();
     toast("Site removed");
   }
+
   function wireAuthUI() {
-    var acctBtn = $("#acctBtn");
-    if (acctBtn) acctBtn.addEventListener("click", openAuth);
+    var th = $("#themeBtn"); if (th) th.addEventListener("click", openTheme);
+    var tc = $("#themeClose"); if (tc) tc.addEventListener("click", function () { $("#themeModal").hidden = true; });
+    var tm = $("#themeModal"); if (tm) tm.addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
+
+    var sIn = $("#signinBtn"); if (sIn) sIn.addEventListener("click", function () { openAuth("signin"); });
+    var sUp = $("#signupBtn"); if (sUp) sUp.addEventListener("click", function () { openAuth("signup"); });
+    var acct = $("#accountBtn"); if (acct) acct.addEventListener("click", openAccount);
+
     var c1 = $("#authCancel"); if (c1) c1.addEventListener("click", closeAuth);
     var c2 = $("#authCancel2"); if (c2) c2.addEventListener("click", closeAuth);
-    var go = $("#authGo"); if (go) go.addEventListener("click", doAuth);
-    var tg = $("#authToggle"); if (tg) tg.addEventListener("click", function () { authMode = authMode === "signin" ? "signup" : "signin"; openAuth(); });
-    var out = $("#authSignOut"); if (out) out.addEventListener("click", function () { if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
-    var modal = $("#authModal"); if (modal) modal.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
-    var pass = $("#authPass"); if (pass) pass.addEventListener("keydown", function (e) { if (e.key === "Enter") doAuth(); });
+    var c3 = $("#authCancel3"); if (c3) c3.addEventListener("click", closeAuth);
+    var si = $("#authSignin"); if (si) si.addEventListener("submit", function (e) { e.preventDefault(); doSignin(); });
+    var su = $("#authSignup"); if (su) su.addEventListener("submit", function (e) { e.preventDefault(); doSignup(); });
+    var ts = $("#toSignup"); if (ts) ts.addEventListener("click", function (e) { e.preventDefault(); openAuth("signup"); });
+    var ti = $("#toSignin"); if (ti) ti.addEventListener("click", function (e) { e.preventDefault(); openAuth("signin"); });
+    var fp = $("#forgotPass"); if (fp) fp.addEventListener("click", function (e) { e.preventDefault(); forgotPassword(); });
+    var fu = $("#forgotUser"); if (fu) fu.addEventListener("click", function (e) { e.preventDefault(); forgotUsername(); });
+    var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
+    var am = $("#authModal"); if (am) am.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
+    var af = $("#suAvatarFile"); if (af) af.addEventListener("change", function (e) { handleAvatarUpload(e.target.files && e.target.files[0]); });
   }
-  function openAuth() {
-    var err = $("#authErr"); if (err) err.textContent = "";
-    var t = $("#authTitle"), form = $("#authForm"), acct = $("#authAccount"), actions = $("#authActions"), acctActions = $("#authAccountActions"), go = $("#authGo"), tg = $("#authToggle");
-    if (currentUser) {
-      t.textContent = "Account";
-      form.hidden = true; acct.hidden = false; actions.hidden = true; acctActions.hidden = false;
-      $("#authEmailDisplay").textContent = currentUser.email || "";
+  function openAuth(mode) {
+    $("#authErr").textContent = "";
+    $("#authErr2").textContent = "";
+    $("#authAccount").hidden = true;
+    if (mode === "signup") {
+      $("#authTitle").textContent = "Create account";
+      $("#authSignin").hidden = true;
+      $("#authSignup").hidden = false;
+      selectedAvatar = AVATARS[0];
+      renderAvatarGrid();
+      updateAvatarPreview();
     } else {
-      t.textContent = authMode === "signin" ? "Sign in" : "Create account";
-      form.hidden = false; acct.hidden = true; actions.hidden = false; acctActions.hidden = true;
-      go.textContent = authMode === "signin" ? "Sign in" : "Sign up";
-      tg.textContent = authMode === "signin" ? "Create account" : "Sign in";
+      $("#authTitle").textContent = "Sign in";
+      $("#authSignin").hidden = false;
+      $("#authSignup").hidden = true;
     }
     $("#authModal").hidden = false;
   }
+  function openAccount() {
+    if (!currentUser) { openAuth("signin"); return; }
+    $("#authTitle").textContent = "Account";
+    $("#authSignin").hidden = true;
+    $("#authSignup").hidden = true;
+    $("#authAccount").hidden = false;
+    $("#acctUsername").textContent = currentProfile && currentProfile.username ? currentProfile.username : (currentUser.email || "");
+    $("#acctEmail").textContent = currentUser.email || "";
+    var av = $("#acctAvatar");
+    if (currentProfile && currentProfile.avatar) {
+      if (String(currentProfile.avatar).indexOf("data:") === 0) av.innerHTML = '<img src="' + currentProfile.avatar + '">';
+      else av.textContent = currentProfile.avatar;
+    } else { av.textContent = "?"; }
+    $("#authModal").hidden = false;
+  }
   function closeAuth() { $("#authModal").hidden = true; }
-  function setAuthError(msg) { var e = $("#authErr"); if (e) e.textContent = msg; }
-  function doAuth() {
-    var email = $("#authEmail").value.trim();
-    var pass = $("#authPass").value;
-    if (!email || !pass) { setAuthError("Enter email and password."); return; }
-    if (!sb) { setAuthError("Accounts unavailable (client not loaded)."); return; }
-    var p = authMode === "signin" ? sb.auth.signInWithPassword({ email: email, password: pass }) : sb.auth.signUp({ email: email, password: pass });
-    p.then(function (r) {
-      if (r.error) { setAuthError(r.error.message); return; }
-      if (authMode === "signup" && r.data && r.data.user && !r.data.session) {
-        setAuthError("Check your email to confirm, then sign in."); return;
+  function setAuthError(sel, msg) { var e = $(sel); if (e) e.textContent = msg; }
+  function doSignin() {
+    var ident = $("#siIdent").value.trim();
+    var pass = $("#siPass").value;
+    if (!ident || !pass) { setAuthError("#authErr", "Enter your email/username and password."); return; }
+    if (!sb) { setAuthError("#authErr", "Accounts unavailable."); return; }
+    var p;
+    if (ident.indexOf("@") !== -1) p = Promise.resolve(ident);
+    else p = sb.rpc("email_for_username", { uname: ident }).then(function (r) { return r.data; });
+    p.then(function (email) {
+      if (!email) { setAuthError("#authErr", "Username not found."); return; }
+      return sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
+        if (r.error) { setAuthError("#authErr", r.error.message); return; }
+        closeAuth();
+        toast("Signed in");
+      });
+    }).catch(function (e) { setAuthError("#authErr", (e && e.message) || "Sign in failed."); });
+  }
+  function doSignup() {
+    var email = $("#suEmail").value.trim();
+    var user = $("#suUser").value.trim();
+    var pass = $("#suPass").value;
+    var birth = $("#suBirth").value;
+    if (!email || !user || !pass) { setAuthError("#authErr2", "Email, username and password are required."); return; }
+    if (!sb) { setAuthError("#authErr2", "Accounts unavailable."); return; }
+    sb.auth.signUp({ email: email, password: pass, options: { data: { username: user, avatar: selectedAvatar, birthday: birth } } }).then(function (r) {
+      if (r.error) { setAuthError("#authErr2", r.error.message); return; }
+      if (r.data && r.data.user && !r.data.session) {
+        setAuthError("#authErr2", "Account created! Check your email to confirm, then sign in.");
+        return;
       }
       closeAuth();
-      toast(authMode === "signin" ? "Signed in" : "Account created");
-    }).catch(function (e) { setAuthError(e.message); });
+      toast("Account created");
+    }).catch(function (e) { setAuthError("#authErr2", e.message); });
+  }
+  function forgotPassword() {
+    if (!sb) return;
+    var email = prompt("Enter your account email to reset your password:");
+    if (!email) return;
+    var redirect = location.origin + location.pathname.replace(/[^/]*$/, "") + "reset.html";
+    sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect }).then(function (r) {
+      if (r.error) { toast(r.error.message); return; }
+      toast("Password reset email sent. Check your inbox.");
+    }).catch(function () { toast("Could not send reset email."); });
+  }
+  function forgotUsername() {
+    if (!sb) return;
+    var email = prompt("Enter your account email:");
+    if (!email) return;
+    sb.rpc("username_for_email", { mail: email.trim() }).then(function (r) {
+      if (r.error) { toast(r.error.message); return; }
+      if (r.data) toast("Your username is: " + r.data);
+      else toast("No account found for that email.");
+    }).catch(function () { toast("Lookup failed."); });
   }
 
   /* ---------- Boot ---------- */

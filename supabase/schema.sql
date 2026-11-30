@@ -1,6 +1,33 @@
--- SEVT — custom sites per user
--- Run this in the Supabase SQL Editor (or apply via CLI).
+-- ============================================================
+-- SEVT database schema
+-- Run in Supabase -> SQL Editor -> New query -> Run
+-- ============================================================
 
+-- ---------- PROFILES (username, avatar, birthday) ----------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text unique,
+  email text,
+  avatar text,
+  birthday date,
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_select_own" on public.profiles;
+create policy "profiles_select_own" on public.profiles
+  for select using (auth.uid() = id);
+
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles
+  for insert with check (auth.uid() = id);
+
+drop policy if exists "profiles_update_own" on public.profiles;
+create policy "profiles_update_own" on public.profiles
+  for update using (auth.uid() = id) with check (auth.uid() = id);
+
+-- ---------- CUSTOM SITES ----------
 create table if not exists public.custom_sites (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -27,15 +54,58 @@ drop policy if exists "custom_sites_update_own" on public.custom_sites;
 create policy "custom_sites_update_own" on public.custom_sites
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Auto-set user_id on insert from the authenticated user.
-create or replace function public.sevt_set_user_id()
+-- ---------- USER SETTINGS (theme, AI config, preferences) ----------
+create table if not exists public.user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_settings enable row level security;
+
+drop policy if exists "user_settings_select_own" on public.user_settings;
+create policy "user_settings_select_own" on public.user_settings
+  for select using (auth.uid() = user_id);
+
+drop policy if exists "user_settings_insert_own" on public.user_settings;
+create policy "user_settings_insert_own" on public.user_settings
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "user_settings_update_own" on public.user_settings;
+create policy "user_settings_update_own" on public.user_settings
+  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ---------- AUTO-CREATE PROFILE ON SIGN-UP ----------
+create or replace function public.sevt_handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  new.user_id := auth.uid();
+  insert into public.profiles (id, username, email, avatar, birthday)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'username', ''), split_part(new.email, '@', 1)),
+    new.email,
+    nullif(new.raw_user_meta_data->>'avatar', ''),
+    nullif(new.raw_user_meta_data->>'birthday', '')::date
+  )
+  on conflict (id) do nothing;
   return new;
 end $$;
 
-drop trigger if exists custom_sites_set_user_id on public.custom_sites;
-create trigger custom_sites_set_user_id
-before insert on public.custom_sites
-for each row execute function public.sevt_set_user_id();
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+after insert on auth.users
+for each row execute function public.sevt_handle_new_user();
+
+-- ---------- USERNAME -> EMAIL (for login by username) ----------
+create or replace function public.email_for_username(uname text)
+returns text language sql security definer set search_path = public as $$
+  select email from public.profiles where lower(username) = lower(uname) limit 1;
+$$;
+grant execute on function public.email_for_username(text) to anon, authenticated;
+
+-- ---------- EMAIL -> USERNAME (for "forgot username") ----------
+create or replace function public.username_for_email(mail text)
+returns text language sql security definer set search_path = public as $$
+  select username from public.profiles where lower(email) = lower(mail) limit 1;
+$$;
+grant execute on function public.username_for_email(text) to anon, authenticated;
