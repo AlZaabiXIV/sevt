@@ -72,3 +72,13 @@ Previous SQL attempts did not fix the experience because the client also needed 
 - Concurrent edits to the *same* field resolve to last-writer (documented; independent fields are preserved).
 - A one-time "import local vs cloud" chooser is not built; seeding is automatic for the first account on a device (the owner's case) and cloud data always wins when present.
 - Uploaded avatars are stored as downscaled JPEG data URLs in `profiles.avatar` (syncs; size-limited).
+
+## 11. Gate B.4.1 corrections
+
+- **Gadget scope corrected to per-profile.** Gadget enable/disable/visibility now lives in `layouts[profile].__visible` (account + ADS profile), alongside positions/sizes. Removing Weather on Mobile Portrait no longer affects Desktop or Tesla Compact. `toggleGadget` writes the per-profile set via `saveLayout()`. Legacy universal `sevt.gadgets` is used only as a one-time migration fallback. My Sites collection/order stays universal; its position/size stays per-profile; My Sites gadget remains permanent.
+- **Non-destructive layout restoration.** On render, gadgets are clamped to the canvas and overlapping gadgets are nudged to the nearest free grid spot **in the DOM only** — never saved, so a valid cloud layout is not overwritten by a small/temporary canvas. My Sites autofit now grows visually only (no longer persists an autofit height).
+- **Local-vs-cloud recovery.** If this device's local settings differ from the account's cloud settings (and it has a local layout), Settings → **Account sync** offers: *Import this device preferences*, *Import this device <profile> layout* (current profile only), *Keep account settings*. Nothing is overwritten automatically. **Export account configuration** downloads a sanitized JSON (excludes AI API key and never includes tokens/Plex credentials).
+- **AI key stays device-local.** `buildDataFromState()` sends only `ai.provider/model/baseUrl`; `applySettingsData()` preserves the local `apiKey`.
+- **Media shortcuts sync** (`sevt.media` ↔ `data.media`).
+- **noRev safety.** If the `rev` column is missing, the client still read-merge-upserts but sets a visible flag and diagnostics show "no-rev (apply migration 0002)" — it does not silently pretend conflict-safe sync. Conflict-safe multi-writer requires migration 0002.
+- **Exact migration** delivered as `0002_account_sync.sql` (repo + downloadable copy) with pre/post verification queries and recovery notes; idempotent and non-destructive.

@@ -81,6 +81,16 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | SYNC-SITES | custom_sites insert includes user_id (was failing NOT NULL/RLS) | 01.8A | Complete | Verified (mock) | — |
 | THEMEBTN | Removed redundant header theme button (Settings + account menu remain) | 01.8A | Complete | Verified | — |
 
+## Gate B.4.1 — Synchronization Finalization (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| SYNC-SCOPE | Gadget enable/disable/visibility moved to per-ADS-profile (`layouts[id].__visible`) | 01.8A | Complete | Verified (mock: desktop hides Weather, compact keeps it) | — |
+| SYNC-RESTORE | Non-destructive layout restore: clamp to canvas + resolve overlap visually (never saved); My Sites autofit not persisted | 01.8A | Complete | Verified (overlap resolved; SYNC18 no overwrite) | — |
+| SYNC-IMPORT | Local-vs-cloud recovery: import device prefs, import current-profile layout, keep cloud, sanitized export | 01.8A | Complete | Verified (Account sync UI) | — |
+| SYNC-NOREV | noRev fallback surfaces a warning; conflict-safe requires migration 0002 | 01.8A | Complete | Verified (diagnostics) | owner runs SQL |
+| SYNC-MIG | Complete idempotent `0002_account_sync.sql` + downloadable copy, pre/post checks, recovery | 01.8A | Provided | Not applied to live DB | owner runs SQL |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

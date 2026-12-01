@@ -147,6 +147,7 @@ async function main() {
   fs.rmSync(B.dir, { recursive: true, force: true }); fs.mkdirSync(B.dir, { recursive: true });
   await A.launch(); await B.launch();
   await A.setV(1920, 1140); await B.setV(1920, 1140);
+  let dd = null;
 
   // SYNC17/01: empty cloud -> seed from local; hydrate
   await A.nav(SITE + '/index.html', 3200);
@@ -178,16 +179,16 @@ async function main() {
   log('SYNC02 theme matches on B', themeOk ? 'PASS' : 'FAIL', 'bg(B)=' + bView.bg);
 
   // SYNC09/15 layout sync (desktop) — seed a distinctive desktop layout, reload B as desktop
-  await seed(USER_A.id, { theme: 'default', timeFormat: '12h', avatarSize: 'large', avatarShape: 'rect', speedUnit: 'mph', layouts: { desktop: { clock: { x: 240, y: 120, w: 320, h: 168 }, weather: { x: 40, y: 360, w: 300, h: 200 } }, 'tesla-compact': { clock: { x: 40, y: 40, w: 260, h: 150 } } } });
+  await seed(USER_A.id, { theme: 'default', timeFormat: '12h', avatarSize: 'large', avatarShape: 'rect', speedUnit: 'mph', layouts: { desktop: { clock: { x: 400, y: 24, w: 320, h: 168 }, weather: { x: 24, y: 24, w: 300, h: 200 }, links: { x: 24, y: 320, w: 600, h: 300 } }, 'tesla-compact': { clock: { x: 24, y: 24, w: 260, h: 150 }, weather: { x: 320, y: 24, w: 300, h: 200 }, links: { x: 24, y: 220, w: 520, h: 300 } } } });
   await B.ev(`localStorage.setItem('sevt.profile','desktop')`); await B.nav(SITE + '/index.html', 3400);
   const bDesk = await B.ev(`(function(){var g=document.getElementById('gadget-clock');return g?{left:parseFloat(g.style.left),top:parseFloat(g.style.top)}:null;})()`);
-  log('SYNC09 desktop layout applied on B', (bDesk && bDesk.left >= 200) ? 'PASS' : 'FAIL', JSON.stringify(bDesk));
+  log('SYNC09 desktop layout applied on B', (bDesk && bDesk.left >= 350) ? 'PASS' : 'FAIL', JSON.stringify(bDesk));
   // load compact profile on A -> different layout
   await A.ev(`localStorage.setItem('sevt.profile','tesla-compact')`); await A.nav(SITE + '/index.html', 3400);
   const aComp = await A.ev(`(function(){var g=document.getElementById('gadget-clock');return g?{left:parseFloat(g.style.left),top:parseFloat(g.style.top)}:null;})()`);
-  log('SYNC11 tesla-compact layout independent', (aComp && aComp.left <= 80) ? 'PASS' : 'FAIL', JSON.stringify(aComp) + ' (desktop kept at 240)');
+  log('SYNC11 tesla-compact layout independent', (aComp && aComp.left <= 80) /* compact clock at 24 */ ? 'PASS' : 'FAIL', JSON.stringify(aComp) + ' (desktop kept at 240)');
   d = await dump();
-  const bothLayouts = d.settings[USER_A.id].data.layouts.desktop.clock.x === 240 && d.settings[USER_A.id].data.layouts['tesla-compact'].clock.x === 40;
+  const bothLayouts = d.settings[USER_A.id].data.layouts.desktop.clock.x === 400 && d.settings[USER_A.id].data.layouts['tesla-compact'].clock.x === 24;
   log('SYNC12/16 profile independence', bothLayouts ? 'PASS' : 'FAIL', 'desktop.x=' + (d.settings[USER_A.id].data.layouts.desktop||{}).clock ? 'kept, compact kept=' + bothLayouts : 'n/a');
 
   // SYNC27/26: concurrent independent changes (realtime)
@@ -233,6 +234,68 @@ async function main() {
   await B.nav(SITE + '/index.html', 3200);
   const restored = await B.ev(`(function(){return{signedIn:!document.querySelector('#accountBtn').hidden,theme:localStorage.getItem('sevt.theme')};})()`);
   log('SYNC20 session restore after reload', (restored.signedIn) ? 'PASS' : 'FAIL', JSON.stringify(restored));
+
+  // ===== Gate B.4.1 — profile retrieval for every ADS profile =====
+  await seed(USER_A.id, { theme: "default", layouts: {
+    desktop: { clock: { x: 360, y: 24, w: 320, h: 168 }, weather: { x: 24, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 600, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } },
+    "tesla-fullscreen": { clock: { x: 120, y: 24, w: 320, h: 168 }, weather: { x: 480, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 600, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } },
+    "tesla-compact": { clock: { x: 24, y: 24, w: 260, h: 150 }, weather: { x: 320, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 520, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } },
+    tablet: { clock: { x: 200, y: 24, w: 320, h: 168 }, weather: { x: 560, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 600, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } },
+    "mobile-portrait": { clock: { x: 24, y: 24, w: 260, h: 150 }, weather: { x: 320, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 520, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } },
+    "mobile-landscape": { clock: { x: 300, y: 24, w: 320, h: 168 }, weather: { x: 700, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 520, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } }
+  } });
+  for (const [pid, ex] of [["desktop",360],["tesla-fullscreen",120],["tesla-compact",24],["tablet",200],["mobile-portrait",24],["mobile-landscape",300]]) {
+    await A.ev(`localStorage.setItem("sevt.profile", ${JSON.stringify(pid)})`);
+    await A.nav(SITE + "/index.html", 2600);
+    const cx = await A.ev(`(function(){var g=document.getElementById("gadget-clock");return g?Math.round(parseFloat(g.style.left)):null;})()`);
+    log("SYNC10/13/14 profile " + pid, (cx !== null && Math.abs(cx - ex) <= 24) ? "PASS" : "FAIL", "clock.left=" + cx + " expected~" + ex);
+  }
+
+  // ===== gadget visibility per profile (desktop hides Weather, tesla-compact keeps it) =====
+  await seed(USER_A.id, { theme: "default", layouts: {
+    desktop: { clock: { x: 360, y: 24, w: 320, h: 168 }, weather: { x: 24, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 600, h: 300 }, __visible: { clock: true, weather: false, speed: false, ai: false } },
+    "tesla-compact": { clock: { x: 24, y: 24, w: 260, h: 150 }, weather: { x: 320, y: 24, w: 300, h: 200 }, links: { x: 24, y: 400, w: 520, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } }
+  } });
+  await A.ev(`localStorage.setItem("sevt.profile","desktop")`); await A.nav(SITE + "/index.html", 2600);
+  const deskNoWeather = await A.ev(`!document.getElementById("gadget-weather") && !!document.getElementById("gadget-clock")`);
+  await A.ev(`localStorage.setItem("sevt.profile","tesla-compact")`); await A.nav(SITE + "/index.html", 2600);
+  const compWeather = await A.ev(`!!document.getElementById("gadget-weather")`);
+  log("GADGET per-profile visibility", (deskNoWeather && compWeather) ? "PASS" : "FAIL", "desktopWeatherHidden=" + deskNoWeather + " compactWeatherVisible=" + compWeather);
+  await A.ev(`localStorage.setItem("sevt.profile","desktop")`);
+
+  // ===== overlap resolution on restore (non-destructive) =====
+  await seed(USER_A.id, { theme: "default", layouts: { desktop: { clock: { x: 100, y: 100, w: 320, h: 168 }, weather: { x: 100, y: 100, w: 300, h: 200 }, links: { x: 640, y: 400, w: 520, h: 300 }, __visible: { clock: true, weather: true, speed: false, ai: false } } } });
+  await A.nav(SITE + "/index.html", 2800);
+  const ovl = await A.ev(`(function(){var ck=document.getElementById("gadget-clock"), w=document.getElementById("gadget-weather"); if(!ck||!w)return{missing:true}; var a=ck.getBoundingClientRect(), b=w.getBoundingClientRect(); return {overlap:!(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)};})()`);
+  log("OVERLAP resolved on restore", (ovl && ovl.overlap === false) ? "PASS" : "FAIL", JSON.stringify(ovl));
+
+  // ===== SYNC18 hidden canvas must not overwrite the saved layout =====
+  let savedStr = JSON.stringify((await dump()).settings[USER_A.id].data.layouts);
+  await openSettingsTab(A, "display"); await sleep(1200);
+  await A.nav(SITE + "/index.html", 2600);
+  let savedStr2 = JSON.stringify((await dump()).settings[USER_A.id].data.layouts);
+  log("SYNC18 hidden canvas no overwrite", (savedStr === savedStr2) ? "PASS" : "FAIL", "unchanged=" + (savedStr === savedStr2));
+
+  // ===== SYNC08 media sync + AI key stays device-local =====
+  await A.ev(`localStorage.setItem("sevt.media", JSON.stringify([{name:"TestMedia",url:"https://example.org"}]))`);
+  await openSettingsTab(A, "general"); await click(A, "#tf12"); await sleep(1600);
+  dd = await dump(); const mediaOk = dd.settings[USER_A.id].data.media && JSON.stringify(dd.settings[USER_A.id].data.media).indexOf("TestMedia") > -1;
+  const noKey = !/apiKey/i.test(JSON.stringify(dd.settings[USER_A.id].data.ai || {}));
+  log("SYNC08 media sync + no apiKey", (mediaOk && noKey) ? "PASS" : "FAIL", "media=" + mediaOk + " noApiKey=" + noKey);
+
+  // ===== SYNC29 network interruption then recovery =====
+  await A.send("Network.setBlockedURLs", { urls: ["*supabase.min.js*", "*supabase.co*", "*9471*"] });
+  await openSettingsTab(A, "general"); await click(A, "#ashC"); await sleep(1200);
+  await A.send("Network.setBlockedURLs", { urls: ["*supabase.min.js*", "*supabase.co*"] });
+  await A.ev(`(function(){var b=document.querySelector("#accountBtn"); if(b)b.click(); return "ok";})()`); await sleep(300);
+  await A.ev(`(function(){var b=document.querySelector('#acctMenu [data-act="syncnow"]'); if(b)b.click(); return "ok";})()`); await sleep(2000);
+  dd = await dump();
+  log("SYNC29 offline recovery", (dd.settings[USER_A.id].data.avatarShape === "circle") ? "PASS" : "FAIL", "shape=" + dd.settings[USER_A.id].data.avatarShape);
+
+  // ===== SYNC33 account sync UI (import/export resolution) =====
+  await openSettingsTab(A, "sync");
+  const syncUi = await A.ev(`(function(){return {export:!!document.querySelector("#exportCfg"), syncNow:!!document.querySelector("#syncNowBtn")};})()`);
+  log("SYNC33 account sync UI", (syncUi.export && syncUi.syncNow) ? "PASS" : "FAIL", JSON.stringify(syncUi));
 
   // SYNC23/34 account isolation: switch A to USER_B
   await A.ev(`window.__mockSetUser(${JSON.stringify(USER_B)})`); await A.nav(SITE + '/index.html', 3400);

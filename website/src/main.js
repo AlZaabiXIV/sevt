@@ -254,6 +254,23 @@
       var p = layout[g.id] || { x: 24, y: 24, w: 300, h: 180 };
       createGadget(board, g, p);
     });
+    if (!isMobile() && board && board.clientWidth > 0 && board.clientHeight > 0) {
+      requestAnimationFrame(function () { resolveBoardLayout(board); });
+    }
+  }
+  function resolveBoardLayout(board) {
+    if (!board || board.clientWidth <= 0 || board.clientHeight <= 0) return;
+    var els = Array.prototype.slice.call(board.querySelectorAll(".gadget"));
+    els.forEach(function (el) {
+      var bw = board.clientWidth, bh = board.clientHeight;
+      var gw = el.offsetWidth, gh = el.offsetHeight;
+      var x = clampVal(parseFloat(el.style.left) || 0, 0, Math.max(0, bw - gw));
+      var y = clampVal(parseFloat(el.style.top) || 0, 0, Math.max(0, bh - gh));
+      el.style.left = x + "px"; el.style.top = y + "px";
+      var spot = findFreeSpot(el, board, x, y);
+      if (spot && (spot.x !== x || spot.y !== y)) { el.style.left = spot.x + "px"; el.style.top = spot.y + "px"; }
+    });
+    // Visual adaptation to the current canvas only; never saved (protects the saved/cloud layout).
   }
   var GADGETS = [
     { id: "links", title: "My Sites", removable: false, locked: true, resizable: true, autofit: true, desc: "Your quick links and custom sites.", render: renderLinksBody },
@@ -266,7 +283,8 @@
   function gadgetVisible(id) {
     var g = gadgetById(id); if (!g) return false;
     if (g.locked) return true;
-    if (gadgetPrefs && typeof gadgetPrefs[id] === "boolean") return gadgetPrefs[id];
+    if (layout && layout.__visible && typeof layout.__visible[id] === "boolean") return layout.__visible[id];
+    if (gadgetPrefs && typeof gadgetPrefs[id] === "boolean") return gadgetPrefs[id]; // legacy fallback only
     return g.defaultOn !== false;
   }
   function defaultLayout() {
@@ -275,7 +293,8 @@
       weather: { x: 368, y: 24, w: 300, h: 200 },
       speed: { x: 24, y: 216, w: 460, h: 380 },
       ai: { x: 368, y: 240, w: 320, h: 300 },
-      links: { x: 24, y: 420, w: 648, h: 360 }
+      links: { x: 24, y: 420, w: 648, h: 360 },
+      __visible: { clock: true, weather: true, speed: false, ai: false }
     };
   }
   function createGadget(board, g, pos) {
@@ -342,13 +361,7 @@
   function fitLinksGadget(el) {
     if (isMobile()) return;
     var need = minGadgetHeight(el);
-    if (need > el.offsetHeight) {
-      el.style.height = need + "px";
-      layout = layout || defaultLayout();
-      layout.links = layout.links || {};
-      layout.links.h = need;
-      saveLayout();
-    }
+    if (need > el.offsetHeight) el.style.height = need + "px"; // visual only; never overwrite the saved layout
   }
   function snap(v) { return Math.round(v / GRID) * GRID; }
   function clampVal(v, min, max) { return Math.max(min, Math.min(max, v)); }
@@ -1019,6 +1032,7 @@
     var custom = load("sevt.media", []);
     custom.push({ name: name.trim(), url: url });
     save("sevt.media", custom);
+    if (sb && currentUser) saveSettings();
     renderMedia();
     toast("Media added");
   }
@@ -1726,6 +1740,7 @@
       settingsNavBtn("ai", "AI Assistant") +
       settingsNavBtn("sites", "Custom sites") +
       settingsNavBtn("display", "Display & Layout") +
+      settingsNavBtn("sync", "Account sync") +
       settingsNavBtn("about", "About") +
       '</div>' +
       '<div class="settings-content" id="settingsContent"></div>' +
@@ -1749,6 +1764,7 @@
     else if (settingsTab === "ai") renderAiTab(d);
     else if (settingsTab === "sites") renderSitesTab(d);
     else if (settingsTab === "display") renderDisplayTab(d);
+    else if (settingsTab === "sync") renderSyncTab(d);
     else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
   }
   function renderGeneralTab(d) {
@@ -1958,13 +1974,14 @@
   function toggleGadget(id) {
     var g = gadgetById(id); if (!g || g.locked) return;
     var vis = gadgetVisible(id);
-    gadgetPrefs = gadgetPrefs || {};
-    gadgetPrefs[id] = !vis;
-    try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {}
-    if (sb && currentUser) saveSettings();
+    if (!layout) layout = defaultLayout();
+    layout.__visible = layout.__visible || {};
+    layout.__visible[id] = !vis;
+    gadgetPrefs = gadgetPrefs || {}; gadgetPrefs[id] = !vis; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {}
+    saveLayout();
     renderGadgetList();
     if (state.view === "home") renderHome();
-    toast((gadgetPrefs[id] ? "Added " : "Removed ") + g.title);
+    toast((layout.__visible[id] ? "Added " : "Removed ") + g.title + " (this profile)");
   }
 
   function renderDisplayTab(d) {
@@ -2163,6 +2180,78 @@
     } else { prompt("Copy:", text); }
   }
 
+  function renderSyncTab(d) {
+    var sd = syncDiagnostics();
+    var rows = [
+      ["Account", sd.account], ["Status", sd.status], ["Realtime", sd.realtime],
+      ["Hydrated", sd.hydrated ? "Yes" : "No"], ["Revision mode", sd.revMode], ["Revision", sd.rev],
+      ["Pending changes", sd.pending], ["Last retrieve", sd.lastRetrieve], ["Last save", sd.lastSave],
+      ["Migration", sd.migration], ["Saved layout profiles", (sd.savedProfiles || []).join(", ") || "-"],
+      ["Last error", sd.lastError]
+    ];
+    var html = '<div class="panel">' + sh("Account sync") +
+      '<p style="color:var(--muted);font-size:.85rem">Theme, general preferences, My Sites and media shortcuts sync to your account. Homepage gadget arrangements sync per display profile (current: ' + esc(profileLabel(activeProfile)) + ').</p>' +
+      '<table class="diag-table" style="margin-top:10px">' + rows.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(String(r[1])) + "</td></tr>"; }).join("") + "</table>";
+    if (syncState.conflict) {
+      html += '<div class="panel" style="margin-top:14px;background:var(--bg2)">' + sh("This device has local settings that differ from your account") +
+        '<p style="color:var(--muted);font-size:.85rem">Nothing has been overwritten. Choose what to keep. Importing a layout affects only the current profile (' + esc(profileLabel(activeProfile)) + '); importing preferences never touches other profiles or credentials.</p>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">' +
+        '<button class="btn primary" id="impPrefs">Import this device preferences</button>' +
+        '<button class="btn" id="impLayout">Import this device ' + esc(profileLabel(activeProfile)) + ' layout</button>' +
+        '<button class="btn" id="keepCloud">Keep account settings</button></div></div>';
+    }
+    html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' +
+      '<button class="btn" id="syncNowBtn">Sync now</button>' +
+      '<button class="btn" id="exportCfg">Export account configuration (no credentials)</button>' +
+      '<button class="btn" id="refreshSync">Refresh</button></div></div>';
+    d.innerHTML = html;
+    var b;
+    b = $("#impPrefs"); if (b) b.addEventListener("click", importDevicePrefs);
+    b = $("#impLayout"); if (b) b.addEventListener("click", importDeviceLayout);
+    b = $("#keepCloud"); if (b) b.addEventListener("click", keepCloudSettings);
+    b = $("#syncNowBtn"); if (b) b.addEventListener("click", function () { syncNow(); renderSyncTab(d); });
+    b = $("#exportCfg"); if (b) b.addEventListener("click", exportAccountConfig);
+    b = $("#refreshSync"); if (b) b.addEventListener("click", function () { renderSyncTab(d); });
+  }
+  function importDevicePrefs() {
+    if (!sb || !currentUser) { toast("Sign in to import"); return; }
+    var loc = syncState.localSnapshot || buildDataFromState();
+    var patch = {};
+    ["theme", "timeFormat", "speedUnit", "tempUnit", "avatarSize", "avatarShape", "emblem", "linkOrder", "bigBubble", "aiGadgetMode", "media"].forEach(function (k) { if (loc[k] !== undefined) patch[k] = loc[k]; });
+    if (loc.ai) patch.ai = { provider: loc.ai.provider || "", model: loc.ai.model || "", baseUrl: loc.ai.baseUrl || "" }; // apiKey stays device-local
+    syncState.pending = mergePatch(syncState.pending, patch);
+    syncState.conflict = false; syncSetStatus("pending"); scheduleFlush(100);
+    toast("Importing this device preferences");
+    var dd = $("#settingsContent"); if (dd && settingsTab === "sync") renderSyncTab(dd);
+  }
+  function importDeviceLayout() {
+    if (!sb || !currentUser) { toast("Sign in to import"); return; }
+    var loc = syncState.localSnapshot || buildDataFromState();
+    var prof = activeProfile;
+    var myLayout = loc.layouts && loc.layouts[prof];
+    if (!myLayout) { toast("No local layout for " + profileLabel(prof)); return; }
+    var patch = { layouts: {} }; patch.layouts[prof] = myLayout;
+    syncState.pending = mergePatch(syncState.pending, patch);
+    syncState.conflict = false; syncSetStatus("pending"); scheduleFlush(100);
+    toast("Importing this device " + profileLabel(prof) + " layout");
+    var dd = $("#settingsContent"); if (dd && settingsTab === "sync") renderSyncTab(dd);
+  }
+  function keepCloudSettings() {
+    if (!syncState.cloudSnapshot) return;
+    syncState.suppressSave = true; applySettingsData(syncState.cloudSnapshot); syncState.suppressSave = false;
+    syncState.lastSynced = syncState.cloudSnapshot; syncState.conflict = false;
+    applyActiveProfile(); if (state.view === "home") renderHome(); else if (state.view === "settings") renderSettings();
+    toast("Using account settings");
+  }
+  function exportAccountConfig() {
+    var d = buildDataFromState();
+    var safe = JSON.parse(JSON.stringify(d));
+    if (safe.ai) delete safe.ai.apiKey;
+    var blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), profile: activeProfile, data: safe }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "sevt-account-config.json";
+    document.body.appendChild(a); a.click(); setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} a.remove(); }, 1200);
+    toast("Exported account configuration (no credentials)");
+  }
   function renderThemeGridInto(sel) {
     var grid = $(sel); if (!grid) return;
     renderThemePickerInto(grid, function () { renderThemeGridInto(sel); });
@@ -2319,16 +2408,18 @@
     hydrated: false, hydrating: false, flushing: false, dirtyDuringFlush: false,
     suppressSave: false, lastRetrieve: 0, lastSave: 0, lastError: "", pending: {},
     lastSynced: null, rev: 0, status: "guest", realtime: "off", retries: 0,
-    migration: "none", resubscribing: false, _hp: null
+    migration: "none", resubscribing: false, _hp: null, noRev: false,
+    conflict: false, localSnapshot: null, cloudSnapshot: null
   };
   var _flushTimer = null, _retryTimer = null, _reconnectTimer = null;
 
   function buildDataFromState() {
     return {
-      theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit,
+      theme: currentTheme, ai: { provider: aiCfg.provider || "", model: aiCfg.model || "", baseUrl: aiCfg.baseUrl || "" },
+      timeFormat: timeFormat, speedUnit: speedUnit,
       tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem,
       layouts: layouts || {}, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults || [],
-      gadgets: gadgetPrefs || {}, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder || [],
+      media: load("sevt.media", []), aiGadgetMode: aiGadgetMode, linkOrder: linkOrder || [],
       bigBubble: bigBubbleEnabled
     };
   }
@@ -2398,14 +2489,21 @@
       return { row: r.data, rev: r.data ? r.data.rev : undefined, noRev: false };
     }).then(function (res) {
       var row = res.row, cloud = (row && row.data) || null;
-      syncState._noRev = !!res.noRev;
+      syncState._noRev = !!res.noRev; if (res.noRev) syncState.noRev = true;
       if (cloud && typeof cloud === "object" && Object.keys(cloud).length) {
+        var preLocal = buildDataFromState();
         syncState.suppressSave = true;
         applySettingsData(cloud);
         syncState.suppressSave = false;
         syncState.lastSynced = cloud;
         syncState.rev = (typeof res.rev === "number") ? res.rev : (syncState.rev || 0);
         syncState.migration = "loaded-cloud";
+        syncState.localSnapshot = preLocal; syncState.cloudSnapshot = cloud;
+        var hasLocal = preLocal.layouts && Object.keys(preLocal.layouts).length > 0;
+        var uk = ["theme","timeFormat","speedUnit","tempUnit","avatarSize","avatarShape","emblem","linkOrder","bigBubble","media"];
+        var diff = false; uk.forEach(function (k) { if (!_eq(cloud[k], preLocal[k])) diff = true; });
+        if (!_eq(cloud.layouts, preLocal.layouts)) diff = true;
+        syncState.conflict = !!(hasLocal && diff);
         syncSetStatus("synced");
       } else {
         var lastAcc = null; try { lastAcc = localStorage.getItem("sevt.lastAccountId"); } catch (e) {}
@@ -2440,7 +2538,7 @@
   function pushMerged(patch, attempt, noRev) {
     var sel = noRev ? "data" : "data,rev";
     return sb.from("user_settings").select(sel).eq("user_id", currentUser.id).maybeSingle().then(function (r) {
-      if (r.error && !noRev) { return pushMerged(patch, attempt, true); }
+      if (r.error && !noRev) { syncState.noRev = true; return pushMerged(patch, attempt, true); }
       if (r.error) throw r.error;
       var row = r.data;
       var latest = (row && row.data) || {};
@@ -2525,7 +2623,8 @@
       lastRetrieve: syncState.lastRetrieve ? new Date(syncState.lastRetrieve).toLocaleTimeString() : "-",
       lastSave: syncState.lastSave ? new Date(syncState.lastSave).toLocaleTimeString() : "-",
       lastError: syncState.lastError || "none", migration: syncState.migration,
-      savedProfiles: Object.keys(layouts || {})
+      revMode: syncState.noRev ? "no-rev (apply migration 0002)" : "rev (optimistic CAS)",
+      conflict: syncState.conflict, savedProfiles: Object.keys(layouts || {})
     };
   }
   function renderSyncStatus() {
@@ -2615,7 +2714,7 @@
   function applySettingsData(d) {
     d = d || {};
     if (d.theme) applyTheme(d.theme);
-    if (d.ai) { aiCfg = d.ai; save(LS_AI, aiCfg); }
+    if (d.ai) { aiCfg = { provider: d.ai.provider || aiCfg.provider || "", model: d.ai.model || aiCfg.model || "", baseUrl: d.ai.baseUrl || aiCfg.baseUrl || "", apiKey: aiCfg.apiKey }; save(LS_AI, aiCfg); }
     if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
     if (d.speedUnit) { speedUnit = d.speedUnit; try { localStorage.setItem("sevt.speedUnit", speedUnit); } catch (e) {} }
     if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
@@ -2627,6 +2726,14 @@
     if (d.adsEnabled !== undefined) { adsEnabled = d.adsEnabled; try { localStorage.setItem("sevt.ads", adsEnabled ? "1" : "0"); } catch (e) {} }
     if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
     if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
+    if (d.media) { save("sevt.media", d.media); }
+    Object.keys(layouts || {}).forEach(function (pp) {
+      var L = layouts[pp];
+      if (L && !L.__visible) {
+        var base = d.gadgets || gadgetPrefs || {};
+        L.__visible = { clock: base.clock !== false, weather: base.weather !== false, speed: base.speed === true, ai: base.ai === true };
+      }
+    });
     if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
     if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
     if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
