@@ -530,6 +530,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><button class="btn" id="customizeBtn">Customize</button></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
     var cb = $("#customizeBtn");
     if (cb) cb.addEventListener("click", customizePanel);
+    if (custPanelOpen) buildCustomizePanel();
     Promise.all([
       pmde("/library/onDeck"),
       fetchAll("movie", { sort: "addedAt:desc", size: 60 }),
@@ -563,8 +564,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         }
         if (spotItems.length) { spotIdx = 0; $("#spotWrap").innerHTML = spotlightHtml(spotItems[0]); startSpotRotation(); }
       }
-      var sections = prefs.sections || ["continue", "nextEpisodes", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
-      var hidden = prefs.hiddenSections || [];
+      var arr = migrateArrangement();
       var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
       var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
       var nextEps = deck.filter(function (it) { return it.type === "episode"; });
@@ -583,23 +583,33 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         "recommendedShows": bld("recommendedShows", "Recommended TV Shows (Local)", function () { return row("Recommended TV Shows (Local)", "", shows.slice(0, 20)); })
       };
       var html = "";
-      sections.forEach(function (s) { if (hidden.indexOf(s) === -1 && builders[s]) html += builders[s](); });
-      (prefs.customRows || []).forEach(function (rowDef) {
-        if (rowDef.hidden) return;
-        html += '<div class="section"><div class="section-head"><h2>' + esc(rowDef.title) + '</h2></div><div class="row-scroll" id="crow-' + rowDef.id + '">' + spinner() + '</div></div>';
+      var customJobs = [];
+      arr.forEach(function (e) {
+        if (e.hidden) return;
+        if (e.kind === "builtin") {
+          if (builders[e.key]) html += builders[e.key]();
+        } else if (e.kind === "custom") {
+          var def = (prefs.customRows || []).find(function (r) { return String(r.id) === String(e.ref); });
+          if (!def) return;
+          html += '<div class="section"><div class="section-head"><h2>' + esc(def.title) + '</h2></div><div class="row-scroll" id="crow-' + def.id + '">' + spinner() + '</div></div>';
+          customJobs.push(def);
+        }
       });
       $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
       $("#homeRows").querySelectorAll("[data-retry-home]").forEach(function (b) { b.addEventListener("click", renderHome); });
-      (prefs.customRows || []).forEach(function (rowDef) {
-        if (rowDef.hidden) return;
+      customJobs.forEach(function (rowDef) {
         customRowData(rowDef).then(function (res) {
           var el = $("#crow-" + rowDef.id);
           if (!el) return;
-          if (res.status === "ok") el.innerHTML = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
-          else el.innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:8px"><button class="btn" data-retry-home>Retry</button></div>';
+          if (res.status === "ok") {
+            el.innerHTML = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
+          } else {
+            el.innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:8px"><button class="btn" data-retry-home>Retry</button></div>';
+            var rb = el.querySelector("[data-retry-home]");
+            if (rb) rb.addEventListener("click", renderHome);
+          }
         });
       });
-      $("#homeRows").querySelectorAll("[data-retry-home]").forEach(function (b) { b.addEventListener("click", renderHome); });
     }).catch(function (e) {
       c.innerHTML = errBox("Could not reach Plex: " + e.message + " — set the Bridge URL in Settings.");
     });
@@ -646,6 +656,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     renderLibraryGrid(lib.type, lib.title, [String(key)]);
   }
   function renderLibraryGrid(type, title, keys) {
+    custPanelOpen = false;
     var c = $("#content");
     var libs = state.libs.filter(function (l) { return l.type === type && (!keys || keys.indexOf(String(l.key)) !== -1); });
     if (!libs.length) { c.innerHTML = errBox("No libraries of this type."); return; }
@@ -689,6 +700,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
 
   function renderSearch(q) {
+    custPanelOpen = false;
     var c = $("#content");
     var mySeq = ++reqSeq;
     c.innerHTML = '<div class="page-title">Results for “' + esc(q) + '”</div>' + spinner();
@@ -1173,9 +1185,62 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   // ---- Revision 01.7: prefs, sidebar, spotlight, customize, connection ----
   var LS_PREFS = "plexer.prefs";
+  // Built-in homepage sections (stable identifiers) and their display titles.
+  var BUILTIN_ORDER = ["continue", "nextEpisodes", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
+  var BUILTIN_LABELS = {
+    continue: "Continue Watching", nextEpisodes: "Next Episodes",
+    movies: "Recently Added Movies", shows: "Recently Added TV Shows",
+    episodes: "Recently Added Episodes", released: "Recently Released Movies",
+    played: "Recently Played", unwatchedMovies: "Unwatched Movies",
+    unwatchedShows: "Unwatched TV Shows", recommendedMovies: "Recommended Movies (Local)",
+    recommendedShows: "Recommended TV Shows (Local)"
+  };
   var prefs = {};
   try { prefs = JSON.parse(localStorage.getItem(LS_PREFS) || "{}"); } catch (e) { prefs = {}; }
   function savePrefs() { try { localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); } catch (e) {} }
+  var custPanelOpen = false;
+  // Gate B: unified homepage arrangement. One ordered list mixes built-in sections and
+  // custom library rows. Migrates the previous separate ordering (prefs.sections +
+  // prefs.customRows) non-destructively and idempotently.
+  function migrateArrangement() {
+    var hadArrangement = Array.isArray(prefs.arrangement);
+    var arr = hadArrangement ? prefs.arrangement.slice() : [];
+    if (!hadArrangement) {
+      var legacySecs = Array.isArray(prefs.sections) ? prefs.sections : BUILTIN_ORDER.slice();
+      var legacyHidden = prefs.hiddenSections || [];
+      legacySecs.forEach(function (k) {
+        if (BUILTIN_LABELS[k]) arr.push({ id: "b:" + k, kind: "builtin", key: k, hidden: legacyHidden.indexOf(k) !== -1 });
+      });
+      (prefs.customRows || []).forEach(function (r) {
+        arr.push({ id: "c:" + r.id, kind: "custom", ref: String(r.id), hidden: !!r.hidden });
+      });
+    }
+    var seenB = {}, seenC = {}, out = [];
+    arr.forEach(function (e) {
+      if (!e || !e.kind) return;
+      if (e.kind === "builtin") {
+        if (!BUILTIN_LABELS[e.key] || seenB[e.key]) return;
+        seenB[e.key] = true;
+        out.push({ id: "b:" + e.key, kind: "builtin", key: e.key, hidden: !!e.hidden });
+      } else if (e.kind === "custom") {
+        var ref = String(e.ref);
+        var def = (prefs.customRows || []).find(function (r) { return String(r.id) === ref; });
+        if (!def || seenC[ref]) return;
+        seenC[ref] = true;
+        out.push({ id: "c:" + ref, kind: "custom", ref: ref, hidden: !!e.hidden });
+      }
+    });
+    // Newly introduced built-in section identifiers are appended (visible) so they are
+    // discovered even by users with an older saved arrangement.
+    BUILTIN_ORDER.forEach(function (k) { if (!seenB[k]) out.push({ id: "b:" + k, kind: "builtin", key: k, hidden: false }); });
+    (prefs.customRows || []).forEach(function (r) { if (!seenC[String(r.id)]) out.push({ id: "c:" + r.id, kind: "custom", ref: String(r.id), hidden: !!r.hidden }); });
+    var before = JSON.stringify(prefs.arrangement || null);
+    var after = JSON.stringify(out);
+    prefs.arrangement = out;
+    if (before !== after) savePrefs();
+    return out;
+  }
+  migrateArrangement();
   function applyPrefs() {
     var d = document.documentElement;
     d.setAttribute("data-size", prefs.posterSize || "medium");
@@ -1276,8 +1341,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   function customizePanel() {
     var existing = $("#customizePanel");
-    if (existing) { existing.hidden = !existing.hidden; return; }
+    if (existing) { existing.remove(); custPanelOpen = false; return; }
+    custPanelOpen = true;
+    buildCustomizePanel();
+  }
+  function buildCustomizePanel() {
     var host = $("#content");
+    if (!host) return;
+    var prev = $("#customizePanel"); if (prev) prev.remove();
+    migrateArrangement();
     var p = document.createElement("div");
     p.className = "customize-panel";
     p.id = "customizePanel";
@@ -1288,20 +1360,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       return '<select class="input" id="' + id + '">' + opts.map(function (o) { return '<option value="' + o.v + '"' + (o.v === current ? " selected" : "") + '>' + o.label + '</option>'; }).join("") + '</select>';
     }
     var src = prefs.spotlightSource || "recent";
-    var secs = prefs.sections || ["continue", "movies", "shows", "unwatchedMovies", "unwatchedShows"];
-    var hidden = prefs.hiddenSections || [];
-    var secLabels = { "continue": "Continue Watching", "movies": "Recently Added Movies", "shows": "Recently Added TV Shows", "unwatchedMovies": "Unwatched Movies", "unwatchedShows": "Unwatched TV Shows" };
     var libChecks = state.libs.map(function (l) {
       var on = !prefs.spotlightLibs || prefs.spotlightLibs.indexOf(String(l.key)) !== -1;
       return '<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;margin:3px 0"><input type="checkbox" data-lib="' + l.key + '"' + (on ? " checked" : "") + '>' + esc(l.title) + '</label>';
-    }).join("");
-    var secRows = secs.map(function (s, i) {
-      var isHidden = hidden.indexOf(s) !== -1;
-      return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0">' +
-        '<span style="flex:1;font-size:.85rem' + (isHidden ? ";opacity:.45" : "") + '">' + (secLabels[s] || s) + '</span>' +
-        '<button data-sec-toggle="' + s + '" style="background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">' + (isHidden ? "Show" : "Hide") + '</button>' +
-        '<button data-sec-up="' + s + '"' + (i === 0 ? " disabled" : "") + ' style="background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 8px;cursor:pointer">↑</button>' +
-        '<button data-sec-down="' + s + '"' + (i === secs.length - 1 ? " disabled" : "") + ' style="background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 8px;cursor:pointer">↓</button></div>';
     }).join("");
     p.innerHTML =
       '<h3>My PLEXer — Customize</h3>' +
@@ -1312,10 +1373,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       '<div class="cust-group"><div class="lbl">Spotlight libraries</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">' + (libChecks || '<span style="font-size:.82rem;color:var(--muted)">No libraries</span>') + '</div></div>' +
       '<div class="cust-group"><div class="lbl">Poster size</div>' + btns([{v:"small",label:"Small"},{v:"medium",label:"Medium"},{v:"large",label:"Large"},{v:"xl",label:"Extra Large"}], prefs.posterSize || "medium") + '</div>' +
       '<div class="cust-group"><div class="lbl">Density</div>' + btns([{v:"comfortable",label:"Comfortable"},{v:"compact",label:"Compact"}], prefs.density || "comfortable") + '</div>' +
-      '<div class="cust-group"><div class="lbl">Homepage sections</div>' + secRows + '</div>' +
-      '<div class="cust-group"><div class="lbl">Custom library rows</div><div id="customRows"></div><button class="btn" id="addLibRow" style="margin-top:6px">Add Library Row</button></div>' +
-      '<div class="cust-group"><button class="btn" id="restoreDefaults">Restore default homepage</button></div>';
+      '<div class="cust-group"><div class="lbl">Homepage arrangement</div><div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Built-in sections and custom rows share one order. Move any row; hiding keeps its position.</div><div id="arrangeList"></div><button class="btn" id="addLibRow" style="margin-top:8px">Add Library Row</button></div>' +
+      '<div class="cust-group"><button class="btn" id="restoreDefaults">Restore default arrangement</button><div style="font-size:.72rem;color:var(--muted);margin-top:6px">Resets section order and visibility only; keeps custom rows, server and other settings.</div></div>';
     host.insertBefore(p, host.firstChild);
+
     p.querySelectorAll(".cust-group").forEach(function (g) {
       var lbl = g.querySelector(".lbl");
       if (!lbl) return;
@@ -1340,92 +1401,110 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         prefs.spotlightLibs = keys; savePrefs(); renderHome();
       });
     });
-    p.querySelectorAll("[data-sec-toggle]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var s = b.getAttribute("data-sec-toggle"); var h = (prefs.hiddenSections || []).slice(); var i = h.indexOf(s);
-        if (i === -1) h.push(s); else h.splice(i, 1);
-        prefs.hiddenSections = h; savePrefs(); renderHome();
+
+    // ---- Unified homepage arrangement (built-in + custom in one list) ----
+    function libTitle(key) { var l = state.libs.find(function (x) { return String(x.key) === String(key); }); return l ? l.title : "(unavailable library)"; }
+    function findEntry(id) { return (prefs.arrangement || []).find(function (e) { return e.id === id; }); }
+    function arrRow(e, i, total) {
+      var isCustom = e.kind === "custom";
+      var def = isCustom ? (prefs.customRows || []).find(function (r) { return String(r.id) === String(e.ref); }) : null;
+      var title = isCustom ? (def ? def.title : "(unavailable)") : (BUILTIN_LABELS[e.key] || e.key);
+      var sub = (isCustom && def) ? (libTitle(def.libKey) + " · " + def.mode) : "Built-in section";
+      var badgeBg = isCustom ? "#3a2f10" : "#1d2733", badgeCol = isCustom ? "#f0c94a" : "#9fb3c8";
+      return '<div class="arr-row" style="display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 9px">' +
+        '<span style="flex:1;min-width:150px;font-size:.85rem' + (e.hidden ? ";opacity:.5" : "") + '">' +
+          esc(title) + ' <span style="font-size:.64rem;padding:1px 5px;border-radius:5px;background:' + badgeBg + ';color:' + badgeCol + '">' + (isCustom ? "Custom" : "Built-in") + '</span>' +
+          (e.hidden ? ' <span style="color:var(--muted)">(hidden)</span>' : '') +
+          '<div style="color:var(--muted);font-size:.72rem">' + esc(sub) + '</div></span>' +
+        '<button data-arr-hide="' + e.id + '" style="background:var(--panel2,var(--card));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">' + (e.hidden ? "Show" : "Hide") + '</button>' +
+        '<button data-arr-up="' + e.id + '"' + (i === 0 ? " disabled" : "") + ' aria-label="Move up" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 8px;cursor:pointer' + (i === 0 ? ";opacity:.3" : "") + '">↑</button>' +
+        '<button data-arr-down="' + e.id + '"' + (i === total - 1 ? " disabled" : "") + ' aria-label="Move down" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 8px;cursor:pointer' + (i === total - 1 ? ";opacity:.3" : "") + '">↓</button>' +
+        (isCustom ? '<button data-arr-edit="' + e.ref + '" style="background:var(--panel2,var(--card));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">Edit</button>' +
+          '<button data-arr-rm="' + e.ref + '" aria-label="Remove row" style="background:transparent;border:0;color:var(--err);cursor:pointer;font-size:1rem">×</button>' : '') +
+        '</div>';
+    }
+    function renderArrangement() {
+      var el = p.querySelector("#arrangeList"); if (!el) return;
+      var arr = migrateArrangement();
+      el.innerHTML = arr.map(function (e, i) { return arrRow(e, i, arr.length); }).join("") || '<div style="color:var(--muted);font-size:.85rem">No sections.</div>';
+      el.querySelectorAll("[data-arr-hide]").forEach(function (b) {
+        b.addEventListener("click", function () { var e = findEntry(b.getAttribute("data-arr-hide")); if (e) { e.hidden = !e.hidden; savePrefs(); renderHome(); } });
       });
-    });
-    p.querySelectorAll("[data-sec-up],[data-sec-down]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var s2 = (prefs.sections || ["continue","movies","shows","unwatchedMovies","unwatchedShows"]).slice();
-        var s = b.getAttribute("data-sec-up") || b.getAttribute("data-sec-down");
-        var dir = b.hasAttribute("data-sec-up") ? -1 : 1;
-        var i = s2.indexOf(s); var j = i + dir; if (i === -1 || j < 0 || j >= s2.length) return;
-        var t = s2[i]; s2[i] = s2[j]; s2[j] = t;
-        prefs.sections = s2; savePrefs(); renderHome();
-      });
-    });
-    var rd = p.querySelector("#restoreDefaults");
-    if (rd) rd.addEventListener("click", function () { prefs = {}; savePrefs(); applyPrefs(); renderHome(); });
-    function renderCustomRowsUI() {
-      var el = p.querySelector("#customRows"); if (!el) return;
-      var rows = prefs.customRows || [];
-      function rowLine(r, i) {
-        var lib = state.libs.find(function (l) { return String(l.key) === String(r.libKey); });
-        var libName = lib ? lib.title : "(unavailable)";
-        return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 9px">' +
-          '<span style="flex:1;min-width:140px;font-size:.85rem">' + esc(r.title) + (r.hidden ? ' <span style="color:var(--muted)">(hidden)</span>' : '') + '<div style="color:var(--muted);font-size:.74rem">' + esc(libName) + ' · ' + esc(r.mode) + '</div></span>' +
-          '<button data-cr-edit="' + r.id + '" style="background:var(--panel2,var(--card));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">Edit</button>' +
-          '<button data-cr-hide="' + r.id + '" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">' + (r.hidden ? "Show" : "Hide") + '</button>' +
-          '<button data-cr-up="' + r.id + '"' + (i === 0 ? " disabled" : "") + ' style="background:transparent;border:0;color:var(--muted);cursor:pointer">↑</button>' +
-          '<button data-cr-down="' + r.id + '"' + (i === rows.length - 1 ? " disabled" : "") + ' style="background:transparent;border:0;color:var(--muted);cursor:pointer">↓</button>' +
-          '<button data-cr-rm="' + r.id + '" style="background:transparent;border:0;color:var(--err);cursor:pointer;font-size:1rem">×</button></div>';
-      }
-      el.innerHTML = rows.length ? rows.map(rowLine).join("") : '<div style="color:var(--muted);font-size:.85rem">No custom rows.</div>';
-      function byId(id) { return (prefs.customRows || []).find(function (r) { return String(r.id) === String(id); }); }
-      el.querySelectorAll("[data-cr-rm]").forEach(function (b) { b.addEventListener("click", function () { prefs.customRows = (prefs.customRows || []).filter(function (r) { return String(r.id) !== b.getAttribute("data-cr-rm"); }); savePrefs(); renderHome(); }); });
-      el.querySelectorAll("[data-cr-hide]").forEach(function (b) { b.addEventListener("click", function () { var r = byId(b.getAttribute("data-cr-hide")); if (r) { r.hidden = !r.hidden; savePrefs(); renderHome(); } }); });
-      el.querySelectorAll("[data-cr-up],[data-cr-down]").forEach(function (b) {
+      el.querySelectorAll("[data-arr-up],[data-arr-down]").forEach(function (b) {
         b.addEventListener("click", function () {
-          var id = b.getAttribute(b.hasAttribute("data-cr-up") ? "data-cr-up" : "data-cr-down");
-          var dir = b.hasAttribute("data-cr-up") ? -1 : 1;
-          var rows2 = (prefs.customRows || []).slice();
-          var i = rows2.findIndex(function (r) { return String(r.id) === String(id); });
-          var j = i + dir; if (i === -1 || j < 0 || j >= rows2.length) return;
-          var t = rows2[i]; rows2[i] = rows2[j]; rows2[j] = t; prefs.customRows = rows2; savePrefs(); renderHome();
+          var id = b.getAttribute(b.hasAttribute("data-arr-up") ? "data-arr-up" : "data-arr-down");
+          var dir = b.hasAttribute("data-arr-up") ? -1 : 1;
+          var arr2 = (prefs.arrangement || []).slice();
+          var i = arr2.findIndex(function (e) { return e.id === id; });
+          var j = i + dir; if (i === -1 || j < 0 || j >= arr2.length) return;
+          var t = arr2[i]; arr2[i] = arr2[j]; arr2[j] = t; prefs.arrangement = arr2; savePrefs(); renderHome();
         });
       });
-      el.querySelectorAll("[data-cr-edit]").forEach(function (b) {
+      el.querySelectorAll("[data-arr-edit]").forEach(function (b) {
+        b.addEventListener("click", function () { editCustomRow(b.getAttribute("data-arr-edit")); });
+      });
+      el.querySelectorAll("[data-arr-rm]").forEach(function (b) {
         b.addEventListener("click", function () {
-          var r = byId(b.getAttribute("data-cr-edit")); if (!r) return;
-          var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '"' + (String(l.key) === String(r.libKey) ? " selected" : "") + '>' + esc(l.title) + '</option>'; }).join("");
-          var modes = ["recent","released","unwatched","played","alphabetical","random"];
-          var modeOpts = modes.map(function (m) { return '<option value="' + m + '"' + (m === r.mode ? " selected" : "") + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>'; }).join("");
-          el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
-            '<input id="crEditTitle" class="input" value="' + esc(r.title) + '" placeholder="Row title">' +
-            '<select id="crEditLib" class="input" style="margin:6px 0">' + libOpts + '</select>' +
-            '<select id="crEditMode" class="input" style="margin-bottom:6px">' + modeOpts + '</select>' +
-            '<div style="display:flex;gap:6px"><button class="btn primary" id="crEditSave">Save</button><button class="btn" id="crEditCancel">Cancel</button></div></div>';
-          el.querySelector("#crEditSave").addEventListener("click", function () {
-            r.title = el.querySelector("#crEditTitle").value.trim() || r.title;
-            r.libKey = el.querySelector("#crEditLib").value;
-            r.mode = el.querySelector("#crEditMode").value;
-            savePrefs(); renderHome();
-          });
-          el.querySelector("#crEditCancel").addEventListener("click", function () { renderCustomRowsUI(); });
+          var ref = String(b.getAttribute("data-arr-rm"));
+          prefs.customRows = (prefs.customRows || []).filter(function (r) { return String(r.id) !== ref; });
+          prefs.arrangement = (prefs.arrangement || []).filter(function (e) { return !(e.kind === "custom" && String(e.ref) === ref); });
+          savePrefs(); renderHome();
         });
       });
     }
-    var addBtn = p.querySelector("#addLibRow");
-    if (addBtn) addBtn.addEventListener("click", function () {
-      var el = p.querySelector("#customRows");
-      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '">' + esc(l.title) + '</option>'; }).join("");
-      el.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0"><select id="crowLib" class="input" style="flex:1;min-width:120px">' + libOpts + '</select>' +
-        '<select id="crowMode" class="input" style="flex:1;min-width:120px"><option value="recent">Recently Added</option><option value="released">Recently Released</option><option value="unwatched">Unwatched</option><option value="played">Recently Played</option><option value="alphabetical">Alphabetical</option><option value="random">Random</option></select></div>' +
-        '<input id="crowTitle" class="input" style="margin:4px 0" placeholder="Row title (optional)">' +
-        '<button class="btn" id="crowAdd">Add</button>';
-      el.querySelector("#crowAdd").addEventListener("click", function () {
-        var lib = el.querySelector("#crowLib").value; var mode = el.querySelector("#crowMode").value;
-        var libName = (state.libs.find(function (l) { return String(l.key) === lib; }) || {}).title || "Library";
-        var title = el.querySelector("#crowTitle").value.trim() || (libName + " — " + mode.charAt(0).toUpperCase() + mode.slice(1));
-        var rows = (prefs.customRows || []).slice();
-        rows.push({ id: "cr" + Date.now(), libKey: lib, mode: mode, title: title });
-        prefs.customRows = rows; savePrefs(); renderHome();
+    function editCustomRow(ref) {
+      var el = p.querySelector("#arrangeList"); if (!el) return;
+      var r = (prefs.customRows || []).find(function (x) { return String(x.id) === String(ref); }); if (!r) return;
+      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '"' + (String(l.key) === String(r.libKey) ? " selected" : "") + '>' + esc(l.title) + '</option>'; }).join("");
+      var modes = ["recent","released","unwatched","played","alphabetical","random"];
+      var modeOpts = modes.map(function (m) { return '<option value="' + m + '"' + (m === r.mode ? " selected" : "") + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>'; }).join("");
+      el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
+        '<div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Editing custom row (position is preserved)</div>' +
+        '<input id="arrEditTitle" class="input" value="' + esc(r.title) + '" placeholder="Row title">' +
+        '<select id="arrEditLib" class="input" style="margin:6px 0">' + libOpts + '</select>' +
+        '<select id="arrEditMode" class="input" style="margin-bottom:6px">' + modeOpts + '</select>' +
+        '<div style="display:flex;gap:6px"><button class="btn primary" id="arrEditSave">Save</button><button class="btn" id="arrEditCancel">Cancel</button></div></div>';
+      el.querySelector("#arrEditSave").addEventListener("click", function () {
+        r.title = el.querySelector("#arrEditTitle").value.trim() || r.title;
+        r.libKey = el.querySelector("#arrEditLib").value;
+        r.mode = el.querySelector("#arrEditMode").value;
+        savePrefs(); renderHome();
       });
+      el.querySelector("#arrEditCancel").addEventListener("click", function () { renderArrangement(); });
+    }
+    function addRowForm() {
+      var el = p.querySelector("#arrangeList"); if (!el) return;
+      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '">' + esc(l.title) + '</option>'; }).join("");
+      el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
+        '<select id="arrAddLib" class="input" style="margin-bottom:6px">' + libOpts + '</select>' +
+        '<select id="arrAddMode" class="input" style="margin-bottom:6px"><option value="recent">Recently Added</option><option value="released">Recently Released</option><option value="unwatched">Unwatched</option><option value="played">Recently Played</option><option value="alphabetical">Alphabetical</option><option value="random">Random</option></select>' +
+        '<input id="arrAddTitle" class="input" style="margin-bottom:6px" placeholder="Row title (optional)">' +
+        '<div style="display:flex;gap:6px"><button class="btn primary" id="arrAddSave">Add</button><button class="btn" id="arrAddCancel">Cancel</button></div></div>';
+      el.querySelector("#arrAddCancel").addEventListener("click", function () { renderArrangement(); });
+      el.querySelector("#arrAddSave").addEventListener("click", function () {
+        var lib = el.querySelector("#arrAddLib").value; var mode = el.querySelector("#arrAddMode").value;
+        var libName = libTitle(lib);
+        var title = el.querySelector("#arrAddTitle").value.trim() || (libName + " — " + mode.charAt(0).toUpperCase() + mode.slice(1));
+        var id = "cr" + Date.now() + Math.floor(Math.random() * 1000);
+        var rows = (prefs.customRows || []).slice();
+        rows.push({ id: id, libKey: lib, mode: mode, title: title });
+        prefs.customRows = rows;
+        var arr = (prefs.arrangement || []).slice();
+        arr.push({ id: "c:" + id, kind: "custom", ref: String(id), hidden: false });
+        prefs.arrangement = arr;
+        savePrefs(); renderHome();
+      });
+    }
+    var addBtn = p.querySelector("#addLibRow"); if (addBtn) addBtn.addEventListener("click", addRowForm);
+    renderArrangement();
+
+    var rd = p.querySelector("#restoreDefaults");
+    if (rd) rd.addEventListener("click", function () {
+      var arr = [];
+      BUILTIN_ORDER.forEach(function (k) { arr.push({ id: "b:" + k, kind: "builtin", key: k, hidden: false }); });
+      (prefs.customRows || []).forEach(function (r) { arr.push({ id: "c:" + r.id, kind: "custom", ref: String(r.id), hidden: false }); });
+      prefs.arrangement = arr; savePrefs(); renderHome();
     });
-    renderCustomRowsUI();
   }
 
   // ---- Boot ----
