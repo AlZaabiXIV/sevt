@@ -100,6 +100,19 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | AUTORECOVER | Automatic recovery on online/visibility + reconcile fallback; pending persisted per account | 01.8A | Complete | Verified (AS15/16) | — |
 | RT-RECONNECT | Realtime drop detect + reconnect + reconcile | 01.8A | Complete | Verified (simulated drop; real websocket owner) | — |
 
+## Gate C — Advanced Library Browsing + Continue Watching Portrait (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| CW-PORTRAIT | Continue Watching compact portrait 2:3 cards, complete artwork (object-fit contain), correct movie/series artwork | 01.8A | Complete | Verified (CW01-10 mock) | — |
+| GATEC-LIB | Dedicated library view: modes (Library/Unwatched/Recently Added/Recommended), count, type | 01.8A | Complete | Verified (C01-C05) | — |
+| GATEC-SORT | Sorting: title/release/added/rating/runtime/lastPlayed asc+desc across full dataset | 01.8A | Complete | Verified (C06-C08) | — |
+| GATEC-FILTER | Filters: genre, year, watched; multi-filter, chips, remove, clear all | 01.8A | Complete | Verified (C09-C14) | — |
+| GATEC-SEARCH | Library-specific search + global search heading fix (SEARCHTITLE) | 01.8A | Complete | Verified (C15/C16/C29) | — |
+| GATEC-VIEW | Grid + list view, adjustable poster size (small/medium/large/xl), per-library prefs | 01.8A | Complete | Verified (C17-C21) | — |
+| GATEC-PERF | Full-library paginated retrieval (200/page, cap 5000) + local sort/filter across dataset | 01.8A | Complete | Verified 25/100/1000 fixtures (C23-C25) | large >5000 capped |
+| ROADMAP | Vehicle Bridge / live telemetry phase CANCELLED; Speedometer gadget retained (optional, placeholders only) | — | n/a | n/a | owner decision |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

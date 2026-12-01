@@ -190,16 +190,45 @@ html[data-size="xl"]{--poster-min:230px}
 html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .row-scroll{gap:var(--row-gap)}
 .poster.sm{width:calc(var(--poster-min) * 0.95)}
-.deck-card{position:relative;width:320px;flex:none;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer}
-.deck-img{position:relative;aspect-ratio:16/9;background:var(--card);overflow:hidden}
-.deck-img img{width:100%;height:100%;object-fit:cover;display:block}
+/* Continue Watching: compact portrait 2:3 cards, complete artwork (object-fit:contain) */
+:root{--deck-w:120px}
+.deck-card{position:relative;width:var(--deck-w);flex:none;background:transparent;border:0;border-radius:10px;cursor:pointer}
+.deck-img{position:relative;aspect-ratio:2/3;background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.deck-img img{width:100%;height:100%;object-fit:contain;display:block}
 .deck-img .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.4rem;font-weight:700}
 .deck-img .progress{position:absolute;left:0;right:0;bottom:0;height:4px}
-.deck-meta{padding:9px 12px}
-.deck-meta .t{font-weight:600;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.deck-meta .s{color:var(--muted);font-size:.78rem;margin-top:2px}
-.deck-card .more{position:absolute;top:6px;right:6px}
-@media (max-width:600px){.deck-card{width:260px}}
+.deck-meta{padding:6px 2px 0}
+.deck-meta .t{font-weight:600;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-meta .s{color:var(--muted);font-size:.72rem;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-card .more{position:absolute;top:4px;right:4px}
+@media (max-width:1300px){:root{--deck-w:104px}}
+@media (max-width:900px){:root{--deck-w:96px}}
+@media (max-width:600px){:root{--deck-w:84px}}
+/* Advanced library interface */
+.lib-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.lib-type{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:2px 8px;margin-left:8px}
+.lib-count{color:var(--muted);font-size:.8rem}
+.lib-search{display:flex;align-items:center;gap:6px;min-width:0}
+.lib-search .input{width:220px;max-width:46vw}
+.lib-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.lib-modes,.lib-controls,.lib-seg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.lib-modes .btn,.lib-seg .btn{padding:6px 10px;font-size:.8rem}
+.lib-active{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{background:var(--card);border:1px solid var(--border);border-radius:16px;color:var(--text);font-size:.76rem;padding:4px 10px;cursor:pointer}
+.chip.clear{border-color:var(--accent);color:var(--accent)}
+.lib-list{display:flex;flex-direction:column;gap:8px}
+.lib-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px;cursor:pointer}
+.lib-thumb{position:relative;width:46px;height:69px;flex:none;border-radius:6px;overflow:hidden;background:var(--bg2)}
+.lib-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.lib-thumb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-weight:700}
+.lib-info{flex:1;min-width:0}
+.lib-info .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-info .s{color:var(--muted);font-size:.78rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-fgroup{margin-bottom:10px}
+.lib-fgroup .lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px}
+.lib-row .more{margin-left:auto;flex:none}
+@media(max-width:760px){.lib-search .input{width:100%}}
+@media(max-width:600px){.lib-thumb{width:40px;height:60px}}
 .grid{gap:var(--grid-gap)}
 
 .conn{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted);padding:0 10px;height:34px;flex:none;cursor:pointer}
@@ -533,7 +562,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function deckTile(item) {
     var title = item.grandparentTitle || item.title || "Untitled";
     var se = (item.parentIndex ? "S" + item.parentIndex : "") + (item.index != null ? "E" + item.index : "");
-    var thumb = img(item.grandparentThumb || item.thumb);
+    var thumb = img(item.grandparentThumb || item.parentThumb || item.thumb);
     var pct = (item.viewOffset && item.duration) ? Math.min(100, Math.round(item.viewOffset / item.duration * 100)) : 0;
     var remaining = (item.duration && item.viewOffset) ? fmtDur(item.duration - item.viewOffset) : "";
     return '<div class="deck-card" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' +
@@ -666,58 +695,172 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     });
   }
 
-  function renderMovies() {
-    renderLibraryGrid("movie", "Movies");
+  var SORTS = [
+    { v: "titleSort:asc", l: "Title A\u2013Z" }, { v: "titleSort:desc", l: "Title Z\u2013A" },
+    { v: "originallyAvailableAt:desc", l: "Release date \u2014 newest" }, { v: "originallyAvailableAt:asc", l: "Release date \u2014 oldest" },
+    { v: "addedAt:desc", l: "Date added \u2014 newest" }, { v: "addedAt:asc", l: "Date added \u2014 oldest" },
+    { v: "rating:desc", l: "Rating \u2014 high" }, { v: "rating:asc", l: "Rating \u2014 low" },
+    { v: "duration:asc", l: "Runtime \u2014 short" }, { v: "duration:desc", l: "Runtime \u2014 long" },
+    { v: "lastViewedAt:desc", l: "Last played" }
+  ];
+  var LIB_SIZEMIN = { small: 110, medium: 150, large: 190, xl: 230 };
+  function libPrefs(pk) {
+    prefs.libPrefs = prefs.libPrefs || {};
+    var lp = prefs.libPrefs[pk] || {};
+    if (!lp.mode) lp.mode = "library";
+    if (!lp.sort) lp.sort = "addedAt:desc";
+    if (!lp.view) lp.view = prefs.libView || "grid";
+    if (!lp.size) lp.size = prefs.posterSize || "medium";
+    if (lp.genre == null) lp.genre = "";
+    if (lp.year == null) lp.year = "";
+    if (lp.watched == null) lp.watched = "";
+    prefs.libPrefs[pk] = lp; return lp;
   }
-  function renderShows() {
-    renderLibraryGrid("show", "TV Shows");
+  function genresOf(it) { var g = it.Genre || it.genres || []; return g.map(function (x) { return x.tag || x.title || x; }).filter(Boolean); }
+  function sortLocal(items, sort) {
+    var p = String(sort).split(":"), f = p[0], dir = p[1] === "asc" ? 1 : -1;
+    function val(it) {
+      if (f === "titleSort") return String(it.title || it.grandparentTitle || "").toLowerCase();
+      if (f === "originallyAvailableAt") return it.originallyAvailableAt || "";
+      if (f === "addedAt") return it.addedAt || 0;
+      if (f === "rating") return it.rating || 0;
+      if (f === "duration") return it.duration || 0;
+      if (f === "lastViewedAt") return it.lastViewedAt || 0;
+      return 0;
+    }
+    return items.slice().sort(function (a, b) {
+      var va = val(a), vb = val(b), r = va < vb ? -1 : (va > vb ? 1 : 0);
+      if (r !== 0) return r * dir;
+      return String(a.title || "").localeCompare(String(b.title || ""));
+    });
   }
+  function fetchAllPages(keys, sort) {
+    var cap = 5000, pageSize = 200, all = [];
+    function one(key) {
+      var start = 0;
+      function page() {
+        var url = "/library/sections/" + key + "/all?sort=" + encodeURIComponent(sort) + "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize;
+        return pmde(url).then(function (res) {
+          if (res.status !== "ok") { if (res.status === "empty") return; throw res; }
+          var mc = (res.data && res.data.MediaContainer) || {}, md = mc.Metadata || [];
+          all = all.concat(md); start += md.length;
+          var total = (typeof mc.totalSize === "number") ? mc.totalSize : null;
+          if (!md.length || (total != null && start >= total) || all.length >= cap) return;
+          return page();
+        });
+      }
+      return page();
+    }
+    var chain = Promise.resolve();
+    keys.forEach(function (k) { chain = chain.then(function () { return one(k); }); });
+    return chain.then(function () { return { status: all.length ? "ok" : "empty", items: all, error: null }; });
+  }
+  function listRow(it) {
+    var title = it.title || it.grandparentTitle || "Untitled";
+    var thumb = img(it.thumb || it.grandparentThumb);
+    var pct = (it.viewOffset && it.duration) ? Math.min(100, Math.round(it.viewOffset / it.duration * 100)) : 0;
+    var meta = [it.year ? String(it.year) : "", it.duration ? fmtDur(it.duration) : "", (it.viewCount > 0 ? "Watched" : "Unwatched")].filter(Boolean).join(" \u00b7 ");
+    return '<div class="lib-row" data-key="' + esc(it.ratingKey) + '" data-type="' + esc(it.type) + '" role="button" tabindex="0">' +
+      '<div class="lib-thumb">' + (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">' + esc(title.charAt(0)) + '</div>') + (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : '') + '</div>' +
+      '<div class="lib-info"><div class="t">' + esc(title) + '</div><div class="s">' + esc(meta) + '</div></div>' +
+      '<button class="more" data-key="' + esc(it.ratingKey) + '" data-type="' + esc(it.type) + '" aria-label="More">\u22ef</button></div>';
+  }
+  function renderMovies() { renderLibraryView({ type: "movie", title: "Movies", keys: state.libs.filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); }) }); }
+  function renderShows() { renderLibraryView({ type: "show", title: "TV Shows", keys: state.libs.filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); }) }); }
   function renderLibrary(key) {
-    state.curLib = key;
     var lib = state.libs.find(function (l) { return String(l.key) === String(key); });
-    renderLibraryGrid(lib.type, lib.title, [String(key)]);
+    if (!lib) return;
+    state.curLib = key;
+    renderLibraryView({ type: lib.type, title: lib.title, keys: [String(key)] });
   }
-  function renderLibraryGrid(type, title, keys) {
+  function renderLibraryView(lib) {
     custPanelOpen = false;
     var c = $("#content");
-    var libs = state.libs.filter(function (l) { return l.type === type && (!keys || keys.indexOf(String(l.key)) !== -1); });
-    if (!libs.length) { c.innerHTML = errBox("No libraries of this type."); return; }
-    var size = 200, cached = [];
-    c.innerHTML =
-      '<div class="page-title">' + esc(title) + '</div>' +
-      '<div class="sortbar"><label for="sortSel">Sort:</label>' +
-      '<select id="sortSel">' +
-      '<option value="added">Date added</option><option value="title">Title</option>' +
-      '<option value="year">Year</option><option value="rating">Rating</option>' +
-      '</select></div>' +
-      '<div id="gridWrap">' + spinner() + '</div>' +
-      '<div id="moreWrap"></div>';
-    var sel = $("#sortSel");
-    function draw() {
-      $("#gridWrap").innerHTML = cached.length ? gridHtml(sortItems(cached, sel.value)) : errBox("No items.");
+    var keys = (lib.keys && lib.keys.length) ? lib.keys : [];
+    var prefKey = keys.length === 1 ? keys[0] : ("type:" + lib.type);
+    var lp = libPrefs(prefKey);
+    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, q: "", shown: 60, loading: true, error: null, seq: 0 };
+    var typeLabel = lib.type === "show" ? "TV Shows" : (lib.type === "movie" ? "Movies" : lib.type);
+    function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; savePrefs(); }
+    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
+    function renderActive() {
+      var el = $("#libActive"); if (!el) return; var af = activeFilters();
+      el.innerHTML = af.length ? af.map(function (a) { return '<button class="chip" data-rm="' + a.k + '">' + esc(a.l) + ' <span aria-hidden="true">\u00d7</span></button>'; }).join("") + '<button class="chip clear" data-clear="1">Clear all</button>' : "";
+      el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else st[k] = ""; persist(); render(); }); });
+      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
+    }
+    function matched() {
+      var arr = st.items.slice();
+      if (st.mode === "unwatched" || st.watched === "unwatched") arr = arr.filter(function (it) { return !(it.viewCount > 0); });
+      if (st.watched === "watched") arr = arr.filter(function (it) { return it.viewCount > 0; });
+      if (st.genre) arr = arr.filter(function (it) { return genresOf(it).indexOf(st.genre) !== -1; });
+      if (st.year) arr = arr.filter(function (it) { return String(it.year) === String(st.year); });
+      if (st.q) { var q = st.q.toLowerCase(); arr = arr.filter(function (it) { return String(it.title || it.grandparentTitle || "").toLowerCase().indexOf(q) !== -1; }); }
+      return arr;
+    }
+    function render() {
+      var body = $("#libBody"); if (!body) return;
+      if (st.loading) { body.innerHTML = spinner(); $("#libMore").innerHTML = ""; return; }
+      if (st.error) { body.innerHTML = errBox(errMsg(st.error.status || "error", st.error.error)) + '<div style="margin-top:10px"><button class="btn" id="libRetry">Retry</button></div>'; var rb = $("#libRetry"); if (rb) rb.addEventListener("click", load); $("#libMore").innerHTML = ""; return; }
+      var arr = matched();
+      if (st.mode === "recommended") arr = arr.filter(function (it) { return !(it.viewCount > 0); }).sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); });
+      else if (st.mode === "recent") arr = sortLocal(arr, "addedAt:desc");
+      else arr = sortLocal(arr, st.sort);
+      var shown = arr.slice(0, st.shown);
+      var cnt = $("#libCount"); if (cnt) cnt.textContent = " \u00b7 " + arr.length + (st.items.length !== arr.length ? " of " + st.items.length : "") + " items";
+      if (!arr.length) { body.innerHTML = errBox("No media match. Try clearing filters."); $("#libMore").innerHTML = ""; renderActive(); return; }
+      if (st.view === "list") body.innerHTML = '<div class="lib-list">' + shown.map(listRow).join("") + '</div>';
+      else body.innerHTML = '<div class="grid lib-grid" style="grid-template-columns:repeat(auto-fill,minmax(' + LIB_SIZEMIN[st.size] + 'px,1fr))">' + shown.map(function (it) { return posterTile(it); }).join("") + '</div>';
+      $("#libMore").innerHTML = (arr.length > shown.length) ? '<div style="margin-top:20px;text-align:center"><button class="btn" id="libMoreBtn">Load more (' + (arr.length - shown.length) + ' remaining)</button></div>' : "";
+      var mb = $("#libMoreBtn"); if (mb) mb.addEventListener("click", function () { st.shown += 60; render(); });
+      renderActive();
     }
     function load() {
-      var mySeq = ++reqSeq;
-      $("#moreWrap").innerHTML = "";
-      fetchLatest(libs, size).then(function (res) {
-        if (mySeq !== reqSeq) return;
-        if (res.status !== "ok" && res.status !== "empty") {
-          $("#gridWrap").innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:10px"><button class="btn" data-retry-lib>Retry</button></div>';
-          var rb = $("#gridWrap").querySelector("[data-retry-lib]");
-          if (rb) rb.addEventListener("click", load);
-          $("#moreWrap").innerHTML = "";
-          return;
-        }
-        cached = res.items;
-        draw();
-        $("#moreWrap").innerHTML = (res.items.length >= size)
-          ? '<div style="margin-top:20px;text-align:center"><button class="btn" id="loadMore">Load more</button></div>'
-          : "";
-        var lm = $("#loadMore");
-        if (lm) lm.addEventListener("click", function () { size += 200; load(); });
+      var mySeq = ++st.seq; st.loading = true; st.error = null; render();
+      fetchAllPages(keys, st.sort).then(function (res) {
+        if (mySeq !== st.seq) return; st.loading = false;
+        if (res.status === "empty") { st.items = []; render(); return; }
+        if (res.status !== "ok") { st.error = res; render(); return; }
+        st.items = res.items; render();
+      }).catch(function (res) {
+        if (mySeq !== st.seq) return; st.loading = false; st.error = (res && res.status) ? res : { status: "network", error: "Could not load library" }; render();
       });
     }
-    sel.addEventListener("change", draw);
+    function wire() {
+      c.querySelectorAll("[data-mode]").forEach(function (b) { b.addEventListener("click", function () { st.mode = b.getAttribute("data-mode"); persist(); c.querySelectorAll("[data-mode]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); }); });
+      var ss = $("#libSort"); if (ss) ss.addEventListener("change", function () { st.sort = this.value; persist(); load(); });
+      var zs = $("#libSize"); if (zs) zs.addEventListener("change", function () { st.size = this.value; persist(); render(); });
+      c.querySelectorAll("[data-view]").forEach(function (b) { b.addEventListener("click", function () { st.view = b.getAttribute("data-view"); persist(); c.querySelectorAll("[data-view]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); }); });
+      var si = $("#libSearch"); if (si) si.addEventListener("input", function () { st.q = si.value.trim(); render(); });
+      var sc = $("#libSearchClear"); if (sc) sc.addEventListener("click", function () { si.value = ""; st.q = ""; render(); });
+      var fb = $("#libFilterBtn"); if (fb) fb.addEventListener("click", openFilters);
+    }
+    function openFilters() {
+      var gen = {}; st.items.forEach(function (it) { genresOf(it).forEach(function (g) { gen[g] = 1; }); });
+      var years = {}; st.items.forEach(function (it) { if (it.year) years[it.year] = 1; });
+      var m = document.createElement("div"); m.className = "modal"; m.id = "libFilterModal";
+      m.innerHTML = '<div class="modal-card"><h3>Filter \u2014 ' + esc(lib.title) + '</h3>' +
+        '<div class="lib-fgroup"><div class="lbl">Genre</div><select class="input" id="flGenre"><option value="">Any genre</option>' + Object.keys(gen).sort().map(function (g) { return '<option value="' + esc(g) + '"' + (g === st.genre ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join("") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Release year</div><select class="input" id="flYear"><option value="">Any year</option>' + Object.keys(years).sort(function (a, b) { return b - a; }).map(function (y) { return '<option value="' + y + '"' + (String(y) === String(st.year) ? ' selected' : '') + '>' + y + '</option>'; }).join("") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Watched</div><select class="input" id="flWatched"><option value="">Any</option><option value="unwatched"' + (st.watched === 'unwatched' ? ' selected' : '') + '>Unwatched</option><option value="watched"' + (st.watched === 'watched' ? ' selected' : '') + '>Watched</option></select></div>' +
+        '<div class="modal-actions"><button class="btn" id="flClear">Clear all</button><button class="btn" id="flClose">Cancel</button><button class="btn primary" id="flApply">Apply</button></div></div>';
+      document.body.appendChild(m);
+      $("#flClose").addEventListener("click", function () { m.remove(); });
+      m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
+      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.watched = ""; persist(); m.remove(); render(); });
+      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
+    }
+    c.innerHTML =
+      '<div class="lib-head"><div><span class="page-title" style="margin:0">' + esc(lib.title) + '</span><span class="lib-type">' + esc(typeLabel) + '</span><span class="lib-count" id="libCount"></span></div>' +
+      '<div class="lib-search"><input class="input" id="libSearch" placeholder="Search within ' + esc(lib.title) + '\u2026"><button class="btn" id="libSearchClear" aria-label="Clear search">\u00d7</button></div></div>' +
+      '<div class="lib-toolbar"><div class="lib-modes">' +
+        ["library:Library", "unwatched:Unwatched", "recent:Recently Added", "recommended:Recommended"].map(function (m) { var p = m.split(":"); return '<button class="btn' + (st.mode === p[0] ? " primary" : "") + '" data-mode="' + p[0] + '">' + p[1] + '</button>'; }).join("") +
+      '</div><div class="lib-controls"><button class="btn" id="libFilterBtn">Filters</button>' +
+        '<select id="libSort" class="input" aria-label="Sort">' + SORTS.map(function (s) { return '<option value="' + s.v + '"' + (s.v === st.sort ? " selected" : "") + '>' + s.l + '</option>'; }).join("") + '</select>' +
+        '<div class="lib-seg"><button class="btn' + (st.view === "grid" ? " primary" : "") + '" data-view="grid">Grid</button><button class="btn' + (st.view === "list" ? " primary" : "") + '" data-view="list">List</button></div>' +
+        '<select id="libSize" class="input" aria-label="Poster size">' + ["small", "medium", "large", "xl"].map(function (s) { return '<option value="' + s + '"' + (s === st.size ? " selected" : "") + '>' + ({ small: "Small", medium: "Medium", large: "Large", xl: "Extra Large" })[s] + '</option>'; }).join("") + '</select>' +
+      '</div></div><div class="lib-active" id="libActive"></div><div id="libBody">' + spinner() + '</div><div id="libMore"></div>';
+    wire();
     load();
   }
 
@@ -725,20 +868,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     custPanelOpen = false;
     var c = $("#content");
     var mySeq = ++reqSeq;
-    c.innerHTML = '<div class="page-title">Results for “' + esc(q) + '”</div>' + spinner();
+    c.innerHTML = '<div class="page-title">Search Results</div><div id="searchBody">' + spinner() + '</div>';
     api("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
       if (mySeq !== reqSeq) return;
+      var body = $("#searchBody"); if (!body) return;
       var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
-      var all = [];
-      hubs.forEach(function (h) {
-        var items = h.Metadata || [];
-        items.forEach(function (it) { all.push(it); });
-      });
-      var dedup = {};
-      all = all.filter(function (it) { if (dedup[it.ratingKey]) return false; dedup[it.ratingKey] = true; return true; });
-      c.innerHTML = gridHtml(all);
-      if (!all.length) c.innerHTML = errBox("No results for “" + q + "”.");
-    }).catch(function (e) { c.innerHTML = errBox("Search failed: " + e.message); });
+      var all = []; hubs.forEach(function (h) { (h.Metadata || []).forEach(function (it) { all.push(it); }); });
+      var dedup = {}; all = all.filter(function (it) { if (dedup[it.ratingKey]) return false; dedup[it.ratingKey] = true; return true; });
+      body.innerHTML = all.length ? gridHtml(all) : errBox("No results for \u201c" + q + "\u201d.");
+    }).catch(function (e) { var body = $("#searchBody"); if (body) body.innerHTML = errBox("Search failed: " + e.message); });
   }
 
   // ---- Detail ----
@@ -1137,19 +1275,19 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       openContextMenu(r.left, r.bottom, more.getAttribute("data-key"), more.getAttribute("data-type"));
       return;
     }
-    var b = e.target.closest ? e.target.closest(".poster") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
     if (!b) return;
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("contextmenu", function (e) {
-    var b = e.target.closest ? e.target.closest(".poster") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
     if (!b) return;
     e.preventDefault();
     openContextMenu(e.clientX, e.clientY, b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " ") return;
-    var b = e.target.closest ? e.target.closest(".poster") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
     if (!b || e.target.closest(".more")) return;
     e.preventDefault();
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
