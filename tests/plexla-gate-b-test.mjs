@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Gate B verification: unified homepage ordering (built-in + custom in one list).
-const MOCK = 9450, SITE = 'http://127.0.0.1:8899', PLEX = SITE + '/apps/plexer.html';
+const MOCK = 9450, SITE = 'http://127.0.0.1:8899', PLEX = SITE + '/apps/plexla.html';
 const SHOTS = path.join(process.cwd(), 'DONE', 'screenshots'); fs.mkdirSync(SHOTS, { recursive: true });
 
 function movie(k, t, y, extra) {
@@ -85,15 +85,15 @@ async function main() {
 
   async function fresh(prefsObj) {
     await nav(PLEX); await sleep(400);
-    const prefsJs = prefsObj ? `localStorage.setItem('plexer.prefs', ${JSON.stringify(JSON.stringify(prefsObj))});` : `localStorage.removeItem('plexer.prefs');`;
-    await ev(`localStorage.clear(); localStorage.setItem('plexer.bridge','http://127.0.0.1:${MOCK}'); ${prefsJs}`);
+    const prefsJs = prefsObj ? `localStorage.setItem('plexla.prefs', ${JSON.stringify(JSON.stringify(prefsObj))});` : `localStorage.removeItem('plexla.prefs');`;
+    await ev(`localStorage.clear(); localStorage.setItem('plexla.bridge','http://127.0.0.1:${MOCK}'); ${prefsJs}`);
     await nav(PLEX); await sleep(2200);
   }
-  async function saved() { return ev(`(function(){try{var p=JSON.parse(localStorage.getItem('plexer.prefs')||'{}');return p.arrangement||[];}catch(e){return [];}})()`); }
+  async function saved() { return ev(`(function(){try{var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}');return p.arrangement||[];}catch(e){return [];}})()`); }
   async function order() { return ev(`Array.from(document.querySelectorAll('#homeRows .section-head h2')).map(function(h){return h.innerText.trim()})`); }
   async function openCust() { await ev(`document.querySelector('#customizeBtn').click()`); await sleep(350); }
   async function clickArr(attr, val) { return ev(`(function(){var b=document.querySelector('[data-arr-${attr}="${val}"]'); if(b){b.click(); return 'ok';} return 'none';})()`); }
-  async function prefField(name) { return ev(`(function(){try{return JSON.parse(localStorage.getItem('plexer.prefs')||'{}')[${JSON.stringify(name)}];}catch(e){return undefined;}})()`); }
+  async function prefField(name) { return ev(`(function(){try{return JSON.parse(localStorage.getItem('plexla.prefs')||'{}')[${JSON.stringify(name)}];}catch(e){return undefined;}})()`); }
   function ids(arr) { return arr.map(e => e.id); }
 
   await setV(1180, 919);
@@ -169,7 +169,7 @@ async function main() {
   await ev(`(function(){var i=document.querySelector('#arrEditTitle'); i.value='Renamed Row'; document.querySelector('#arrEditSave').click(); return 'ok';})()`);
   await sleep(900);
   const o6 = await order(); const a6 = await saved();
-  const b06ok = (await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexer.prefs')||'{}');var r=(p.customRows||[]).find(function(x){return x.id==='crA'});return r&&r.title;})()`)) === 'Renamed Row' &&
+  const b06ok = (await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}');var r=(p.customRows||[]).find(function(x){return x.id==='crA'});return r&&r.title;})()`)) === 'Renamed Row' &&
     ids(a6).indexOf('c:crA') === pos6 && o6.indexOf('Renamed Row') > -1;
   log('B06 rename preserves identity/position', b06ok ? 'PASS' : 'FAIL', `renderedHas=${o6.indexOf('Renamed Row') > -1} pos=${pos6}->${ids(a6).indexOf('c:crA')}`);
 
@@ -182,7 +182,7 @@ async function main() {
   await ev(`(function(){document.querySelector('#arrEditLib').value='4'; document.querySelector('#arrEditMode').value='unwatched'; document.querySelector('#arrEditSave').click(); return 'ok';})()`);
   await sleep(900);
   const a7 = await saved();
-  const crA7 = await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexer.prefs')||'{}');var r=(p.customRows||[]).find(function(x){return x.id==='crA'});return r?{lib:r.libKey,mode:r.mode}:null;})()`);
+  const crA7 = await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}');var r=(p.customRows||[]).find(function(x){return x.id==='crA'});return r?{lib:r.libKey,mode:r.mode}:null;})()`);
   const b07ok = crA7 && String(crA7.lib) === '4' && crA7.mode === 'unwatched' && ids(a7).indexOf('c:crA') === pos7;
   log('B07 change lib/mode keeps position', b07ok ? 'PASS' : 'FAIL', `lib=${crA7 && crA7.lib} mode=${crA7 && crA7.mode} pos=${pos7}->${ids(a7).indexOf('c:crA')}`);
 
@@ -216,7 +216,7 @@ async function main() {
     arrangement: [...bEnt(["continue","movies"]), { id:'c:crA', kind:'custom', ref:'crA', hidden:false }, ...bEnt(["nextEpisodes","shows","episodes","released","played","unwatchedMovies","unwatchedShows","recommendedMovies","recommendedShows"])] });
   REQS.length = 0;
   await openCust(); const cr = await clickArr('rm', 'crA'); await sleep(900);
-  const a11 = await saved(); const p11 = await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexer.prefs')||'{}');return (p.customRows||[]).length;})()`);
+  const a11 = await saved(); const p11 = await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}');return (p.customRows||[]).length;})()`);
   const destructive = REQS.filter(r => r.method === 'DELETE' || /delete/i.test(r.path));
   const b11ok = !a11.some(e => e.id === 'c:crA') && p11 === 0 && destructive.length === 0;
   log('B11 remove row, no media deletion', b11ok ? 'PASS' : 'FAIL', `click=${cr} customRows=${p11} destructiveReq=${destructive.length}`);

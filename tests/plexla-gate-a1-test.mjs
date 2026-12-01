@@ -5,7 +5,7 @@ import path from 'node:path';
 
 // Gate A.1 focused verification: A01-A04, A07-A14 request states, Retry recovery,
 // outdated-response guard, and a fresh 11-viewport sweep.
-const MOCK = 9446, SITE = 'http://127.0.0.1:8899', PLEX = SITE + '/apps/plexer.html';
+const MOCK = 9446, SITE = 'http://127.0.0.1:8899', PLEX = SITE + '/apps/plexla.html';
 const SHOTS = path.join(process.cwd(), 'DONE', 'screenshots'); fs.mkdirSync(SHOTS, { recursive: true });
 
 // ---- fixture data ----
@@ -137,7 +137,7 @@ async function main() {
 
   async function fresh(prefs) {
     await nav(PLEX); await sleep(500);
-    await ev(`localStorage.clear(); localStorage.setItem('plexer.bridge','http://127.0.0.1:${MOCK}'); ${prefs || ''}`);
+    await ev(`localStorage.clear(); localStorage.setItem('plexla.bridge','http://127.0.0.1:${MOCK}'); ${prefs || ''}`);
     await nav(PLEX); await sleep(2400);
   }
 
@@ -223,7 +223,7 @@ async function main() {
 
   // A12 — custom library-row request failure (Documentaries row) + built-in sections unaffected
   Object.assign(M, { deck: 'ok', tv: 'ok', movie: 'ok', doc: '500' });
-  await fresh(`localStorage.setItem('plexer.prefs', JSON.stringify({customRows:[{id:'cr-test',libKey:'4',mode:'recent',title:'My Documentaries'}]}));`);
+  await fresh(`localStorage.setItem('plexla.prefs', JSON.stringify({customRows:[{id:'cr-test',libKey:'4',mode:'recent',title:'My Documentaries'}]}));`);
   const a12row = await ev(`(function(){var el=document.querySelector('#crow-cr-test'); return el ? el.innerText : '(not found)';})()`);
   const a12movies = await sectionText('Recently Added Movies');
   log('A12 custom-row failure', ((a12row.indexOf('Couldn') > -1 || a12row.indexOf('HTTP 500') > -1) && (a12movies.indexOf('Movie One') > -1)) ? 'PASS' : 'FAIL', `row="${a12row}" moviesOk=${a12movies.indexOf('Movie One') > -1}`);
@@ -262,7 +262,7 @@ async function main() {
   }
 
   // customization panel (custom rows management UI) at primary viewport
-  await setV(1180, 919); await fresh(`localStorage.setItem('plexer.prefs', JSON.stringify({customRows:[{id:'cr-a',libKey:'1',mode:'recent',title:'Recently Added Movies (custom)'},{id:'cr-b',libKey:'4',mode:'unwatched',title:'Unwatched Documentaries'}]}));`);
+  await setV(1180, 919); await fresh(`localStorage.setItem('plexla.prefs', JSON.stringify({customRows:[{id:'cr-a',libKey:'1',mode:'recent',title:'Recently Added Movies (custom)'},{id:'cr-b',libKey:'4',mode:'unwatched',title:'Unwatched Documentaries'}]}));`);
   await ev(`document.querySelector('#customizeBtn').click()`); await sleep(400);
   await shot('a1-customize-1180x919');
 

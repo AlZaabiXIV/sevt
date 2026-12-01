@@ -920,7 +920,7 @@
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
   function openApp(id) {
-    var map = { plexer: "apps/plexer.html?v=13", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=14", plexer: "apps/plexla.html?v=14", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) location.href = map[id];
     else toast("App not found: " + id);
   }
@@ -983,7 +983,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXer (Home)", internal: "apps/plexer.html?v=13" }]
+    var items = [{ name: "Plexla", internal: "apps/plexla.html?v=14", icon: "assets/plexla/plexla-icon-128.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -992,7 +992,8 @@
       var b = document.createElement("button");
       b.className = "media-tile";
       var logo;
-      if (it.internal) logo = '<span class="media-logo" style="background:rgba(240,168,32,.12);color:var(--accent);font-weight:700;font-size:1.1rem">P</span>';
+      if (it.icon) logo = '<span class="media-logo"><img src="' + it.icon + '" alt=""></span>';
+      else if (it.internal) logo = '<span class="media-logo" style="background:rgba(240,168,32,.12);color:var(--accent);font-weight:700;font-size:1.1rem">P</span>';
       else if (it.domain) logo = '<span class="media-logo"><img src="' + faviconFor(it.domain) + '" alt=""></span>';
       else logo = '<span class="media-logo plus">?</span>';
       b.innerHTML = logo + '<span class="media-name">' + esc(it.name) + '</span>';
@@ -1526,7 +1527,7 @@
   function commandParser(t) {
     var s = t.toLowerCase();
     if (/open youtube|youtube/.test(s)) { openYoutubeNormal(); return "Opening YouTube."; }
-    if (/open media|plexer|movies/.test(s)) { switchView("media"); return "Opening Media."; }
+    if (/open media|plexla|plexer|movies/.test(s)) { switchView("media"); return "Opening Media."; }
     if (/open home|go home/.test(s)) { switchView("home"); return "Going home."; }
     if (/open car|car/.test(s)) { switchView("car"); return "Opening the Car dashboard."; }
     if (/settings/.test(s)) { switchView("settings"); return "Opening Settings."; }
@@ -1554,7 +1555,7 @@
   /* ---- AI tool definitions ---- */
   var TOOLS = [
     { name: "navigate_to_tab", description: "Switch to a dashboard tab.", params: { type: "object", properties: { tab: { type: "string", enum: ["home", "youtube", "media", "navigate", "car", "assistant", "settings"] } }, required: ["tab"] } },
-    { name: "open_app", description: "Open an app.", params: { type: "object", properties: { app: { type: "string", enum: ["plexer", "dashboard", "weather"] } }, required: ["app"] } },
+    { name: "open_app", description: "Open an app.", params: { type: "object", properties: { app: { type: "string", enum: ["plexla", "dashboard", "weather"] } }, required: ["app"] } },
     { name: "play_youtube", description: "Play a YouTube video or run a YouTube search.", params: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
     { name: "set_destination", description: "Set a navigation destination.", params: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
     { name: "get_location", description: "Get the car's current GPS position.", params: { type: "object", properties: {} } }

@@ -1,6 +1,8 @@
-# PLEXer Development Requirements Ledger
+# Plexla Development Requirements Ledger
 
-Implementation and verification are tracked separately. "Verified" means an executed browser test confirmed the behaviour through the actual interface (development-only mock Plex API).
+Implementation and verification are tracked separately. "Verified" means an executed browser test confirmed the behaviour through the actual interface (development-only mock Plex API unless stated otherwise).
+
+> Application identity: **Plexla — Your Media. Your Way.** (Powered by SEVT). Rebranded from the former "PLEXer" name in Gate B.1. Canonical application: `apps/plexla.html`; the legacy `apps/plexer.html` path is a compatibility redirect.
 
 ## Gate A — Media Data Engine (Revision 01.8A)
 
@@ -41,6 +43,16 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | B10 | Sidebar unpin independence | 01.8A | Complete | Verified | — |
 | B11 | Remove row removes config only (no media/library deletion) | 01.8A | Complete | Verified | — |
 | B12 | Restore default arrangement (non-destructive) | 01.8A | Complete | Verified | — |
+
+## Gate B.1 — Plexla Rebranding (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| BRAND | Official name Plexla; canonical `apps/plexla.html`; legacy `apps/plexer.html` redirect (query+fragment preserved) | 01.8A | Complete | Verified (BR01–BR28) | — |
+| BRAND-LOGO | Horizontal logo integrated in primary branding (sidebar) | 01.8A | Complete | Verified | — |
+| BRAND-ICON | Square icon: app icon, favicon (.ico), apple-touch, SEVT media tile, compact/collapsed header | 01.8A | Complete | Verified | — |
+| BRAND-MIG | Storage keys `plexer.*` → `plexla.*` (non-destructive, legacy fallback, idempotent) | 01.8A | Complete | Verified | legacy keys retained |
+| BRAND-NAV | SEVT launcher, media tile, openApp map, AI open_app + command alias | 01.8A | Complete | Verified | — |
 | CW-PORTRAIT | Continue Watching cards: compact portrait ~2:3, full poster, no crop/stretch, smaller responsive, keep progress/Resume/menu | 01.8B | Not started | — | owner-approved future change |
 
 ## Gate C and later
@@ -48,14 +60,19 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | ID | Feature | Revision | Implementation | Verification | Dependency |
 |----|---------|----------|----------------|--------------|------------|
 | GATEC | Advanced library browsing (sort/filter/list/search/pagination) | 01.8A | Not started | — | — |
-| 01.8B | Media info interfaces, Smart Discovery, universal contextual menus | 01.8B | Not started | — | — |
-| 01.8C | Server recommendation hubs | 01.8C | Not started | — | real server /hubs |
-| 01.9 | Advanced player, streaming reliability, connection manager | 01.9 | Not started | — | — |
-| 01.10 | Media management, server management, AI Concierge | 01.10 | Not started | — | — |
+| ADV-SORT | Advanced sorting + filtering | Gate C | Not started | — | — |
+| MEDIA-INFO | Comprehensive media-information interfaces | 01.8B | Not started | — | — |
+| SMART-DISC | Smart Discovery | 01.8B | Not started | — | — |
+| CTX-MENU | Universal contextual menus (desktop right-click + touchscreen three-dot) | 01.8B | Not started | — | — |
+| RECO-SRV | Server recommendation integration | 01.8C | Not started | — | real server /hubs |
+| NEXT | Next Episodes correctness/duplication | 01.8 | Implemented (basic) | Not verified | — |
+| PLAYER | Advanced playback, quality/audio/subtitle selection | 01.9 | Not started | — | — |
+| REMOTE | Remote connectivity investigation + Connection Manager | 01.9 | Not started | — | — |
+| COLLECT | Media collections, playlists, metadata management, server management | 01.10 | Not started | — | — |
+| AI-CONCIERGE | Optional Plexla AI Concierge | 01.10 | Not started | — | — |
 | 01.11 | Final parity, premium visual refinement | 01.11 | Not started | — | — |
 | MANUAL | Manual Spotlight multi-item picker verify | 01.7.2 | Implemented | Partially verified | — |
-| NEXT | Next Episodes correctness/duplication | 01.8 | Implemented (basic) | Not verified | — |
-| SEARCHTITLE | Search results heading replaced by grid on arrival (pre-existing cosmetic) | later | Not started | — | out of Gate B scope |
+| SEARCHTITLE | Search results heading replaced by grid on arrival (pre-existing cosmetic) | later | Not started | — | out of scope |
 | REAL | Actual Plex server + Tesla device testing | — | — | Owner-dependent | owner hardware/account |
 
 Status legend: Complete / Implemented / Partial / Not started. Verification is distinct from implementation.

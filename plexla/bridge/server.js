@@ -1,4 +1,4 @@
-// Plexer Bridge — proxy between the Plexer web app and Plex Media Server.
+// Plexla Bridge — proxy between the Plexla web app and Plex Media Server.
 // Holds the Plex token server-side (never exposed to the browser) and adds CORS headers.
 // Zero dependencies; Node >= 18.
 
@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log("[bridge] Plexer Bridge listening on http://localhost:" + PORT);
+  console.log("[bridge] Plexla Bridge listening on http://localhost:" + PORT);
   console.log("[bridge] PLEX_URL =", PLEX_URL);
   console.log("[bridge] token =", PLEX_TOKEN ? "set" : "MISSING");
 });

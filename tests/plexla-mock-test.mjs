@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK=9445, SITE='http://127.0.0.1:8899', PLEX=SITE+'/apps/plexer.html';
+const MOCK=9445, SITE='http://127.0.0.1:8899', PLEX=SITE+'/apps/plexla.html';
 const SHOTS=path.join(process.cwd(),'DONE','screenshots'); fs.mkdirSync(SHOTS,{recursive:true});
 
 function movie(k,t,y,extra){return Object.assign({ratingKey:k,type:'movie',title:t,year:y,duration:5400000,contentRating:'PG-13',summary:'A summary for '+t+'.',thumb:'',art:'',genres:[{tag:'Action'}],viewOffset:0,addedAt:Date.now()-k,librarySectionID:1,viewCount:extra&&extra.viewCount||0,Media:[{videoResolution:'1080',audioCodec:'aac'}]},extra||{});}
@@ -43,7 +43,7 @@ async function main(){
 
   async function fresh(bridge, prefs){
     await nav(PLEX); await sleep(800);
-    await ev(`localStorage.clear(); localStorage.setItem('plexer.bridge','${bridge}'); ${prefs||''}`);
+    await ev(`localStorage.clear(); localStorage.setItem('plexla.bridge','${bridge}'); ${prefs||''}`);
     await nav(PLEX); await sleep(2200);
   }
 
@@ -65,12 +65,12 @@ async function main(){
   log('C05 reconnect', rec==='conn ok'?'PASS':'FAIL', rec);
 
   // section hide + reorder via prefs
-  await fresh(`http://127.0.0.1:${MOCK}`,`localStorage.setItem('plexer.prefs', JSON.stringify({sections:["shows","movies","continue"],hiddenSections:["continue"]}));`);
+  await fresh(`http://127.0.0.1:${MOCK}`,`localStorage.setItem('plexla.prefs', JSON.stringify({sections:["shows","movies","continue"],hiddenSections:["continue"]}));`);
   const heads=await ev(`Array.from(document.querySelectorAll('.section-head h2')).map(function(h){return h.innerText}).join('|')`);
   log('H10/H12 sections hide+reorder', (heads==='Recently Added TV Shows|Recently Added Movies')?'PASS':'FAIL', heads);
 
   // spotlight source unwatched
-  await fresh(`http://127.0.0.1:${MOCK}`,`localStorage.setItem('plexer.prefs', JSON.stringify({spotlightSource:'unwatched'}));`);
+  await fresh(`http://127.0.0.1:${MOCK}`,`localStorage.setItem('plexla.prefs', JSON.stringify({spotlightSource:'unwatched'}));`);
   const spotTitle=await ev(`(document.querySelector('#spot .spot-title')||{}).innerText`);
   log('S03 unwatched spotlight', spotTitle==='Movie One'?'PASS':'FAIL', spotTitle);
 

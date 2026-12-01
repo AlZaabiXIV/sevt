@@ -16,7 +16,7 @@ SEVT turns your Tesla's browser into a premium control center. No app installs n
 |---|---|
 | 🏠 **Home** | A clean, alphabetically-sorted app launcher — plus add your own favorite sites. |
 | ▶️ **YouTube** | Full-screen YouTube right on the Tesla display. |
-| 🎬 **Media** | **Plexer** — stream your entire home movie & TV library to the car. |
+| 🎬 **Media** | **Plexla** — Your Media. Your Way. Stream your entire home movie & TV library to the car. |
 | 🧭 **Navigate** | Send a destination to the car with one tap (or a link/QR from your phone). |
 | 🚗 **Car** | Live GPS speed, heading, and position — straight from the browser. |
 | 🤖 **Assistant** | A voice AI copilot that controls the whole dashboard. Bring your own AI key. |
