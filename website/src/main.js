@@ -38,7 +38,19 @@
     { id: "x", name: "X", url: "https://x.com" },
     { id: "spotify", name: "Spotify", url: "https://open.spotify.com" }
   ];
-  var layout = load("sevt.layout", null);
+  /* ---- Adaptive Display System (ADS) ---- */
+  var ADS_PROFILES = ["tesla-fullscreen", "tesla-compact", "desktop", "tablet", "mobile-portrait", "mobile-landscape"];
+  var adsEnabled = localStorage.getItem("sevt.ads") !== "0";
+  var manualProfile = localStorage.getItem("sevt.profile") || "auto";
+  var activeProfile = "desktop";
+  var layouts = load("sevt.layouts", null);
+  if (!layouts || typeof layouts !== "object" || Array.isArray(layouts)) {
+    var _oldLayout = load("sevt.layout", null);
+    layouts = {};
+    if (_oldLayout) layouts["desktop"] = _oldLayout;
+    save("sevt.layouts", layouts);
+  }
+  var layout = null; // active profile layout (resolved at boot)
   var hiddenDefaults = load("sevt.hiddenDefaults", []);
   var GRID = 24;
   var gadgetPrefs = load("sevt.gadgets", null);
@@ -64,7 +76,68 @@
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function toast(msg) { var t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("show"); }, 2600); }
-  function isMobile() { return window.innerWidth <= 820; }
+  function isMobile() { return window.innerWidth <= 600; }
+  /* ---- ADS: viewport detection & profiles ---- */
+  function isFullscreenActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function detectProfile() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 1280;
+    var h = window.innerHeight || document.documentElement.clientHeight || 720;
+    var portrait = h > w;
+    if (portrait) return w <= 600 ? "mobile-portrait" : "tablet";
+    if (w <= 600) return "mobile-landscape";
+    if (w <= 1300 && h <= 720 && (w / h) >= 1.25) return "tesla-compact";
+    if (w <= 900) return "tablet";
+    if (isFullscreenActive() && h >= 650) return "tesla-fullscreen";
+    return "desktop";
+  }
+  function buildDefaultLayout(bw, bh) {
+    bw = bw || 1120; bh = bh || 520;
+    var compact = bw < 900;
+    var c = compact;
+    var clockW = c ? 260 : 320, clockH = c ? 150 : 168;
+    var weatherW = c ? 240 : 300, weatherH = c ? 170 : 200;
+    var speedW = c ? 380 : 460, speedH = c ? 330 : 380;
+    var aiW = c ? 280 : 320, aiH = c ? 280 : 300;
+    var linksW = c ? 520 : 648, linksH = c ? 320 : 360;
+    return {
+      clock: { x: 24, y: 24, w: clockW, h: clockH },
+      weather: { x: Math.max(24, snap(bw - weatherW - 24)), y: 24, w: weatherW, h: weatherH },
+      speed: { x: 24, y: c ? 190 : 216, w: speedW, h: speedH },
+      ai: { x: Math.max(24, snap(bw - aiW - 24)), y: c ? 200 : 240, w: aiW, h: aiH },
+      links: { x: Math.max(24, snap((bw - linksW) / 2)), y: Math.max(24, snap(bh - linksH - 24)), w: linksW, h: linksH }
+    };
+  }
+  function resolveActiveProfile() {
+    if (!adsEnabled) return window.innerWidth <= 820 ? "mobile-portrait" : "desktop";
+    if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
+    return detectProfile();
+  }
+  function applyActiveProfile() {
+    var p = resolveActiveProfile();
+    if (p !== activeProfile) {
+      if (layout) layouts[activeProfile] = layout;
+      activeProfile = p;
+      layout = layouts[activeProfile] || null;
+      document.documentElement.setAttribute("data-profile", activeProfile);
+      try { localStorage.setItem("sevt.activeProfile", activeProfile); } catch (e) {}
+    } else {
+      document.documentElement.setAttribute("data-profile", activeProfile);
+    }
+    if (navMap) { try { navMap.invalidateSize(); } catch (e) {} }
+    renderDiagnostics();
+  }
+  var resizeRAF = null;
+  function onViewportChange() {
+    if (resizeRAF) cancelAnimationFrame(resizeRAF);
+    resizeRAF = requestAnimationFrame(function () {
+      resizeRAF = null;
+      var prev = activeProfile;
+      applyActiveProfile();
+      if (activeProfile !== prev && state.view === "home") renderHome();
+      else if (navMap) { try { navMap.invalidateSize(); } catch (e) {} }
+      renderDiagnostics();
+    });
+  }
 
   /* ---------- Clock ---------- */
   function tick() {
@@ -116,14 +189,9 @@
     var board = $("#board");
     if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
     if (!layout) {
-      var bw = board.clientWidth || 1120, bh = board.clientHeight || 520;
-      layout = {
-        clock: { x: 24, y: 24, w: 320, h: 168 },
-        weather: { x: Math.max(24, snap(bw - 324)), y: 24, w: 300, h: 200 },
-        speed: { x: 24, y: 216, w: 460, h: 380 },
-        ai: { x: 368, y: 240, w: 320, h: 300 },
-        links: { x: Math.max(24, snap((bw - 648) / 2)), y: Math.max(24, snap(bh - 384)), w: 648, h: 360 }
-      };
+      layout = buildDefaultLayout(board.clientWidth || 1120, board.clientHeight || 520);
+      layouts[activeProfile] = layout;
+      save("sevt.layouts", layouts);
     }
     var vis = GADGETS.filter(function (g) { return gadgetVisible(g.id); });
     if (isMobile()) {
@@ -351,7 +419,8 @@
     return true;
   }
   function saveLayout() {
-    try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {}
+    if (layout) layouts[activeProfile] = layout;
+    try { localStorage.setItem("sevt.layouts", JSON.stringify(layouts)); } catch (e) {}
     if (sb && currentUser) saveSettings();
   }
   function saveHidden() {
@@ -1608,6 +1677,7 @@
       settingsNavBtn("emblems", "Emblems") +
       settingsNavBtn("ai", "AI Assistant") +
       settingsNavBtn("sites", "Custom sites") +
+      settingsNavBtn("display", "Display & Layout") +
       settingsNavBtn("about", "About") +
       '</div>' +
       '<div class="settings-content" id="settingsContent"></div>' +
@@ -1630,6 +1700,7 @@
     else if (settingsTab === "emblems") renderEmblemsTab(d);
     else if (settingsTab === "ai") renderAiTab(d);
     else if (settingsTab === "sites") renderSitesTab(d);
+    else if (settingsTab === "display") renderDisplayTab(d);
     else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
   }
   function renderGeneralTab(d) {
@@ -1848,6 +1919,104 @@
     toast((gadgetPrefs[id] ? "Added " : "Removed ") + g.title);
   }
 
+  function renderDisplayTab(d) {
+    var profileOpts = '<option value="auto"' + (manualProfile === "auto" ? " selected" : "") + '>Automatic</option>' +
+      ADS_PROFILES.map(function (p) { return '<option value="' + p + '"' + (manualProfile === p ? " selected" : "") + '>' + profileLabel(p) + '</option>'; }).join("");
+    var html = '<div class="panel">' + sh("Display & Layout") +
+      '<div class="field"><label>Adaptive Display System</label><div style="display:flex;gap:10px"><button class="btn' + (adsEnabled ? " primary" : "") + '" id="adsOn">On</button><button class="btn' + (adsEnabled ? "" : " primary") + '" id="adsOff">Off</button></div></div>' +
+      '<div class="field"><label>Layout profile</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
+      '<div class="field"><label>Active profile</label><div style="color:var(--muted)">' + profileLabel(activeProfile) + (manualProfile !== "auto" ? " (manual)" : " (auto)") + '</div></div>' +
+      '<div style="display:flex;gap:10px;margin-top:4px"><button class="btn" id="resetProfile">Reset this profile layout</button></div>' +
+      '<div class="panel" style="margin-top:16px;background:var(--bg2)">' + sh("Display diagnostics") + '<div id="diagBox" class="diag-box"></div>' +
+      '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn" id="copyDiag">Copy diagnostics</button><button class="btn" id="refreshDiag">Refresh</button></div></div>' +
+      '</div>';
+    d.innerHTML = html;
+    $("#adsOn").addEventListener("click", function () { setAdsEnabled(true); });
+    $("#adsOff").addEventListener("click", function () { setAdsEnabled(false); });
+    $("#profileSel").addEventListener("change", function () { setManualProfile(this.value); });
+    $("#resetProfile").addEventListener("click", function () { resetProfileLayout(); });
+    $("#copyDiag").addEventListener("click", copyDiagnostics);
+    $("#refreshDiag").addEventListener("click", function () { applyActiveProfile(); renderDiagnostics(); });
+    renderDiagnostics();
+  }
+  function profileLabel(p) {
+    var map = { "tesla-fullscreen": "Tesla Fullscreen", "tesla-compact": "Tesla Compact", "desktop": "Desktop", "tablet": "Tablet", "mobile-portrait": "Mobile Portrait", "mobile-landscape": "Mobile Landscape" };
+    return map[p] || p;
+  }
+  function setAdsEnabled(v) {
+    adsEnabled = !!v;
+    try { localStorage.setItem("sevt.ads", adsEnabled ? "1" : "0"); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    applyActiveProfile();
+    if (state.view === "home") renderHome();
+    renderSettingsContent();
+  }
+  function setManualProfile(p) {
+    manualProfile = p;
+    try { localStorage.setItem("sevt.profile", manualProfile); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    applyActiveProfile();
+    if (state.view === "home") renderHome();
+    renderSettingsContent();
+  }
+  function resetProfileLayout() {
+    delete layouts[activeProfile];
+    save("sevt.layouts", layouts);
+    layout = null;
+    if (sb && currentUser) saveSettings();
+    if (state.view === "home") renderHome();
+    renderSettingsContent();
+    toast("Reset " + profileLabel(activeProfile) + " layout");
+  }
+  function diagnosticsReport() {
+    var dpr = window.devicePixelRatio || 1;
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    var board = $("#board");
+    return {
+      profile: activeProfile,
+      autoDetected: detectProfile(),
+      manualOverride: manualProfile,
+      ads: adsEnabled,
+      viewport: w + "x" + h,
+      cssViewport: document.documentElement.clientWidth + "x" + document.documentElement.clientHeight,
+      screen: (window.screen ? window.screen.width + "x" + window.screen.height : "n/a"),
+      dpr: dpr,
+      physicalEstimate: Math.round(w * dpr) + "x" + Math.round(h * dpr),
+      orientation: (h > w ? "portrait" : "landscape"),
+      fullscreen: isFullscreenActive(),
+      canvas: board ? (board.clientWidth + "x" + board.clientHeight) : "n/a",
+      ua: navigator.userAgent
+    };
+  }
+  function renderDiagnostics() {
+    var box = $("#diagBox"); if (!box) return;
+    var r = diagnosticsReport();
+    var rows = [
+      ["Active profile", r.profile + (r.manualOverride !== "auto" ? " (manual)" : " (auto)")],
+      ["Auto-detected", r.autoDetected],
+      ["ADS", r.ads ? "On" : "Off"],
+      ["Viewport (CSS)", r.viewport],
+      ["CSS viewport", r.cssViewport],
+      ["Screen", r.screen],
+      ["Pixel ratio", r.dpr],
+      ["Physical estimate", r.physicalEstimate],
+      ["Orientation", r.orientation],
+      ["Fullscreen", r.fullscreen ? "Yes" : "No"],
+      ["Gadget canvas", r.canvas],
+      ["Browser", r.ua]
+    ];
+    box.innerHTML = '<table class="diag-table">' + rows.map(function (row) { return '<tr><td>' + esc(row[0]) + '</td><td>' + esc(row[1]) + '</td></tr>'; }).join("") + '</table>';
+  }
+  function copyDiagnostics() {
+    var r = diagnosticsReport();
+    var text = "SEVT Display Diagnostics\n" + Object.keys(r).map(function (k) { return k + ": " + r[k]; }).join("\n");
+    function done() { toast("Diagnostics copied"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { prompt("Copy:", text); });
+    } else { prompt("Copy:", text); }
+  }
+
   function renderThemeGridInto(sel) {
     var grid = $(sel); if (!grid) return;
     renderThemePickerInto(grid, function () { renderThemeGridInto(sel); });
@@ -2064,7 +2233,11 @@
     if (d.avatarSize) { avatarSize = d.avatarSize; try { localStorage.setItem("sevt.avatarSize", avatarSize); } catch (e) {} }
     if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
     if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
-    if (d.layout) { layout = d.layout; try { localStorage.setItem("sevt.layout", JSON.stringify(layout)); } catch (e) {} }
+    if (d.layouts) { layouts = d.layouts; save("sevt.layouts", layouts); layout = layouts[activeProfile] || null; }
+    else if (d.layout) { layouts = layouts || {}; layouts["desktop"] = d.layout; save("sevt.layouts", layouts); layout = layouts[activeProfile] || null; }
+    if (d.profile) { activeProfile = d.profile; }
+    if (d.manualProfile) { manualProfile = d.manualProfile; try { localStorage.setItem("sevt.profile", manualProfile); } catch (e) {} }
+    if (d.adsEnabled !== undefined) { adsEnabled = d.adsEnabled; try { localStorage.setItem("sevt.ads", adsEnabled ? "1" : "0"); } catch (e) {} }
     if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
     if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
     if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
@@ -2107,7 +2280,7 @@
   function saveSettings() {
     if (sb && currentUser) {
       lastLocalSave = Date.now();
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layout: layout, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layouts: layouts, profile: activeProfile, manualProfile: manualProfile, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
@@ -2157,6 +2330,11 @@
     var gBtn = $("#gadgetsBtn"); if (gBtn) gBtn.addEventListener("click", function () { settingsTab = "gadgets"; switchView("settings"); });
     var bb = $("#aiBigBubble"); if (bb) bb.addEventListener("click", hideBigBubble);
     var bHome = $("#brandHome"); if (bHome) bHome.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("#aiBtn")) return; switchView("home"); });
+    window.addEventListener("resize", onViewportChange);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", onViewportChange);
+    window.addEventListener("orientationchange", onViewportChange);
+    document.addEventListener("fullscreenchange", onViewportChange);
+    document.addEventListener("webkitfullscreenchange", onViewportChange);
     var cOk = $("#confirmOk"); if (cOk) cOk.addEventListener("click", doConfirm);
     var cNo = $("#confirmCancel"); if (cNo) cNo.addEventListener("click", closeConfirm);
     var cM = $("#confirmModal"); if (cM) cM.addEventListener("click", function (e) { if (e.target === this) closeConfirm(); });
@@ -2503,6 +2681,7 @@
       .then(function (d) { manifest = Array.isArray(d) ? d : (d.apps || []); })
       .catch(function () { manifest = []; });
     Promise.all([siteP, manifestP]).then(function () {
+      applyActiveProfile();
       if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
       else switchView("home");
     });
