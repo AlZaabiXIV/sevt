@@ -43,6 +43,7 @@
   var adsEnabled = localStorage.getItem("sevt.ads") !== "0";
   var manualProfile = localStorage.getItem("sevt.profile") || "auto";
   var devicePref = localStorage.getItem("sevt.device") || "auto";
+  var teslaCal = load("sevt.teslaCal", null);
   var activeProfile = "desktop";
   var profileSettleTimer = null;
   var layouts = load("sevt.layouts", null);
@@ -90,6 +91,7 @@
     var portrait = h > w;
     if (portrait) return w <= 600 ? "mobile-portrait" : "tablet";
     if (w <= 600) return "mobile-landscape";
+    if (h < 500) return "mobile-landscape";
     if (w <= 1300 && h <= 720 && (w / h) >= 1.25) return "tesla-compact";
     if (w <= 900) return "tablet";
     if (isFullscreenActive() && h >= 650) return "tesla-fullscreen";
@@ -123,12 +125,19 @@
   function resolveActiveProfile() {
     if (!adsEnabled) return window.innerWidth <= 600 ? "mobile-portrait" : "desktop";
     if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
-    if (devicePref === "tesla") {
-      var w = window.innerWidth || document.documentElement.clientWidth;
-      var h = window.innerHeight || document.documentElement.clientHeight;
-      return (isFullscreenActive() || (w >= 1000 && h >= 650)) ? "tesla-fullscreen" : "tesla-compact";
-    }
+    if (devicePref === "tesla") return resolveTeslaProfile();
     return detectProfile();
+  }
+  function resolveTeslaProfile() {
+    if (isFullscreenActive()) return "tesla-fullscreen";
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    if (teslaCal && teslaCal.fs && teslaCal.compact) {
+      var dfs = Math.hypot(w - teslaCal.fs.w, h - teslaCal.fs.h);
+      var dc = Math.hypot(w - teslaCal.compact.w, h - teslaCal.compact.h);
+      return dfs <= dc ? "tesla-fullscreen" : "tesla-compact";
+    }
+    return "tesla-compact";
   }
   function applyActiveProfile() {
     var p = resolveActiveProfile();
@@ -1949,6 +1958,7 @@
     var html = '<div class="panel">' + sh("Display & Layout") +
       '<div class="field"><label>Adaptive Display System</label><div style="display:flex;gap:10px"><button class="btn' + (adsEnabled ? " primary" : "") + '" id="adsOn">On</button><button class="btn' + (adsEnabled ? "" : " primary") + '" id="adsOff">Off</button></div></div>' +
       '<div class="field"><label>Device environment</label><select class="input" id="deviceSel">' + deviceOpts + '</select><div style="color:var(--muted);font-size:.8rem;margin-top:6px">Choose "Tesla browser" once on the car so it auto-switches between Fullscreen and Compact. This stays on this device only.</div></div>' +
+      '<div class="field"><label>Tesla calibration (optional)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="calFs">Record fullscreen</button><button class="btn" id="calCompact">Record compact</button><button class="btn" id="calClear">Clear</button></div><div id="calStatus" style="color:var(--muted);font-size:.8rem;margin-top:6px">' + teslaCalStatus() + '</div></div>' +
       '<div class="field"><label>Layout profile (override)</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
       '<div class="field"><label>Active profile</label><div style="color:var(--muted)">' + profileLabel(activeProfile) + (manualProfile !== "auto" ? " (manual)" : " (auto)") + '</div></div>' +
       '<div style="display:flex;gap:10px;margin-top:4px"><button class="btn" id="resetProfile">Reset this profile layout</button></div>' +
@@ -1959,6 +1969,9 @@
     $("#adsOn").addEventListener("click", function () { setAdsEnabled(true); });
     $("#adsOff").addEventListener("click", function () { setAdsEnabled(false); });
     $("#deviceSel").addEventListener("change", function () { setDevicePref(this.value); });
+    $("#calFs").addEventListener("click", function () { recordTeslaCal("fs"); });
+    $("#calCompact").addEventListener("click", function () { recordTeslaCal("compact"); });
+    $("#calClear").addEventListener("click", clearTeslaCal);
     $("#profileSel").addEventListener("change", function () { setManualProfile(this.value); });
     $("#resetProfile").addEventListener("click", function () { resetProfileLayout(); });
     $("#copyDiag").addEventListener("click", copyDiagnostics);
@@ -1968,6 +1981,13 @@
   function profileLabel(p) {
     var map = { "tesla-fullscreen": "Tesla Fullscreen", "tesla-compact": "Tesla Compact", "desktop": "Desktop", "tablet": "Tablet", "mobile-portrait": "Mobile Portrait", "mobile-landscape": "Mobile Landscape" };
     return map[p] || p;
+  }
+  function teslaCalStatus() {
+    if (!teslaCal) return "Not calibrated (auto-detection uses fullscreen state).";
+    var parts = [];
+    if (teslaCal.fs) parts.push("fullscreen " + teslaCal.fs.w + "x" + teslaCal.fs.h);
+    if (teslaCal.compact) parts.push("compact " + teslaCal.compact.w + "x" + teslaCal.compact.h);
+    return parts.length ? ("Calibrated: " + parts.join(", ")) : "Not calibrated.";
   }
   function setAdsEnabled(v) {
     adsEnabled = !!v;
@@ -1990,6 +2010,19 @@
     applyActiveProfile();
     if (state.view === "home") renderHome();
     renderSettingsContent();
+  }
+  function recordTeslaCal(kind) {
+    teslaCal = teslaCal || {};
+    teslaCal[kind] = { w: window.innerWidth || document.documentElement.clientWidth, h: window.innerHeight || document.documentElement.clientHeight };
+    save("sevt.teslaCal", teslaCal);
+    renderSettingsContent();
+    toast("Recorded " + (kind === "fs" ? "fullscreen" : "compact") + " size");
+  }
+  function clearTeslaCal() {
+    teslaCal = null;
+    try { localStorage.removeItem("sevt.teslaCal"); } catch (e) {}
+    renderSettingsContent();
+    toast("Calibration cleared");
   }
   function resetProfileLayout() {
     delete layouts[activeProfile];
