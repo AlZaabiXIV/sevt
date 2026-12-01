@@ -10,7 +10,10 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#07090c">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/branding/sevt/sevt-icon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/branding/sevt/sevt-icon-16.png">
+<link rel="icon" href="assets/branding/sevt/sevt-favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/branding/sevt/sevt-icon-180.png">
 <style>
 :root{
   --bg:#07090c;
@@ -61,9 +64,11 @@ button{font-family:inherit;color:inherit}
 .topbar .fs-btn{justify-self:center}
 .topbar .topbar-right{justify-self:end}
 .brand{display:flex;align-items:center;gap:14px}
-.brand .mark{width:42px;height:42px;flex:none;filter:drop-shadow(0 0 12px rgba(240,168,32,.35))}
-.brand .sevt{font-family:"Space Grotesk",sans-serif;font-size:1.45rem;font-weight:700;letter-spacing:.06em;line-height:1}
-.brand .tag{font-size:.72rem;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;margin-top:2px}
+.brand .brand-logo{height:40px;width:auto;max-width:240px;object-fit:contain;display:block;flex:none}
+.brand .brand-icon{display:none;height:38px;width:38px;object-fit:contain;flex:none}
+@media (max-width:1080px){.brand .brand-logo{height:34px;max-width:190px}}
+@media (max-width:860px){.brand .brand-logo{display:none}.brand .brand-icon{display:block}}
+@media (max-width:480px){.brand .brand-icon{height:32px;width:32px}}
 .clock{text-align:right;font-family:"Space Grotesk",sans-serif}
 .clock .time{font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .clock .date{font-size:.74rem;color:var(--muted);letter-spacing:.06em}
@@ -485,15 +490,8 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 <body>
 <header class="topbar">
   <div class="brand" id="brandHome" style="cursor:pointer" title="Home">
-    <svg class="mark" id="brandMark" viewBox="0 0 48 48" aria-hidden="true">
-      <defs><linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd97a"/><stop offset="1" stop-color="#f0a820"/></linearGradient></defs>
-      <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="none" stroke="#f0a820" stroke-width="2" opacity=".35"/>
-      <path d="M27 6 10 28h11l-2.5 14L38 21H26l1-15z" fill="url(#bolt)"/>
-    </svg>
-    <div>
-      <div class="sevt" id="brandWord">SEVT</div>
-      <div class="tag" id="brandTag">Sinistero Electric Vehicle Tools</div>
-    </div>
+    <img class="brand-logo" src="assets/branding/sevt/sevt-logo-header.png" alt="SEVT — Sinistero Electric Vehicle Tools">
+    <img class="brand-icon" src="assets/branding/sevt/sevt-icon-64.png" alt="SEVT">
     <button class="icon-btn" id="aiBtn" aria-label="AI Assist" title="AI Assist"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg></button>
   </div>
   <div class="center-actions">
@@ -645,6 +643,6 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="src/supabase.min.js?v=30"></script>
-<script src="src/main.js?v=31"></script>
+<script src="src/main.js?v=32"></script>
 </body>
 </html>

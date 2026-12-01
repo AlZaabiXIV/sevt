@@ -55,6 +55,15 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | BRAND-NAV | SEVT launcher, media tile, openApp map, AI open_app + command alias | 01.8A | Complete | Verified | — |
 | CW-PORTRAIT | Continue Watching cards: compact portrait ~2:3, full poster, no crop/stretch, smaller responsive, keep progress/Resume/menu | 01.8B | Not started | — | owner-approved future change |
 
+## Gate B.2 — Unified Brand Identity Upgrade (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| BRAND2 | Official SEVT + PLEXLA branding from 4 approved masters (sevt-logo, sevt-app-icon, plexla-logo, plexla-app-icon) | 01.8A | Complete | Verified (BG01–BG25) | — |
+| BRAND2-PLATE | Removed previous white backing plates; logos/icons display directly on dark surfaces | 01.8A | Complete | Verified | — |
+| BRAND2-SEVT | SEVT header logo + compact icon + favicon + PWA icons (from sevt-app-icon) + share page | 01.8A | Complete | Verified | — |
+| BRAND2-PLEXLA | PLEXLA metallic horizontal logo + square icon + favicon/apple-touch + SEVT Media tile | 01.8A | Complete | Verified | — |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

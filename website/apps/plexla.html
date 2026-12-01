@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plexla — Your Media. Your Way.</title>
+<title>PLEXLA — Your Media. Your Way.</title>
 <meta name="description" content="Plexla — Your Media. Your Way. Stream your home Plex library to any screen. Powered by SEVT.">
-<meta name="application-name" content="Plexla">
-<meta name="apple-mobile-web-app-title" content="Plexla">
+<meta name="application-name" content="PLEXLA">
+<meta name="apple-mobile-web-app-title" content="PLEXLA">
 <meta name="theme-color" content="#17191c">
-<link rel="icon" type="image/png" sizes="32x32" href="../assets/plexla/plexla-icon-32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="../assets/plexla/plexla-icon-16.png">
-<link rel="icon" href="../assets/plexla/plexla-favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="../assets/plexla/plexla-icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/branding/plexla/plexla-icon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../assets/branding/plexla/plexla-icon-16.png">
+<link rel="icon" href="../assets/branding/plexla/plexla-favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="../assets/branding/plexla/plexla-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -39,9 +39,8 @@ button{font-family:inherit}
   display:flex;flex-direction:column;overflow-y:auto;padding:16px 12px;
 }
 .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;min-height:44px}
-.brand-plate{display:inline-flex;align-items:center;background:#fff;border-radius:12px;padding:7px 12px;max-width:100%}
-.brand .brand-logo{height:26px;width:auto;max-width:100%;object-fit:contain;display:block}
-.topbar-brand{display:none;height:28px;width:28px;object-fit:contain;flex:none;border-radius:7px;background:#fff;padding:3px;box-sizing:border-box}
+.brand .brand-logo{height:30px;width:auto;max-width:100%;object-fit:contain;display:block}
+.topbar-brand{display:none;height:28px;width:28px;object-fit:contain;flex:none;border-radius:7px;background:transparent}
 body.sidebar-collapsed .topbar-brand{display:block}
 @media(max-width:760px){.topbar-brand{display:block}}
 .nav-item{
@@ -283,7 +282,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 <div id="app">
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <span class="brand-plate"><img class="brand-logo" src="../assets/plexla/plexla-logo-header.png" alt="Plexla — Your Media. Your Way."></span>
+      <img class="brand-logo" src="../assets/branding/plexla/plexla-logo-header.png" alt="PLEXLA — Your Media. Your Way.">
     </div>
     <button class="nav-item active" data-nav="home">
       <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/></svg>Home
@@ -305,7 +304,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   <div class="main">
     <header class="topbar">
-      <img class="topbar-brand" src="../assets/plexla/plexla-icon-64.png" alt="Plexla">
+      <img class="topbar-brand" src="../assets/branding/plexla/plexla-icon-64.png" alt="Plexla">
       <a class="back-sevt" id="backSevt" href="https://alzaabixiv.github.io/sevt/#media" title="Back to SEVT" aria-label="Back to SEVT">
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back to SEVT</span>
       </a>

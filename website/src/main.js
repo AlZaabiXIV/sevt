@@ -920,7 +920,7 @@
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
   function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=14", plexer: "apps/plexla.html?v=14", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=15", plexer: "apps/plexla.html?v=15", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) location.href = map[id];
     else toast("App not found: " + id);
   }
@@ -983,7 +983,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "Plexla", internal: "apps/plexla.html?v=14", icon: "assets/plexla/plexla-icon-128.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=15", icon: "assets/branding/plexla/plexla-icon-128.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -992,7 +992,7 @@
       var b = document.createElement("button");
       b.className = "media-tile";
       var logo;
-      if (it.icon) logo = '<span class="media-logo"><img src="' + it.icon + '" alt=""></span>';
+      if (it.icon) logo = '<span class="media-logo" style="background:transparent"><img src="' + it.icon + '" alt=""></span>';
       else if (it.internal) logo = '<span class="media-logo" style="background:rgba(240,168,32,.12);color:var(--accent);font-weight:700;font-size:1.1rem">P</span>';
       else if (it.domain) logo = '<span class="media-logo"><img src="' + faviconFor(it.domain) + '" alt=""></span>';
       else logo = '<span class="media-logo plus">?</span>';

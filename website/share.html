@@ -9,8 +9,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:16px/1.55 "Segoe UI",system-ui,sans-serif;color:var(--text);background:radial-gradient(900px 500px at 50% -10%,rgba(240,168,32,.12),transparent 60%),var(--bg);min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:22px;-webkit-font-smoothing:antialiased}
 .card{background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:34px 30px;width:100%;max-width:420px;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.55)}
-.mark{width:64px;height:64px;margin:0 auto 16px}
-.mark svg{width:100%;height:100%}
+.mark{display:block;width:64px;height:64px;margin:0 auto 16px;object-fit:contain}
+
 h1{font-family:"Segoe UI",system-ui,sans-serif;font-size:1.5rem;font-weight:700;letter-spacing:.06em}
 p#status{font-size:1.05rem;font-weight:600;margin-top:14px}
 .detail{color:var(--muted);font-size:.86rem;margin-top:8px;word-break:break-word;line-height:1.5}
@@ -20,13 +20,7 @@ p#status{font-size:1.05rem;font-weight:600;margin-top:14px}
 </head>
 <body>
 <div class="card">
-  <div class="mark">
-    <svg viewBox="0 0 48 48" aria-hidden="true">
-      <defs><linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd97a"/><stop offset="1" stop-color="#f0a820"/></linearGradient></defs>
-      <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="none" stroke="#f0a820" stroke-width="2" opacity=".35"/>
-      <path d="M27 6 10 28h11l-2.5 14L38 21H26l1-15z" fill="url(#bolt)"/>
-    </svg>
-  </div>
+  <img class="mark" src="assets/branding/sevt/sevt-icon-128.png" alt="SEVT — Sinistero Electric Vehicle Tools">
   <h1>SEVT</h1>
   <p id="status">Sending to your Tesla…</p>
   <div class="detail" id="detail"></div>
