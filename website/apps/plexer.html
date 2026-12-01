@@ -370,6 +370,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   var BRIDGE = localStorage.getItem(LS_BRIDGE) || "https://implies-promises-calculate-rider.trycloudflare.com";
 
   var state = { libs: [], view: "home", param: null };
+  var reqSeq = 0;
 
   // ---- API ----
   function api(path, method) {
@@ -614,14 +615,22 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   function fetchLatest(libs, n) {
     return Promise.all(libs.map(function (l) {
-      return api("/library/sections/" + l.key + "/all?sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=" + n)
-        .then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; })
-        .catch(function () { return []; });
+      return pmde("/library/sections/" + l.key + "/all?sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=" + n)
+        .then(function (res) {
+          if (res.status === "ok") return { status: "ok", items: (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [], error: null };
+          return { status: res.status, items: [], error: res.error };
+        });
     })).then(function (arr) {
-      var all = [];
-      arr.forEach(function (a) { all = all.concat(a); });
+      var all = [], err = null, status = "empty";
+      arr.forEach(function (r) {
+        if (r.status === "ok") { all = all.concat(r.items); if (status === "empty") status = "ok"; }
+        else if (r.status !== "empty") { err = r.error; status = r.status; }
+      });
       all.sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
-      return all.slice(0, n);
+      all = all.slice(0, n);
+      if (all.length) return { status: "ok", items: all, error: null };
+      if (err) return { status: status, items: [], error: err };
+      return { status: "empty", items: [], error: null };
     });
   }
 
@@ -634,7 +643,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function renderLibrary(key) {
     state.curLib = key;
     var lib = state.libs.find(function (l) { return String(l.key) === String(key); });
-    renderLibraryGrid(lib.type, lib.title, [key]);
+    renderLibraryGrid(lib.type, lib.title, [String(key)]);
   }
   function renderLibraryGrid(type, title, keys) {
     var c = $("#content");
@@ -655,16 +664,25 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       $("#gridWrap").innerHTML = cached.length ? gridHtml(sortItems(cached, sel.value)) : errBox("No items.");
     }
     function load() {
+      var mySeq = ++reqSeq;
       $("#moreWrap").innerHTML = "";
-      fetchLatest(libs, size).then(function (items) {
-        cached = items;
+      fetchLatest(libs, size).then(function (res) {
+        if (mySeq !== reqSeq) return;
+        if (res.status !== "ok" && res.status !== "empty") {
+          $("#gridWrap").innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:10px"><button class="btn" data-retry-lib>Retry</button></div>';
+          var rb = $("#gridWrap").querySelector("[data-retry-lib]");
+          if (rb) rb.addEventListener("click", load);
+          $("#moreWrap").innerHTML = "";
+          return;
+        }
+        cached = res.items;
         draw();
-        $("#moreWrap").innerHTML = (items.length >= size)
+        $("#moreWrap").innerHTML = (res.items.length >= size)
           ? '<div style="margin-top:20px;text-align:center"><button class="btn" id="loadMore">Load more</button></div>'
           : "";
         var lm = $("#loadMore");
         if (lm) lm.addEventListener("click", function () { size += 200; load(); });
-      }).catch(function (e) { $("#gridWrap").innerHTML = errBox("Could not load library: " + e.message); });
+      });
     }
     sel.addEventListener("change", draw);
     load();
@@ -672,8 +690,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   function renderSearch(q) {
     var c = $("#content");
+    var mySeq = ++reqSeq;
     c.innerHTML = '<div class="page-title">Results for “' + esc(q) + '”</div>' + spinner();
     api("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
+      if (mySeq !== reqSeq) return;
       var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
       var all = [];
       hubs.forEach(function (h) {
@@ -690,9 +710,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   // ---- Detail ----
   function openDetail(key, type) {
     var c = $("#detailOverlay");
+    var mySeq = ++reqSeq;
     c.hidden = false;
     c.innerHTML = spinner();
     api("/library/metadata/" + key).then(function (d) {
+      if (mySeq !== reqSeq) return;
       var it = (d.MediaContainer && d.MediaContainer.Metadata && d.MediaContainer.Metadata[0]) || null;
       if (!it) { c.innerHTML = errBox("Item not found."); return; }
       renderDetail(it);
@@ -1423,8 +1445,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   function pickerSearch(q) {
     var box = $("#pkResults"); if (!box) return;
+    var mySeq = ++reqSeq;
     box.innerHTML = spinner();
     api("/hubs/search?query=" + encodeURIComponent(q || "") + "&limit=40").then(function (d) {
+      if (mySeq !== reqSeq) return;
       var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
       var all = [];
       hubs.forEach(function (h) { (h.Metadata || []).forEach(function (it) { all.push(it); }); });
