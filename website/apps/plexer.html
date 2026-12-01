@@ -382,6 +382,28 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         });
       });
   }
+  function pmde(path, method, timeoutMs) {
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs || 12000);
+    return fetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: { Accept: "application/json" }, signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        clearTimeout(timer);
+        if (r.status === 401) return { status: "auth", data: null, error: "Authentication required" };
+        if (r.status === 403) return { status: "forbidden", data: null, error: "Not authorized" };
+        if (r.status === 404 || r.status === 405) return { status: "unsupported", data: null, error: "Unavailable on this server" };
+        if (!r.ok) return { status: "error", data: null, error: "HTTP " + r.status };
+        return r.text().then(function (t) {
+          if (!t) return { status: "empty", data: null, error: null };
+          try { return { status: "ok", data: JSON.parse(t), error: null }; }
+          catch (e) { return { status: "invalid", data: null, error: "Invalid server response" }; }
+        });
+      })
+      .catch(function (e) {
+        clearTimeout(timer);
+        var aborted = ctrl && e && e.name === "AbortError";
+        return { status: aborted ? "timeout" : "network", data: null, error: aborted ? "Request timed out" : (e.message || "Network error") };
+      });
+  }
   function img(p) { return p ? (p.indexOf("http") === 0 ? p : BRIDGE + "/plex" + p) : ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
   function fmtDur(ms) { if (!ms) return ""; var m = Math.round(ms / 60000); var h = Math.floor(m / 60); m = m % 60; return h ? h + "h " + m + "m" : m + "m"; }
@@ -477,12 +499,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var cb = $("#customizeBtn");
     if (cb) cb.addEventListener("click", customizePanel);
     Promise.all([
-      api("/library/onDeck").catch(function () { return { MediaContainer: { Metadata: [] } }; }),
+      pmde("/library/onDeck"),
       fetchAll("movie", { sort: "addedAt:desc", size: 60 }),
       fetchAll("show", { sort: "addedAt:desc", size: 60 }),
       fetchAll("show", { sort: "addedAt:desc", size: 60, type: 4 })
     ]).then(function (r) {
-      var deck = (r[0].MediaContainer && r[0].MediaContainer.Metadata) || [];
+      var deckRes = r[0];
+      var deck = (deckRes.status === "ok" && deckRes.data && deckRes.data.MediaContainer) ? (deckRes.data.MediaContainer.Metadata || []) : [];
+      var deckStatus = deckRes.status;
       var movies = r[1], shows = r[2], episodes = r[3];
       if (prefs.spotlight !== false) {
         var src = prefs.spotlightSource || "recent";
@@ -517,6 +541,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         "recommendedShows": function () { return row("Recommended TV Shows (Local)", "", shows.slice(0, 20)); }
       };
       var html = "";
+      if (deckStatus && deckStatus !== "ok" && deckStatus !== "empty") {
+        html += '<div class="section"><div class="state" style="padding:20px;text-align:left">Continue Watching could not load: ' + esc(deckRes.error || "unknown error") + '<div style="margin-top:12px"><button class="btn" id="retryDeck">Retry</button></div></div></div>';
+      }
       sections.forEach(function (s) { if (hidden.indexOf(s) === -1 && builders[s]) html += builders[s](); });
       // custom library rows
       (prefs.customRows || []).forEach(function (rowDef) {
@@ -524,6 +551,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         html += '<div class="section"><div class="section-head"><h2>' + esc(rowDef.title) + '</h2></div><div class="row-scroll" id="crow-' + rowDef.id + '">' + spinner() + '</div></div>';
       });
       $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
+      var rd = $("#retryDeck"); if (rd) rd.addEventListener("click", renderHome);
       (prefs.customRows || []).forEach(function (rowDef) {
         if (rowDef.hidden) return;
         customRowData(rowDef).then(function (items) {
@@ -1272,11 +1300,50 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     function renderCustomRowsUI() {
       var el = p.querySelector("#customRows"); if (!el) return;
       var rows = prefs.customRows || [];
-      el.innerHTML = rows.length ? rows.map(function (r) {
-        return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><span style="flex:1;font-size:.85rem">' + esc(r.title) + '</span><button data-crow-rm="' + r.id + '" style="background:transparent;border:0;color:var(--err);cursor:pointer;font-size:1rem">×</button></div>';
-      }).join("") : '<div style="color:var(--muted);font-size:.85rem">No custom rows.</div>';
-      el.querySelectorAll("[data-crow-rm]").forEach(function (b) {
-        b.addEventListener("click", function () { prefs.customRows = (prefs.customRows || []).filter(function (r) { return String(r.id) !== b.getAttribute("data-crow-rm"); }); savePrefs(); renderHome(); });
+      function rowLine(r, i) {
+        var lib = state.libs.find(function (l) { return String(l.key) === String(r.libKey); });
+        var libName = lib ? lib.title : "(unavailable)";
+        return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 9px">' +
+          '<span style="flex:1;min-width:140px;font-size:.85rem">' + esc(r.title) + (r.hidden ? ' <span style="color:var(--muted)">(hidden)</span>' : '') + '<div style="color:var(--muted);font-size:.74rem">' + esc(libName) + ' · ' + esc(r.mode) + '</div></span>' +
+          '<button data-cr-edit="' + r.id + '" style="background:var(--panel2,var(--card));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">Edit</button>' +
+          '<button data-cr-hide="' + r.id + '" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;padding:4px 8px;cursor:pointer">' + (r.hidden ? "Show" : "Hide") + '</button>' +
+          '<button data-cr-up="' + r.id + '"' + (i === 0 ? " disabled" : "") + ' style="background:transparent;border:0;color:var(--muted);cursor:pointer">↑</button>' +
+          '<button data-cr-down="' + r.id + '"' + (i === rows.length - 1 ? " disabled" : "") + ' style="background:transparent;border:0;color:var(--muted);cursor:pointer">↓</button>' +
+          '<button data-cr-rm="' + r.id + '" style="background:transparent;border:0;color:var(--err);cursor:pointer;font-size:1rem">×</button></div>';
+      }
+      el.innerHTML = rows.length ? rows.map(rowLine).join("") : '<div style="color:var(--muted);font-size:.85rem">No custom rows.</div>';
+      function byId(id) { return (prefs.customRows || []).find(function (r) { return String(r.id) === String(id); }); }
+      el.querySelectorAll("[data-cr-rm]").forEach(function (b) { b.addEventListener("click", function () { prefs.customRows = (prefs.customRows || []).filter(function (r) { return String(r.id) !== b.getAttribute("data-cr-rm"); }); savePrefs(); renderHome(); }); });
+      el.querySelectorAll("[data-cr-hide]").forEach(function (b) { b.addEventListener("click", function () { var r = byId(b.getAttribute("data-cr-hide")); if (r) { r.hidden = !r.hidden; savePrefs(); renderHome(); } }); });
+      el.querySelectorAll("[data-cr-up],[data-cr-down]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var id = b.getAttribute(b.hasAttribute("data-cr-up") ? "data-cr-up" : "data-cr-down");
+          var dir = b.hasAttribute("data-cr-up") ? -1 : 1;
+          var rows2 = (prefs.customRows || []).slice();
+          var i = rows2.findIndex(function (r) { return String(r.id) === String(id); });
+          var j = i + dir; if (i === -1 || j < 0 || j >= rows2.length) return;
+          var t = rows2[i]; rows2[i] = rows2[j]; rows2[j] = t; prefs.customRows = rows2; savePrefs(); renderHome();
+        });
+      });
+      el.querySelectorAll("[data-cr-edit]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var r = byId(b.getAttribute("data-cr-edit")); if (!r) return;
+          var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '"' + (String(l.key) === String(r.libKey) ? " selected" : "") + '>' + esc(l.title) + '</option>'; }).join("");
+          var modes = ["recent","released","unwatched","played","alphabetical","random"];
+          var modeOpts = modes.map(function (m) { return '<option value="' + m + '"' + (m === r.mode ? " selected" : "") + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>'; }).join("");
+          el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
+            '<input id="crEditTitle" class="input" value="' + esc(r.title) + '" placeholder="Row title">' +
+            '<select id="crEditLib" class="input" style="margin:6px 0">' + libOpts + '</select>' +
+            '<select id="crEditMode" class="input" style="margin-bottom:6px">' + modeOpts + '</select>' +
+            '<div style="display:flex;gap:6px"><button class="btn primary" id="crEditSave">Save</button><button class="btn" id="crEditCancel">Cancel</button></div></div>';
+          el.querySelector("#crEditSave").addEventListener("click", function () {
+            r.title = el.querySelector("#crEditTitle").value.trim() || r.title;
+            r.libKey = el.querySelector("#crEditLib").value;
+            r.mode = el.querySelector("#crEditMode").value;
+            savePrefs(); renderHome();
+          });
+          el.querySelector("#crEditCancel").addEventListener("click", function () { renderCustomRowsUI(); });
+        });
       });
     }
     var addBtn = p.querySelector("#addLibRow");
