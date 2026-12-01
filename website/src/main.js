@@ -48,6 +48,7 @@
   var activeProfile = "desktop";
   var profileSettleTimer = null;
   var lastBoard = { w: 0, h: 0 };
+  var lastBoardProfile = "";
   var layouts = load("sevt.layouts", null);
   if (!layouts || typeof layouts !== "object" || Array.isArray(layouts)) {
     var _oldLayout = load("sevt.layout", null);
@@ -122,15 +123,18 @@
       links: { x: Math.max(24, snap((bw - linksW) / 2)), y: Math.max(24, snap(bh - linksH - 24)), w: linksW, h: linksH }
     };
   }
-  function resolveActiveProfile() {
+  function autoProfile() {
     if (!adsEnabled) return window.innerWidth <= 600 ? "mobile-portrait" : "desktop";
-    if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
     var isTesla = devicePref === "tesla" || (devicePref === "auto" && teslaRemembered);
     if (isTesla) return resolveTeslaProfile();
     if (devicePref === "desktop") return "desktop";
     if (devicePref === "tablet") return "tablet";
     if (devicePref === "mobile") return window.innerHeight > window.innerWidth ? "mobile-portrait" : "mobile-landscape";
     return detectProfile();
+  }
+  function resolveActiveProfile() {
+    if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
+    return autoProfile();
   }
   function resolveTeslaProfile() {
     var w = window.innerWidth || document.documentElement.clientWidth;
@@ -229,7 +233,7 @@
     var c = $("#view-home");
     c.innerHTML = '<div class="board" id="board"></div>';
     var board = $("#board");
-    if (board && board.clientWidth > 0) lastBoard = { w: board.clientWidth, h: board.clientHeight };
+    if (board && board.clientWidth > 0) { lastBoard = { w: board.clientWidth, h: board.clientHeight }; lastBoardProfile = activeProfile; }
     if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
     if (!layout) {
       layout = buildDefaultLayout(board.clientWidth || 1120, board.clientHeight || 520);
@@ -2064,9 +2068,10 @@
     var hOcc = sh > 0 ? Math.round((h / sh) * 100) : null;
     var board = $("#board");
     var canvas = (board && board.clientWidth > 0) ? (board.clientWidth + "x" + board.clientHeight)
-      : (lastBoard.w > 0 ? (lastBoard.w + "x" + lastBoard.h + " (last measured)") : "Not currently visible");
+      : (lastBoard.w > 0 ? (lastBoard.w + "x" + lastBoard.h + " (last measured: " + profileLabel(lastBoardProfile) + ")") : "Not currently visible");
     return {
       profile: activeProfile,
+      effectiveAuto: autoProfile(),
       autoDetected: detectProfile(),
       presentation: (activeProfile === "tesla-fullscreen") ? "Expanded" : (activeProfile === "tesla-compact" ? "Compact" : (activeProfile.indexOf("mobile") === 0 ? "Mobile" : "Desktop/Tablet")),
       manualOverride: manualProfile,
@@ -2112,13 +2117,14 @@
     var box = $("#diagBox"); if (!box) return;
     var r = diagnosticsReport();
     var rows = [
-      ["Active profile", r.profile + (r.manualOverride !== "auto" ? " (manual)" : " (auto)")],
+      ["Active layout profile", r.profile + (r.manualOverride !== "auto" ? " (manual)" : " (auto)")],
+      ["Effective automatic profile", r.effectiveAuto],
+      ["Generic viewport classification", r.autoDetected],
+      ["Detected device environment", r.deviceSource],
+      ["Device pref", r.devicePref],
+      ["Tesla remembered", r.teslaRemembered ? "Yes" : "No"],
       ["Presentation", r.presentation],
       ["Why selected", r.why],
-      ["Auto-detected", r.autoDetected],
-      ["Device pref", r.devicePref],
-      ["Device source", r.deviceSource],
-      ["Tesla remembered", r.teslaRemembered ? "Yes" : "No"],
       ["ADS", r.ads ? "On" : "Off"],
       ["Viewport (CSS)", r.viewport],
       ["CSS viewport", r.cssViewport],
