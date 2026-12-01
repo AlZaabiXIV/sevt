@@ -920,7 +920,7 @@
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
   function openApp(id) {
-    var map = { plexer: "apps/plexer.html", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexer: "apps/plexer.html?v=4", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) location.href = map[id];
     else toast("App not found: " + id);
   }
@@ -983,7 +983,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXer (Home)", internal: "apps/plexer.html" }]
+    var items = [{ name: "PLEXer (Home)", internal: "apps/plexer.html?v=4" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -2817,6 +2817,7 @@
       }
       applyActiveProfile();
       if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
+      else if (location.hash === "#media") switchView("media");
       else switchView("home");
     });
   }
