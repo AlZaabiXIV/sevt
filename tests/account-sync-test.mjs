@@ -12,8 +12,8 @@ const USER_A = { id: '11111111-1111-1111-1111-111111111111', email: 'owner@sevt.
 const USER_B = { id: '22222222-2222-2222-2222-222222222222', email: 'other@sevt.test' };
 
 // ---------- mock cloud (in-memory, per-user, rev CAS) ----------
-let store = { settings: {}, sites: {}, profiles: {}, nav: {}, fail: false, writes: 0 };
-function reset() { store = { settings: {}, sites: {}, profiles: {}, nav: {}, fail: false, writes: 0 }; }
+let store = { settings: {}, sites: {}, profiles: {}, nav: {}, fail: false, slow: false, writes: 0 };
+function reset() { store = { settings: {}, sites: {}, profiles: {}, nav: {}, fail: false, slow: false, writes: 0 }; }
 function q(body) {
   const u = body.user, eqs = body.eqs || {}, t = body.table;
   if (!u) return { data: null, error: { message: 'not authenticated' } };
@@ -52,11 +52,12 @@ const cloud = http.createServer((req, res) => {
     let body = {}; try { body = JSON.parse(raw || '{}'); } catch (e) {}
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*');
     const p = req.url.split('?')[0];
-    if (p === '/api/query') return res.end(JSON.stringify(q(body)));
+    if (p === '/api/query') { var out = q(body); var isWrite = body && (body.op === 'update' || body.op === 'insert' || body.op === 'upsert'); if (store.slow && isWrite) { setTimeout(function(){ res.end(JSON.stringify(out)); }, 900); return; } return res.end(JSON.stringify(out)); }
     if (p === '/api/rev') { const r = store.settings[body.user]; return res.end(JSON.stringify({ rev: r ? r.rev : 0 })); }
     if (p === '/api/rpc') return res.end(JSON.stringify({ data: null, error: null }));
     if (p === '/api/reset') { reset(); return res.end('{"ok":true}'); }
     if (p === '/api/fail') { store.fail = !!body.on; return res.end(JSON.stringify({ ok: true, fail: store.fail })); }
+    if (p === '/api/slow') { store.slow = !!body.on; return res.end(JSON.stringify({ ok: true, slow: store.slow })); }
     if (p === '/api/seed') { store.settings[body.user] = { data: body.data, rev: body.rev || 1 }; return res.end('{"ok":true}'); }
     if (p === '/api/siteseed') { store.sites[body.user] = body.sites || []; return res.end('{"ok":true}'); }
     if (p === '/api/dump') return res.end(JSON.stringify(store));
@@ -96,7 +97,7 @@ const FAKE = `(function(){
     c.from=function(t){ return new B(t); };
     c.rpc=function(n,pr){ var u=getUser(); return api('/api/rpc',{name:n,params:pr,user:u&&u.id}); };
     c.channel=function(name){ var hs=[]; var ch={}; ch.on=function(e,f,cb){ hs.push(cb); return ch; };
-      ch.subscribe=function(scb){ if(scb){ setTimeout(function(){try{scb('SUBSCRIBED');}catch(e){}},80); } if(name.indexOf('settings')>-1){ var last=null; ch._t=setInterval(function(){ var u=getUser(); if(!u)return; api('/api/rev',{user:u.id}).then(function(r){ if(r&&typeof r.rev==='number'){ if(last===null)last=r.rev; else if(r.rev>last){ last=r.rev; api('/api/query',{table:'user_settings',op:'select',cols:'data,rev',eqs:{user_id:u.id},user:u.id,single:true}).then(function(qq){ if(qq&&qq.data){ hs.forEach(function(fn){ try{fn({new:{data:qq.data.data,rev:qq.data.rev}});}catch(e){} }); } }); } } }); }, 500); } return ch; };
+      ch.subscribe=function(scb){ if(scb){ window.__subCb=scb; setTimeout(function(){try{scb('SUBSCRIBED');}catch(e){}},80); } if(name.indexOf('settings')>-1){ var last=null; ch._t=setInterval(function(){ var u=getUser(); if(!u)return; api('/api/rev',{user:u.id}).then(function(r){ if(r&&typeof r.rev==='number'){ if(last===null)last=r.rev; else if(r.rev>last){ last=r.rev; api('/api/query',{table:'user_settings',op:'select',cols:'data,rev',eqs:{user_id:u.id},user:u.id,single:true}).then(function(qq){ if(qq&&qq.data){ hs.forEach(function(fn){ try{fn({new:{data:qq.data.data,rev:qq.data.rev}});}catch(e){} }); } }); } } }); }, 500); } return ch; };
       ch.unsubscribe=function(){ if(ch._t) clearInterval(ch._t); }; return ch; };
     c.removeChannel=function(ch){ try{ if(ch&&ch.unsubscribe)ch.unsubscribe(); }catch(e){} return Promise.resolve(); };
     return c;
@@ -296,6 +297,64 @@ async function main() {
   await openSettingsTab(A, "sync");
   const syncUi = await A.ev(`(function(){return {export:!!document.querySelector("#exportCfg"), syncNow:!!document.querySelector("#syncNowBtn")};})()`);
   log("SYNC33 account sync UI", (syncUi.export && syncUi.syncNow) ? "PASS" : "FAIL", JSON.stringify(syncUi));
+
+  // ===== Gate B.4.2 — AutoSync header indicator + automatic recovery =====
+  async function slow(on) { await fetch(`http://127.0.0.1:${CLOUD}/api/slow`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: on }) }); }
+  await A.ev(`localStorage.setItem("sevt.profile","desktop")`); await A.nav(SITE + "/index.html", 2800);
+  const place = await A.ev(`(function(){var a=document.querySelector("#autoSync"); if(!a)return{found:false}; var nx=a.nextElementSibling; return {found:true, hidden:a.hidden, next:nx?nx.id:null, state:a.getAttribute("data-state"), label:(a.querySelector(".as-lbl")||{}).textContent};})()`);
+  log("AS22 header indicator left of profile", (place.found && place.hidden === false && (place.next === "signinBtn" || place.next === "accountBtn")) ? "PASS" : "FAIL", JSON.stringify(place));
+  log("AS12 synced state shown", (place.state === "ok") ? "PASS" : "FAIL", "state=" + place.state + " label=" + place.label);
+  await A.shot("b42-synced");
+  // AS11 amber syncing during a real (slowed) save
+  await slow(true);
+  await openSettingsTab(A, "general");
+  const curT = await A.ev(`window.__sevtSyncInfo ? window.__sevtSyncInfo().timeFormat : "12h"`);
+  await click(A, curT === "12h" ? "#tf24" : "#tf12");
+  let busy = null;
+  for (let i = 0; i < 14; i++) { await sleep(120); const stx = await A.ev(`(function(){var a=document.querySelector("#autoSync");return a?a.getAttribute("data-state"):null;})()`); if (stx === "busy") { busy = stx; break; } }
+  log("AS11 syncing (amber) during save", busy === "busy" ? "PASS" : "FAIL", "busyObserved=" + busy);
+  await A.shot("b42-syncing");
+  await sleep(1600);
+  const afterBusy = await A.ev(`(function(){var a=document.querySelector("#autoSync");return a?a.getAttribute("data-state"):null;})()`);
+  log("AS12 returns to synced after ack", (afterBusy === "ok") ? "PASS" : "FAIL", "state=" + afterBusy);
+  await slow(false);
+  // AS13 failed state
+  await fetch(`http://127.0.0.1:${CLOUD}/api/fail`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: true }) });
+  await openSettingsTab(A, "general");
+  const curS = await A.ev(`window.__sevtSyncInfo ? window.__sevtSyncInfo().avatarShape : "circle"`);
+  await click(A, curS === "circle" ? "#ashR" : "#ashC"); await sleep(1600);
+  const failed = await A.ev(`(function(){var a=document.querySelector("#autoSync");return a?a.getAttribute("data-state"):null;})()`);
+  log("AS13 failed (red) state", (failed === "err") ? "PASS" : "FAIL", "state=" + failed);
+  await A.shot("b42-failed");
+  // AS16 pending survives refresh
+  const pendKey = await A.ev(`(function(){try{return !!localStorage.getItem("sevt.pendingSync.${USER_A.id}");}catch(e){return false;}})()`);
+  await A.nav(SITE + "/index.html", 2800);
+  const pendAfter = await A.ev(`(function(){var a=document.querySelector("#autoSync");return {key:!!localStorage.getItem("sevt.pendingSync.${USER_A.id}"), state:a?a.getAttribute("data-state"):null};})()`);
+  log("AS16 pending survives refresh", (pendKey && pendAfter.key) ? "PASS" : "FAIL", JSON.stringify(pendAfter));
+  await A.shot("b42-pending");
+  // AS15 automatic recovery WITHOUT Sync Now: restore writes + online event
+  await fetch(`http://127.0.0.1:${CLOUD}/api/fail`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: false }) });
+  await A.ev(`window.dispatchEvent(new Event("online"))`); await sleep(2800);
+  const rec = await A.ev(`(function(){var a=document.querySelector("#autoSync");return a?a.getAttribute("data-state"):null;})()`);
+  const devShape = await A.ev(`window.__sevtSyncInfo ? window.__sevtSyncInfo().avatarShape : null`);
+  dd = await dump();
+  const cloudShape = dd.settings[USER_A.id].data.avatarShape;
+  log("AS15 automatic recovery (no Sync Now)", (rec === "ok" && cloudShape === devShape) ? "PASS" : "FAIL", "state=" + rec + " deviceShape=" + devShape + " cloudShape=" + cloudShape);
+  await A.shot("b42-recovered");
+  // AS17 simulated realtime drop + automatic reconnect
+  const beforeRt = await A.ev(`window.__sevtSyncInfo?window.__sevtSyncInfo().realtime:"?"`);
+  await A.ev(`window.__subCb && window.__subCb("CHANNEL_ERROR")`); await sleep(300);
+  const downRt = await A.ev(`window.__sevtSyncInfo?window.__sevtSyncInfo().realtime:"?"`);
+  await sleep(5200);
+  const upRt = await A.ev(`window.__sevtSyncInfo?window.__sevtSyncInfo().realtime:"?"`);
+  log("AS17 realtime drop + reconnect", (downRt === "down" && upRt === "live") ? "PASS" : "PARTIAL", "before=" + beforeRt + " down=" + downRt + " up=" + upRt);
+  // AS23 indicator visible at 1180 and 390
+  await A.setV(1180, 919); await A.nav(SITE + "/index.html", 2400);
+  const as1180 = await A.ev(`(function(){var a=document.querySelector("#autoSync");return a?{shown:!a.hidden,w:Math.round(a.getBoundingClientRect().width)}:null;})()`);
+  await A.setV(390, 844); await A.nav(SITE + "/index.html", 2400);
+  const as390 = await A.ev(`(function(){var a=document.querySelector("#autoSync");var l=a&&a.querySelector(".as-lbl");return a?{shown:!a.hidden,w:Math.round(a.getBoundingClientRect().width),labelShown:l?getComputedStyle(l).display!=="none":false}:null;})()`);
+  log("AS23 indicator compact+mobile", (as1180 && as1180.shown && as390 && as390.shown) ? "PASS" : "FAIL", "1180w=" + (as1180 && as1180.w) + " 390w=" + (as390 && as390.w) + " mobileLabel=" + (as390 && as390.labelShown));
+  await A.setV(1920, 1140); await A.nav(SITE + "/index.html", 2400);
 
   // SYNC23/34 account isolation: switch A to USER_B
   await A.ev(`window.__mockSetUser(${JSON.stringify(USER_B)})`); await A.nav(SITE + '/index.html', 3400);

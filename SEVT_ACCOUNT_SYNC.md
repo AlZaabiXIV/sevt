@@ -82,3 +82,14 @@ Previous SQL attempts did not fix the experience because the client also needed 
 - **Media shortcuts sync** (`sevt.media` ↔ `data.media`).
 - **noRev safety.** If the `rev` column is missing, the client still read-merge-upserts but sets a visible flag and diagnostics show "no-rev (apply migration 0002)" — it does not silently pretend conflict-safe sync. Conflict-safe multi-writer requires migration 0002.
 - **Exact migration** delivered as `0002_account_sync.sql` (repo + downloadable copy) with pre/post verification queries and recovery notes; idempotent and non-destructive.
+
+## 12. Gate B.4.2 — SEVT AutoSync
+
+- **Name:** SEVT AutoSync (uses the existing SASS engine; no second engine).
+- **Header indicator:** a clickable `#autoSync` pill sits **immediately left of the profile/Sign-in control** (in the space of the removed theme icon), always visible for signed-in users, outside the profile dropdown. It moves with the ADS layout; on ≤760px the label hides and a labelled icon remains.
+- **States:** Syncing… (amber, spinning) · Synced (green, check) · Sync failed (red, warning) · Offline (amber) · Changes pending (amber, clock) · Loading account… (initial hydration). Guest sessions hide it. Green is shown only after the cloud acknowledges the write (never on localStorage alone).
+- **Automatic saving:** every supported change routes through `saveSettings()` → field diff → ~600 ms debounce → rev-CAS flush; gadget drag/resize save final geometry on interaction end. No mandatory Sync Now.
+- **Automatic recovery:** `online` and `visibilitychange` trigger reconcile + flush; a 15 s reconcile runs only while the tab is visible, authenticated, and Realtime is not live (no continuous polling when healthy). Failed writes back off and retry.
+- **Pending durability:** pending patches persist in `sevt.pendingSync.<userId>` (account-scoped), survive refresh/close, restore on hydration and upload automatically; never uploaded under a different account.
+- **Realtime:** drop is detected, diagnostics show it, reconnect is scheduled, and missed updates reconcile on SUBSCRIBED. Partial: verified with a simulated drop (the mock cannot cut the real websocket).
+- **Indicator interaction:** failed/offline → retry; synced → opens Account sync settings. Sync Now stays in the profile menu.

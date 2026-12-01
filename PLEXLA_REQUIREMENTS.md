@@ -91,6 +91,15 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | SYNC-NOREV | noRev fallback surfaces a warning; conflict-safe requires migration 0002 | 01.8A | Complete | Verified (diagnostics) | owner runs SQL |
 | SYNC-MIG | Complete idempotent `0002_account_sync.sql` + downloadable copy, pre/post checks, recovery | 01.8A | Provided | Not applied to live DB | owner runs SQL |
 
+## Gate B.4.2 — SEVT AutoSync (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| AUTOSYNC | Header AutoSync indicator left of profile; states Synced/Syncing/Failed/Offline/Pending/Loading | 01.8A | Complete | Verified (mock: states, placement, compact/mobile) | — |
+| AUTOSAVE | Automatic save of all supported prefs + gadget geometry (debounced) | 01.8A | Complete | Verified | — |
+| AUTORECOVER | Automatic recovery on online/visibility + reconcile fallback; pending persisted per account | 01.8A | Complete | Verified (AS15/16) | — |
+| RT-RECONNECT | Realtime drop detect + reconnect + reconcile | 01.8A | Complete | Verified (simulated drop; real websocket owner) | — |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

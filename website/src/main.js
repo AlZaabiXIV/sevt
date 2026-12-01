@@ -2519,6 +2519,14 @@
       syncState.lastRetrieve = Date.now();
       try { localStorage.setItem("sevt.lastAccountId", currentUser.id); } catch (e) {}
       syncState.hydrated = true;
+      var _pp = loadPersistedPending();
+      if (_pp && Object.keys(_pp).length) {
+        syncState.pending = mergePatch(syncState.pending, _pp);
+        syncState.suppressSave = true;
+        applySettingsData(mergeData(syncState.lastSynced || {}, syncState.pending));
+        syncState.suppressSave = false;
+        syncSetStatus("pending"); scheduleFlush(300);
+      }
       applyActiveProfile();
       if (state.view === "home") renderHome(); else if (state.view === "settings") renderSettings();
       updateAuthUI();
@@ -2574,9 +2582,10 @@
       syncState.lastSynced = res.data;
       if (res.rev != null) syncState.rev = res.rev;
       syncState.lastSave = Date.now(); syncState.lastError = ""; syncState.retries = 0;
+      syncState.pending = {}; persistPending();
       syncSetStatus("synced");
     }).catch(function (e) {
-      syncState.pending = mergePatch(patch, syncState.pending);
+      syncState.pending = mergePatch(patch, syncState.pending); persistPending();
       syncState.lastError = (e && e.message) || String(e);
       syncState.retries++;
       syncSetStatus("error");
@@ -2623,9 +2632,18 @@
       lastRetrieve: syncState.lastRetrieve ? new Date(syncState.lastRetrieve).toLocaleTimeString() : "-",
       lastSave: syncState.lastSave ? new Date(syncState.lastSave).toLocaleTimeString() : "-",
       lastError: syncState.lastError || "none", migration: syncState.migration,
+      theme: currentTheme, timeFormat: timeFormat, avatarSize: avatarSize, avatarShape: avatarShape,
       revMode: syncState.noRev ? "no-rev (apply migration 0002)" : "rev (optimistic CAS)",
       conflict: syncState.conflict, savedProfiles: Object.keys(layouts || {})
     };
+  }
+  function asIcon(n) {
+    if (n === "check") return '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+    if (n === "spin") return '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.5"/></svg>';
+    if (n === "clock") return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+    if (n === "warn") return '<svg viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/></svg>';
+    if (n === "off") return '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M7 18a4 4 0 0 1-.5-7.9"/></svg>';
+    return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>';
   }
   function renderSyncStatus() {
     var el = $("#syncStatusLine");
@@ -2634,8 +2652,41 @@
       el.textContent = map[syncState.status] || syncState.status;
       el.setAttribute("data-sync", syncState.status);
     }
+    var head = $("#autoSync");
+    if (head) {
+      if (!currentUser) { head.hidden = true; }
+      else {
+        var online = (typeof navigator === "undefined") || navigator.onLine !== false;
+        var st = syncState.status, shown = st;
+        if (!online && st !== "error") shown = "offline";
+        if (syncState.hydrating && st !== "synced" && st !== "error") shown = "loading";
+        var defs = {
+          synced: { t: "Synced", c: "ok", i: "check" },
+          syncing: { t: "Syncing…", c: "busy", i: "spin" },
+          pending: { t: "Changes pending", c: "warn", i: "clock" },
+          error: { t: "Sync failed", c: "err", i: "warn" },
+          offline: { t: "Offline", c: "warn", i: "off" },
+          loading: { t: "Loading account…", c: "busy", i: "spin" }
+        };
+        var d = defs[shown] || defs.pending;
+        head.hidden = false;
+        head.setAttribute("data-state", d.c);
+        head.title = d.t + (syncState.lastSave ? " · last " + new Date(syncState.lastSave).toLocaleTimeString() : "");
+        head.setAttribute("aria-label", "Account sync: " + d.t);
+        head.innerHTML = '<span class="as-ico ' + d.i + '">' + asIcon(d.i) + '</span><span class="as-lbl">' + d.t + "</span>";
+      }
+    }
     var box = $("#diagBox");
     if (box && state.view === "settings" && settingsTab === "display") renderDiagnostics();
+  }
+  function persistPending() {
+    if (!currentUser) return;
+    try { var k = "sevt.pendingSync." + currentUser.id; if (syncPendingCount()) localStorage.setItem(k, JSON.stringify(syncState.pending)); else localStorage.removeItem(k); } catch (e) {}
+  }
+  function loadPersistedPending() {
+    if (!currentUser) return null;
+    try { var k = "sevt.pendingSync." + currentUser.id; var raw = localStorage.getItem(k); if (raw) { var p = JSON.parse(raw); if (p && typeof p === "object") return p; } } catch (e) {}
+    return null;
   }
 
   function initSupabase() {
@@ -2659,8 +2710,10 @@
           });
         });
       });
-      window.addEventListener("online", function () { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); });
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) reconcileFromCloud(); });
+      window.addEventListener("online", function () { renderSyncStatus(); reconcileFromCloud(); if (syncPendingCount()) flushPatch(); });
+      window.addEventListener("offline", function () { renderSyncStatus(); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } });
+      setInterval(function () { if (!document.hidden && sb && currentUser && syncState.hydrated && syncState.realtime !== "live") { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } }, 15000);
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
         updateAuthUI();
@@ -2790,6 +2843,7 @@
     if (!syncState.hydrated) { syncSetStatus(syncState.hydrating ? "syncing" : "pending"); return; } // never upload local defaults before hydration
     var patch = computePatch(syncState.lastSynced || {}, buildDataFromState());
     if (Object.keys(patch).length) syncState.pending = mergePatch(syncState.pending, patch);
+    persistPending();
     if (syncPendingCount()) { syncSetStatus("pending"); scheduleFlush(); }
   }
   function loadSites() {
@@ -2851,6 +2905,11 @@
     var sIn = $("#signinBtn"); if (sIn) sIn.addEventListener("click", function () { openAuth("signin"); });
     var sUp = $("#signupBtn"); if (sUp) sUp.addEventListener("click", function () { openAuth("signup"); });
     var acct = $("#accountBtn"); if (acct) acct.addEventListener("click", openAcctMenu);
+    var as = $("#autoSync"); if (as) as.addEventListener("click", function () {
+      if (!currentUser) { openAuth("signin"); return; }
+      if (syncState.status === "error" || (typeof navigator !== "undefined" && navigator.onLine === false)) { syncNow(); }
+      else { settingsTab = "sync"; switchView("settings"); }
+    });
 
     var c1 = $("#authCancel"); if (c1) c1.addEventListener("click", closeAuth);
     var c2 = $("#authCancel2"); if (c2) c2.addEventListener("click", closeAuth);
@@ -3201,5 +3260,6 @@
       else switchView("home");
     });
   }
+  try { window.__sevtSyncInfo = function () { return syncDiagnostics(); }; } catch (e) {}
   boot();
 })();
