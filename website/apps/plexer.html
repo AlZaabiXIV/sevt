@@ -178,6 +178,16 @@ html[data-size="xl"]{--poster-min:230px}
 html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .row-scroll{gap:var(--row-gap)}
 .poster.sm{width:calc(var(--poster-min) * 0.95)}
+.deck-card{position:relative;width:320px;flex:none;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer}
+.deck-img{position:relative;aspect-ratio:16/9;background:var(--card);overflow:hidden}
+.deck-img img{width:100%;height:100%;object-fit:cover;display:block}
+.deck-img .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.4rem;font-weight:700}
+.deck-img .progress{position:absolute;left:0;right:0;bottom:0;height:4px}
+.deck-meta{padding:9px 12px}
+.deck-meta .t{font-weight:600;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-meta .s{color:var(--muted);font-size:.78rem;margin-top:2px}
+.deck-card .more{position:absolute;top:6px;right:6px}
+@media (max-width:600px){.deck-card{width:260px}}
 .grid{gap:var(--grid-gap)}
 
 .conn{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted);padding:0 10px;height:34px;flex:none;cursor:pointer}
@@ -415,6 +425,51 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
 
   // ---- Views ----
+  // ---- PLEXer Media Data Engine (PMDE): reusable data access ----
+  function fetchAll(type, opts) {
+    opts = opts || {};
+    var libs = state.libs.filter(function (l) { return l.type === type; });
+    if (!libs.length) return Promise.resolve([]);
+    return Promise.all(libs.map(function (l) {
+      var url = "/library/sections/" + l.key + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40) + (opts.type ? "&type=" + opts.type : "");
+      return api(url).then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; }).catch(function () { return []; });
+    })).then(function (arr) { return arr.reduce(function (a, b) { return a.concat(b); }, []); });
+  }
+  function byFieldDesc(field) { return function (a, b) { return (b[field] || 0) - (a[field] || 0); }; }
+  function byStrDesc(field) { return function (a, b) { return String(b[field] || "").localeCompare(String(a[field] || "")); }; }
+  function fetchLib(libKey, opts) {
+    opts = opts || {};
+    return api("/library/sections/" + libKey + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40))
+      .then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; })
+      .catch(function () { return []; });
+  }
+  function customRowData(rowDef) {
+    return fetchLib(rowDef.libKey, { sort: "addedAt:desc", size: 40 }).then(function (items) {
+      if (rowDef.mode === "unwatched") items = items.filter(function (it) { return !(it.viewCount > 0); });
+      else if (rowDef.mode === "alphabetical") items = items.slice().sort(function (a, b) { return String(a.title || "").localeCompare(String(b.title || "")); });
+      else if (rowDef.mode === "random") items = items.slice().sort(function () { return Math.random() - 0.5; });
+      else if (rowDef.mode === "released") items = items.slice().sort(byStrDesc("originallyAvailableAt"));
+      else if (rowDef.mode === "played") items = items.filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt"));
+      return items.slice(0, 40);
+    });
+  }
+
+  function deckTile(item) {
+    var title = item.grandparentTitle || item.title || "Untitled";
+    var se = (item.parentIndex ? "S" + item.parentIndex : "") + (item.index != null ? "E" + item.index : "");
+    var thumb = img(item.grandparentThumb || item.thumb);
+    var pct = (item.viewOffset && item.duration) ? Math.min(100, Math.round(item.viewOffset / item.duration * 100)) : 0;
+    var remaining = (item.duration && item.viewOffset) ? fmtDur(item.duration - item.viewOffset) : "";
+    return '<div class="deck-card" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' +
+      '<div class="deck-img">' + (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">' + esc(title.charAt(0)) + '</div>') + (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : '') + '</div>' +
+      '<div class="deck-meta"><div class="t">' + esc(title) + '</div><div class="s">' + esc(se + (remaining ? " · " + remaining + " left" : "")) + '</div></div>' +
+      '<button class="more" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" aria-label="More">⋯</button></div>';
+  }
+  function deckRow(items) {
+    if (!items.length) return "";
+    return '<div class="section"><div class="section-head"><h2>Continue Watching</h2><span class="count">' + items.length + '</span></div><div class="row-scroll">' + items.map(deckTile).join("") + '</div></div>';
+  }
+
   function renderHome() {
     stopSpotRotation();
     var c = $("#content");
@@ -423,11 +478,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (cb) cb.addEventListener("click", customizePanel);
     Promise.all([
       api("/library/onDeck").catch(function () { return { MediaContainer: { Metadata: [] } }; }),
-      recentMovies(),
-      recentShows()
+      fetchAll("movie", { sort: "addedAt:desc", size: 60 }),
+      fetchAll("show", { sort: "addedAt:desc", size: 60 }),
+      fetchAll("show", { sort: "addedAt:desc", size: 60, type: 4 })
     ]).then(function (r) {
       var deck = (r[0].MediaContainer && r[0].MediaContainer.Metadata) || [];
-      var movies = r[1], shows = r[2];
+      var movies = r[1], shows = r[2], episodes = r[3];
       if (prefs.spotlight !== false) {
         var src = prefs.spotlightSource || "recent";
         if (src === "manual") {
@@ -442,18 +498,37 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         }
         if (spotItems.length) { spotIdx = 0; $("#spotWrap").innerHTML = spotlightHtml(spotItems[0]); startSpotRotation(); }
       }
-      var sections = prefs.sections || ["continue", "movies", "shows", "unwatchedMovies", "unwatchedShows"];
+      var sections = prefs.sections || ["continue", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
       var hidden = prefs.hiddenSections || [];
+      var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
+      var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
       var builders = {
-        "continue": function () { return row("Continue Watching", deck.length + " items", deck, true); },
-        "movies": function () { return row("Recently Added Movies", "", movies); },
-        "shows": function () { return row("Recently Added TV Shows", "", shows); },
-        "unwatchedMovies": function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); })); },
-        "unwatchedShows": function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); })); }
+        "continue": function () { return deckRow(deck); },
+        "movies": function () { return row("Recently Added Movies", "", movies.slice(0, 20)); },
+        "shows": function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); },
+        "episodes": function () { return row("Recently Added Episodes", "", episodes.slice(0, 20), true); },
+        "released": function () { return row("Recently Released Movies", "", released); },
+        "played": function () { return row("Recently Played", "", played); },
+        "unwatchedMovies": function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
+        "unwatchedShows": function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); }).slice(0, 20)); },
+        "recommendedMovies": function () { return row("Recommended Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
+        "recommendedShows": function () { return row("Recommended TV Shows", "", shows.slice(0, 20)); }
       };
       var html = "";
       sections.forEach(function (s) { if (hidden.indexOf(s) === -1 && builders[s]) html += builders[s](); });
+      // custom library rows
+      (prefs.customRows || []).forEach(function (rowDef) {
+        if (rowDef.hidden) return;
+        html += '<div class="section"><div class="section-head"><h2>' + esc(rowDef.title) + '</h2></div><div class="row-scroll" id="crow-' + rowDef.id + '">' + spinner() + '</div></div>';
+      });
       $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
+      (prefs.customRows || []).forEach(function (rowDef) {
+        if (rowDef.hidden) return;
+        customRowData(rowDef).then(function (items) {
+          var el = $("#crow-" + rowDef.id);
+          if (el) el.innerHTML = items.length ? items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
+        });
+      });
     }).catch(function (e) {
       c.innerHTML = errBox("Could not reach Plex: " + e.message + " — set the Bridge URL in Settings.");
     });
@@ -1146,6 +1221,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       '<div class="cust-group"><div class="lbl">Poster size</div>' + btns([{v:"small",label:"Small"},{v:"medium",label:"Medium"},{v:"large",label:"Large"},{v:"xl",label:"Extra Large"}], prefs.posterSize || "medium") + '</div>' +
       '<div class="cust-group"><div class="lbl">Density</div>' + btns([{v:"comfortable",label:"Comfortable"},{v:"compact",label:"Compact"}], prefs.density || "comfortable") + '</div>' +
       '<div class="cust-group"><div class="lbl">Homepage sections</div>' + secRows + '</div>' +
+      '<div class="cust-group"><div class="lbl">Custom library rows</div><div id="customRows"></div><button class="btn" id="addLibRow" style="margin-top:6px">Add Library Row</button></div>' +
       '<div class="cust-group"><button class="btn" id="restoreDefaults">Restore default homepage</button></div>';
     host.insertBefore(p, host.firstChild);
     p.querySelectorAll(".cust-group").forEach(function (g) {
@@ -1191,6 +1267,34 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     });
     var rd = p.querySelector("#restoreDefaults");
     if (rd) rd.addEventListener("click", function () { prefs = {}; savePrefs(); applyPrefs(); renderHome(); });
+    function renderCustomRowsUI() {
+      var el = p.querySelector("#customRows"); if (!el) return;
+      var rows = prefs.customRows || [];
+      el.innerHTML = rows.length ? rows.map(function (r) {
+        return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><span style="flex:1;font-size:.85rem">' + esc(r.title) + '</span><button data-crow-rm="' + r.id + '" style="background:transparent;border:0;color:var(--err);cursor:pointer;font-size:1rem">×</button></div>';
+      }).join("") : '<div style="color:var(--muted);font-size:.85rem">No custom rows.</div>';
+      el.querySelectorAll("[data-crow-rm]").forEach(function (b) {
+        b.addEventListener("click", function () { prefs.customRows = (prefs.customRows || []).filter(function (r) { return String(r.id) !== b.getAttribute("data-crow-rm"); }); savePrefs(); renderHome(); });
+      });
+    }
+    var addBtn = p.querySelector("#addLibRow");
+    if (addBtn) addBtn.addEventListener("click", function () {
+      var el = p.querySelector("#customRows");
+      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '">' + esc(l.title) + '</option>'; }).join("");
+      el.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0"><select id="crowLib" class="input" style="flex:1;min-width:120px">' + libOpts + '</select>' +
+        '<select id="crowMode" class="input" style="flex:1;min-width:120px"><option value="recent">Recently Added</option><option value="released">Recently Released</option><option value="unwatched">Unwatched</option><option value="played">Recently Played</option><option value="alphabetical">Alphabetical</option><option value="random">Random</option></select></div>' +
+        '<input id="crowTitle" class="input" style="margin:4px 0" placeholder="Row title (optional)">' +
+        '<button class="btn" id="crowAdd">Add</button>';
+      el.querySelector("#crowAdd").addEventListener("click", function () {
+        var lib = el.querySelector("#crowLib").value; var mode = el.querySelector("#crowMode").value;
+        var libName = (state.libs.find(function (l) { return String(l.key) === lib; }) || {}).title || "Library";
+        var title = el.querySelector("#crowTitle").value.trim() || (libName + " — " + mode.charAt(0).toUpperCase() + mode.slice(1));
+        var rows = (prefs.customRows || []).slice();
+        rows.push({ id: "cr" + Date.now(), libKey: lib, mode: mode, title: title });
+        prefs.customRows = rows; savePrefs(); renderHome();
+      });
+    });
+    renderCustomRowsUI();
   }
 
   // ---- Boot ----
