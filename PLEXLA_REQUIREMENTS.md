@@ -64,6 +64,13 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | BRAND2-SEVT | SEVT header logo + compact icon + favicon + PWA icons (from sevt-app-icon) + share page | 01.8A | Complete | Verified | — |
 | BRAND2-PLEXLA | PLEXLA metallic horizontal logo + square icon + favicon/apple-touch + SEVT Media tile | 01.8A | Complete | Verified | — |
 
+## Gate B.3 — Enhanced Logo Visibility & Full-Surface Icon (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| BRAND3 | Enlarge SEVT (~120×40→210×70) and PLEXLA (~93×30→186×60) horizontal logos | 01.8A | Complete — responsive sizing, aspect preserved | Verified (BS01–BS05) | — |
+| BRAND3-TILE | Full-surface PLEXLA SEVT-Media tile (approved icon IS the button, 128px, no plate/wrapper) | 01.8A | Complete — trimmed square derivative + transparent tile | Verified (BS06–BS10) | — |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |
