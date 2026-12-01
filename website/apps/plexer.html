@@ -430,12 +430,16 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var movies = r[1], shows = r[2];
       if (prefs.spotlight !== false) {
         var src = prefs.spotlightSource || "recent";
-        var libKeys = prefs.spotlightLibs || [];
-        var pool = movies.slice();
-        if (libKeys.length) pool = pool.filter(function (m) { return libKeys.indexOf(String(m.librarySectionID)) !== -1; });
-        if (src === "unwatched") pool = pool.filter(function (m) { return !(m.viewCount > 0); });
-        else if (src === "random" && pool.length) pool = pool.slice().sort(function () { return Math.random() - 0.5; });
-        spotItems = pool.slice(0, 6);
+        if (src === "manual") {
+          spotItems = (prefs.spotlightManual || []).slice(0, 6);
+        } else {
+          var libKeys = prefs.spotlightLibs || [];
+          var pool = movies.slice();
+          if (libKeys.length) pool = pool.filter(function (m) { return libKeys.indexOf(String(m.librarySectionID)) !== -1; });
+          if (src === "unwatched") pool = pool.filter(function (m) { return !(m.viewCount > 0); });
+          else if (src === "random" && pool.length) pool = pool.slice().sort(function () { return Math.random() - 0.5; });
+          spotItems = pool.slice(0, 6);
+        }
         if (spotItems.length) { spotIdx = 0; $("#spotWrap").innerHTML = spotlightHtml(spotItems[0]); startSpotRotation(); }
       }
       var sections = prefs.sections || ["continue", "movies", "shows", "unwatchedMovies", "unwatchedShows"];
@@ -1135,7 +1139,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     p.innerHTML =
       '<h3>My PLEXer — Customize</h3>' +
       '<div class="cust-group"><div class="lbl">Cinematic Spotlight</div>' + btns([{v:"on",label:"On"},{v:"off",label:"Off"}], prefs.spotlight === false ? "off" : "on") + '</div>' +
-      '<div class="cust-group"><div class="lbl">Featured content source</div>' + sel("spotSrc", [{v:"recent",label:"Recently Added"},{v:"random",label:"Random From My Library"},{v:"unwatched",label:"Unwatched Media"},{v:"recommended",label:"Recommended For Me"}], src) + '</div>' +
+      '<div class="cust-group"><div class="lbl">Featured content source</div>' + sel("spotSrc", [{v:"recent",label:"Recently Added"},{v:"random",label:"Random From My Library"},{v:"unwatched",label:"Unwatched Media"},{v:"recommended",label:"Recommended For Me"},{v:"manual",label:"Manually Selected Media"}], src) + (src === "manual" ? '<div style="margin-top:8px"><button class="btn" id="pickFeatured">Choose featured media</button></div>' : "") + '</div>' +
       '<div class="cust-group"><div class="lbl">Spotlight rotation</div>' + btns([{v:"on",label:"On"},{v:"off",label:"Off"}], prefs.rotate === false ? "off" : "on") + '</div>' +
       '<div class="cust-group"><div class="lbl">Rotation interval</div>' + sel("spotInt", [{v:"8000",label:"8 seconds"},{v:"15000",label:"15 seconds"},{v:"30000",label:"30 seconds"},{v:"45000",label:"45 seconds"},{v:"60000",label:"60 seconds"}], String(prefs.spotlightInterval || 15000)) + '</div>' +
       '<div class="cust-group"><div class="lbl">Spotlight libraries</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">' + (libChecks || '<span style="font-size:.82rem;color:var(--muted)">No libraries</span>') + '</div></div>' +
@@ -1159,6 +1163,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       });
     });
     var ss = p.querySelector("#spotSrc"); if (ss) ss.addEventListener("change", function () { prefs.spotlightSource = ss.value; savePrefs(); renderHome(); });
+    var pf = p.querySelector("#pickFeatured"); if (pf) pf.addEventListener("click", openPicker);
     var si = p.querySelector("#spotInt"); if (si) si.addEventListener("change", function () { prefs.spotlightInterval = parseInt(si.value, 10); savePrefs(); renderHome(); });
     p.querySelectorAll("input[data-lib]").forEach(function (cb) {
       cb.addEventListener("change", function () {
@@ -1189,11 +1194,92 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
 
   // ---- Boot ----
+  function hostOf(u) { try { return new URL(u).hostname; } catch (e) { return u; } }
+  function openPicker() {
+    var c = $("#content");
+    c.innerHTML = '<div class="page-title">Choose featured media</div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:14px"><input class="input" id="pkSearch" placeholder="Search your library…" style="flex:1"><button class="btn" id="pkSearchBtn">Search</button></div>' +
+      '<div id="pkResults"></div>' +
+      '<h3 style="margin:16px 0 8px">Selected (' + (prefs.spotlightManual || []).length + ')</h3><div id="pkSelected"></div>' +
+      '<div style="margin-top:14px"><button class="btn primary" id="pkDone">Done</button></div>';
+    $("#pkSearchBtn").addEventListener("click", function () { pickerSearch($("#pkSearch").value); });
+    $("#pkSearch").addEventListener("keydown", function (e) { if (e.key === "Enter") pickerSearch($("#pkSearch").value); });
+    $("#pkDone").addEventListener("click", function () { renderHome(); });
+    renderPickerSelected();
+    pickerSearch("");
+  }
+  function pickerSearch(q) {
+    var box = $("#pkResults"); if (!box) return;
+    box.innerHTML = spinner();
+    api("/hubs/search?query=" + encodeURIComponent(q || "") + "&limit=40").then(function (d) {
+      var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
+      var all = [];
+      hubs.forEach(function (h) { (h.Metadata || []).forEach(function (it) { all.push(it); }); });
+      var seen = {};
+      all = all.filter(function (it) { if (seen[it.ratingKey]) return false; seen[it.ratingKey] = true; return true; });
+      var manual = prefs.spotlightManual || [];
+      box.innerHTML = all.length
+        ? ('<div class="grid">' + all.map(function (it) {
+            var chosen = manual.some(function (m) { return String(m.ratingKey) === String(it.ratingKey); });
+            return '<div style="position:relative">' + posterTile(it) + (chosen ? '<span class="badge" style="background:var(--accent);color:#141414;top:8px;left:8px">Featured</span>' : '<button class="btn" style="position:absolute;left:8px;bottom:8px" data-feature="' + it.ratingKey + '">Feature</button>') + '</div>';
+          }).join("") + '</div>')
+        : errBox("No results.");
+      box.querySelectorAll("[data-feature]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var it = all.filter(function (x) { return String(x.ratingKey) === b.getAttribute("data-feature"); })[0];
+          if (it) featureItem(it);
+        });
+      });
+    }).catch(function (e) { box.innerHTML = errBox("Search failed: " + e.message); });
+  }
+  function featureItem(it) {
+    var man = (prefs.spotlightManual || []).slice();
+    if (man.some(function (m) { return String(m.ratingKey) === String(it.ratingKey); })) return;
+    man.push({ ratingKey: it.ratingKey, type: it.type, title: it.title, year: it.year, summary: it.summary, thumb: it.thumb, art: it.art, contentRating: it.contentRating, duration: it.duration, Media: it.Media });
+    prefs.spotlightManual = man; savePrefs();
+    pickerSearch($("#pkSearch").value);
+    renderPickerSelected();
+  }
+  function renderPickerSelected() {
+    var el = $("#pkSelected"); if (!el) return;
+    var man = prefs.spotlightManual || [];
+    el.innerHTML = man.length ? man.map(function (it, i) {
+      return '<div style="display:flex;align-items:center;gap:6px;margin:4px 0;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px"><span style="flex:1;font-size:.88rem">' + esc(it.title) + '</span>' +
+        '<button data-pk-up="' + i + '" style="background:transparent;border:0;color:var(--muted);cursor:pointer">↑</button>' +
+        '<button data-pk-down="' + i + '" style="background:transparent;border:0;color:var(--muted);cursor:pointer">↓</button>' +
+        '<button data-pk-rm="' + i + '" style="background:transparent;border:0;color:var(--err);cursor:pointer">×</button></div>';
+    }).join("") : '<div style="color:var(--muted)">None selected.</div>';
+    el.querySelectorAll("[data-pk-rm]").forEach(function (b) {
+      b.addEventListener("click", function () { var i = +b.getAttribute("data-pk-rm"); var m = (prefs.spotlightManual || []).slice(); m.splice(i, 1); prefs.spotlightManual = m; savePrefs(); renderPickerSelected(); });
+    });
+    el.querySelectorAll("[data-pk-up],[data-pk-down]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var i = +b.getAttribute(b.hasAttribute("data-pk-up") ? "data-pk-up" : "data-pk-down");
+        var dir = b.hasAttribute("data-pk-up") ? -1 : 1;
+        var m = (prefs.spotlightManual || []).slice(); var j = i + dir; if (j < 0 || j >= m.length) return;
+        var t = m[i]; m[i] = m[j]; m[j] = t; prefs.spotlightManual = m; savePrefs(); renderPickerSelected();
+      });
+    });
+  }
+  function connectionError(e) {
+    var name = (prefs.lastGood && prefs.lastGood.name) || hostOf(BRIDGE);
+    var last = prefs.lastGood ? ("Last connected: " + prefs.lastGood.name + " · " + prefs.lastGood.at) : "No previous successful connection.";
+    $("#content").innerHTML =
+      '<div class="state" style="max-width:480px;margin:0 auto">' +
+      '<h2 style="margin-bottom:8px">Can\u2019t reach Plex</h2>' +
+      '<p style="color:var(--muted);margin-bottom:6px">' + esc(e.message) + '</p>' +
+      '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">' + esc(last) + '</p>' +
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryConn">Retry connection</button><button class="btn" id="openConnSettings">Connection settings</button></div></div>';
+    $("#retryConn").addEventListener("click", boot);
+    $("#openConnSettings").addEventListener("click", openSettings);
+  }
   function boot() {
     setConn("busy", "Connecting…");
     api("/library/sections").then(function (d) {
       state.libs = (d.MediaContainer && d.MediaContainer.Directory) || [];
       var name = (d.MediaContainer && (d.MediaContainer.friendlyName || d.MediaContainer.title1)) || "";
+      prefs.lastGood = { name: name || hostOf(BRIDGE), at: new Date().toLocaleString() };
+      savePrefs();
       setConn("ok", name ? "Connected · " + name : "Connected");
       renderSidebar();
       applyPrefs();
@@ -1201,7 +1287,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       renderHome();
     }).catch(function (e) {
       setConn("err", "Unavailable");
-      $("#content").innerHTML = errBox("Cannot reach Plex (" + e.message + "). Open Settings and set the Bridge URL, then retry.");
+      connectionError(e);
     });
   }
   boot();
