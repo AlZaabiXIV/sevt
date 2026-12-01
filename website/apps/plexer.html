@@ -169,6 +169,51 @@ button{font-family:inherit}
 textarea.field-input{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;font-size:.92rem;outline:none;font-family:inherit;resize:vertical;min-height:90px}
 textarea.field-input:focus{border-color:var(--accent)}
 @media (hover:none){.more{opacity:.9}}
+
+/* ---- Revision 01.7 additions ---- */
+:root{--poster-min:150px;--row-gap:12px;--grid-gap:16px}
+html[data-size="small"]{--poster-min:120px}
+html[data-size="large"]{--poster-min:190px}
+html[data-size="xl"]{--poster-min:230px}
+html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
+.row-scroll{gap:var(--row-gap)}
+.poster.sm{width:calc(var(--poster-min) * 0.95)}
+.grid{gap:var(--grid-gap)}
+
+.conn{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted);padding:0 10px;height:34px;flex:none;cursor:pointer}
+.conn::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.conn.ok{color:#3ecf7a}.conn.ok::before{background:#3ecf7a}
+.conn.err{color:#ff6b6b}.conn.err::before{background:#ff6b6b}
+.conn.busy{color:var(--muted)}.conn.busy::before{background:var(--accent)}
+
+.spot{position:relative;border-radius:14px;overflow:hidden;margin-bottom:22px;height:360px;background:var(--card)}
+.spot-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.spot-grad{position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,17,19,.94) 0%,rgba(15,17,19,.55) 45%,transparent 80%)}
+.spot-info{position:relative;z-index:2;padding:40px;max-width:640px;height:100%;display:flex;flex-direction:column;justify-content:center}
+.spot-kicker{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.spot-title{font-size:2.1rem;font-weight:800;margin:8px 0 6px;line-height:1.1}
+.spot-meta{color:var(--muted);font-size:.9rem;margin-bottom:10px}
+.spot-summary{color:#d8dce0;font-size:.92rem;max-width:56ch;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.spot-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.spot-nav{position:absolute;right:14px;bottom:14px;z-index:3;display:flex;gap:8px}
+.spot-nav button{width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.5);border:1px solid var(--border);color:#fff;cursor:pointer;font-size:1.2rem;line-height:1}
+.spot-nav button:hover{background:rgba(0,0,0,.75)}
+
+.lib-row{display:flex;align-items:center;width:100%}
+.lib-row .lib-item{flex:1;min-width:0}
+.lib-more{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px 8px;border-radius:6px;font-size:1.05rem;line-height:1}
+.lib-more:hover{color:var(--text);background:var(--card)}
+
+.customize-panel{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px}
+.customize-panel h3{font-size:1rem;margin-bottom:12px}
+.cust-group{margin-bottom:14px}
+.cust-group .lbl{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.cust-btns{display:flex;gap:8px;flex-wrap:wrap}
+.cust-btns button{background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:7px 12px;font-size:.85rem;cursor:pointer}
+.cust-btns button.on{background:var(--accent);border-color:var(--accent);color:#141414;font-weight:700}
+@media (max-width:900px){.spot{height:300px}.spot-info{padding:28px}}
+@media (max-width:600px){.spot{height:280px}.spot-info{padding:20px}.spot-title{font-size:1.4rem}.spot-summary{-webkit-line-clamp:2}}
+
 [hidden]{display:none!important}
 @media (max-width:900px){
   .topbar{padding:12px 16px}
@@ -247,6 +292,7 @@ textarea.field-input:focus{border-color:var(--accent)}
         <input id="searchInput" type="search" placeholder="Search movies and TV shows…" aria-label="Search">
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
+      <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
     </header>
     <div class="content" id="content"></div>
   </div>
@@ -368,19 +414,34 @@ textarea.field-input:focus{border-color:var(--accent)}
 
   // ---- Views ----
   function renderHome() {
+    stopSpotRotation();
     var c = $("#content");
-    c.innerHTML = '<div class="page-title">Home</div>' + spinner();
+    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><button class="btn" id="customizeBtn">Customize</button></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
+    var cb = $("#customizeBtn");
+    if (cb) cb.addEventListener("click", customizePanel);
     Promise.all([
       api("/library/onDeck").catch(function () { return { MediaContainer: { Metadata: [] } }; }),
       recentMovies(),
       recentShows()
     ]).then(function (r) {
       var deck = (r[0].MediaContainer && r[0].MediaContainer.Metadata) || [];
-      c.innerHTML = "";
-      if (deck.length) c.innerHTML += row("Continue Watching", deck.length + " items", deck, true);
-      c.innerHTML += row("Recently Added Movies", "", r[1]);
-      c.innerHTML += row("Recently Added TV Shows", "", r[2]);
-      if (!deck.length && !r[1].length && !r[2].length) c.innerHTML = errBox("No media found. Check the bridge in Settings.");
+      var movies = r[1], shows = r[2];
+      if (prefs.spotlight !== false) {
+        var src = prefs.spotlightSource || "recent";
+        var pool = src === "unwatched" ? movies.filter(function (m) { return !(m.viewCount > 0); }) : movies;
+        if (src === "random" && pool.length) pool = pool.slice().sort(function () { return Math.random() - 0.5; });
+        spotItems = pool.slice(0, 6);
+        if (spotItems.length) { spotIdx = 0; $("#spotWrap").innerHTML = spotlightHtml(spotItems[0]); startSpotRotation(); }
+      }
+      var sections = prefs.sections || ["continue", "movies", "shows"];
+      var builders = {
+        "continue": function () { return row("Continue Watching", deck.length + " items", deck, true); },
+        "movies": function () { return row("Recently Added Movies", "", movies); },
+        "shows": function () { return row("Recently Added TV Shows", "", shows); }
+      };
+      var html = "";
+      sections.forEach(function (s) { if (builders[s]) html += builders[s](); });
+      $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
     }).catch(function (e) {
       c.innerHTML = errBox("Could not reach Plex: " + e.message + " — set the Bridge URL in Settings.");
     });
@@ -926,22 +987,175 @@ textarea.field-input:focus{border-color:var(--accent)}
     }
   });
 
+  // ---- Revision 01.7: prefs, sidebar, spotlight, customize, connection ----
+  var LS_PREFS = "plexer.prefs";
+  var prefs = {};
+  try { prefs = JSON.parse(localStorage.getItem(LS_PREFS) || "{}"); } catch (e) { prefs = {}; }
+  function savePrefs() { try { localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); } catch (e) {} }
+  function applyPrefs() {
+    var d = document.documentElement;
+    d.setAttribute("data-size", prefs.posterSize || "medium");
+    d.setAttribute("data-density", prefs.density || "comfortable");
+  }
+  function setConn(state, label) { var el = $("#connInd"); if (!el) return; el.className = "conn " + state; el.textContent = label; }
+  $("#connInd").addEventListener("click", function () { boot(); });
+
+  function renderSidebar() {
+    var nav = $("#libNav");
+    nav.innerHTML = "";
+    var pinned = (prefs.pinned || []).map(function (k) { return state.libs.find(function (l) { return String(l.key) === String(k); }); }).filter(Boolean);
+    var pinnedKeys = pinned.map(function (l) { return String(l.key); });
+    var rest = state.libs.filter(function (l) { return pinnedKeys.indexOf(String(l.key)) === -1; });
+    pinned.concat(rest).forEach(function (l) {
+      var wrap = document.createElement("div");
+      wrap.className = "lib-row";
+      var b = document.createElement("button");
+      b.className = "lib-item";
+      b.textContent = l.title;
+      b.setAttribute("data-key", l.key);
+      b.addEventListener("click", function () { renderLibrary(l.key); });
+      var more = document.createElement("button");
+      more.className = "lib-more";
+      more.textContent = "⋯";
+      more.setAttribute("data-key", l.key);
+      more.setAttribute("aria-label", "Library options for " + l.title);
+      more.addEventListener("click", function (e) { e.stopPropagation(); libMenu(l, more); });
+      wrap.appendChild(b); wrap.appendChild(more);
+      nav.appendChild(wrap);
+    });
+  }
+  function togglePin(key) {
+    var pinned = (prefs.pinned || []).map(String);
+    var i = pinned.indexOf(String(key));
+    if (i === -1) pinned.push(String(key)); else pinned.splice(i, 1);
+    prefs.pinned = pinned; savePrefs(); renderSidebar();
+  }
+  function movePin(key, dir) {
+    var pinned = (prefs.pinned || []).map(String);
+    var i = pinned.indexOf(String(key));
+    if (i === -1) return;
+    var j = i + dir; if (j < 0 || j >= pinned.length) return;
+    var t = pinned[i]; pinned[i] = pinned[j]; pinned[j] = t;
+    prefs.pinned = pinned; savePrefs(); renderSidebar();
+  }
+  function libMenu(l, anchor) {
+    var m = $("#ctxMenu");
+    m.innerHTML = "";
+    function item(label, fn) { var x = document.createElement("button"); x.textContent = label; x.addEventListener("click", function () { hideContextMenu(); fn(); }); m.appendChild(x); }
+    item("Open", function () { renderLibrary(l.key); });
+    var isPinned = (prefs.pinned || []).map(String).indexOf(String(l.key)) !== -1;
+    item(isPinned ? "Unpin" : "Pin", function () { togglePin(l.key); });
+    if (isPinned) { item("Move up", function () { movePin(l.key, -1); }); item("Move down", function () { movePin(l.key, 1); }); }
+    m.hidden = false;
+    var r = anchor.getBoundingClientRect();
+    positionMenu(r.right - 8, r.bottom);
+  }
+
+  var spotItems = [], spotIdx = 0, spotTimer = null;
+  function stopSpotRotation() { clearInterval(spotTimer); spotTimer = null; }
+  function spotlightHtml(it) {
+    var title = it.title || "Untitled";
+    var m0 = it.Media && it.Media[0];
+    var meta = [it.year, it.contentRating, m0 && m0.videoResolution, fmtDur(it.duration)].filter(Boolean).join(" · ");
+    var art = img(it.art || it.thumb);
+    return '<div class="spot" id="spot">' +
+      (art ? '<img class="spot-bg" src="' + esc(art) + '" alt="">' : '<div class="spot-bg" style="background:linear-gradient(135deg,#1a1d21,#0f1113)"></div>') +
+      '<div class="spot-grad"></div>' +
+      '<div class="spot-info"><span class="spot-kicker">Featured</span>' +
+      '<div class="spot-title">' + esc(title) + '</div>' +
+      '<div class="spot-meta">' + esc(meta) + '</div>' +
+      (it.summary ? '<div class="spot-summary">' + esc(it.summary) + '</div>' : '') +
+      '<div class="spot-actions"><button class="play-btn" data-spot-play="' + esc(it.ratingKey) + '">▶ Play</button><button class="btn" data-spot-info="' + esc(it.ratingKey) + '">More Info</button></div></div>' +
+      '<div class="spot-nav"><button data-spot-prev aria-label="Previous">‹</button><button data-spot-next aria-label="Next">›</button></div></div>';
+  }
+  function startSpotRotation() {
+    stopSpotRotation();
+    if (prefs.rotate === false) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (spotItems.length < 2) return;
+    spotTimer = setInterval(function () {
+      spotIdx = (spotIdx + 1) % spotItems.length;
+      var el = $("#spot"); if (el) el.outerHTML = spotlightHtml(spotItems[spotIdx]);
+    }, parseInt(prefs.rotateInterval || 8000, 10) || 8000);
+  }
+  $("#content").addEventListener("click", function (e) {
+    var sp = e.target.closest ? e.target.closest("[data-spot-prev],[data-spot-next],[data-spot-play],[data-spot-info]") : null;
+    if (!sp) return;
+    e.stopPropagation();
+    stopSpotRotation();
+    if (sp.hasAttribute("data-spot-prev")) spotIdx = (spotIdx - 1 + spotItems.length) % spotItems.length;
+    else if (sp.hasAttribute("data-spot-next")) spotIdx = (spotIdx + 1) % spotItems.length;
+    else if (sp.hasAttribute("data-spot-play")) { var it = spotItems[spotIdx]; if (it) openPlayer(it); return; }
+    else if (sp.hasAttribute("data-spot-info")) { var it2 = spotItems[spotIdx]; if (it2) openDetail(it2.ratingKey, it2.type); return; }
+    var el = $("#spot"); if (el) el.outerHTML = spotlightHtml(spotItems[spotIdx]);
+  });
+
+  function customizePanel() {
+    var existing = $("#customizePanel");
+    if (existing) { existing.hidden = !existing.hidden; return; }
+    var host = $("#content");
+    var p = document.createElement("div");
+    p.className = "customize-panel";
+    p.id = "customizePanel";
+    function btns(opts, current) {
+      return '<div class="cust-btns">' + opts.map(function (o) {
+        return '<button class="' + (o.v === current ? "on" : "") + '" data-v="' + o.v + '">' + o.label + '</button>';
+      }).join("") + '</div>';
+    }
+    p.innerHTML =
+      '<h3>My PLEXer — Customize</h3>' +
+      '<div class="cust-group"><div class="lbl">Cinematic Spotlight</div>' + btns([{v:"on",label:"On"},{v:"off",label:"Off"}], prefs.spotlight === false ? "off" : "on") + '</div>' +
+      '<div class="cust-group"><div class="lbl">Spotlight rotation</div>' + btns([{v:"on",label:"On"},{v:"off",label:"Off"}], prefs.rotate === false ? "off" : "on") + '</div>' +
+      '<div class="cust-group"><div class="lbl">Poster size</div>' + btns([{v:"small",label:"Small"},{v:"medium",label:"Medium"},{v:"large",label:"Large"},{v:"xl",label:"Extra Large"}], prefs.posterSize || "medium") + '</div>' +
+      '<div class="cust-group"><div class="lbl">Density</div>' + btns([{v:"comfortable",label:"Comfortable"},{v:"compact",label:"Compact"}], prefs.density || "comfortable") + '</div>' +
+      '<div class="cust-group"><div class="lbl">Homepage sections</div><div class="cust-btns" id="sectionOrder"></div></div>' +
+      '<div class="cust-group"><button class="btn" id="restoreDefaults">Restore default homepage</button></div>';
+    host.insertBefore(p, host.firstChild);
+    p.querySelectorAll(".cust-btns[data-v], .cust-btns button[data-v]").forEach(function () {});
+    p.querySelectorAll(".cust-group").forEach(function (g) {
+      var lbl = g.querySelector(".lbl");
+      if (!lbl) return;
+      g.querySelectorAll("button[data-v]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var v = b.getAttribute("data-v");
+          var name = lbl.textContent;
+          if (name === "Cinematic Spotlight") prefs.spotlight = (v !== "off");
+          else if (name === "Spotlight rotation") prefs.rotate = (v !== "off");
+          else if (name === "Poster size") { prefs.posterSize = v; applyPrefs(); }
+          else if (name === "Density") { prefs.density = v; applyPrefs(); }
+          savePrefs(); renderHome();
+        });
+      });
+    });
+    var order = (prefs.sections || ["continue", "movies", "shows"]);
+    var labels = { "continue": "Continue Watching", "movies": "Recently Added Movies", "shows": "Recently Added TV Shows" };
+    var so = p.querySelector("#sectionOrder");
+    order.forEach(function (s, i) {
+      var b = document.createElement("button");
+      b.textContent = labels[s] || s;
+      b.addEventListener("click", function () {
+        order.splice(i, 1);
+        prefs.sections = order; savePrefs(); renderHome();
+      });
+      so.appendChild(b);
+      if (i < order.length - 1) { /* add up/down via menu? keep simple: click to remove */ }
+    });
+    var rd = p.querySelector("#restoreDefaults");
+    if (rd) rd.addEventListener("click", function () { prefs = {}; savePrefs(); applyPrefs(); renderHome(); });
+  }
+
   // ---- Boot ----
   function boot() {
+    setConn("busy", "Connecting…");
     api("/library/sections").then(function (d) {
       state.libs = (d.MediaContainer && d.MediaContainer.Directory) || [];
-      var nav = $("#libNav");
-      nav.innerHTML = "";
-      state.libs.forEach(function (l) {
-        var b = document.createElement("button");
-        b.className = "lib-item";
-        b.textContent = l.title;
-        b.setAttribute("data-key", l.key);
-        b.addEventListener("click", function () { renderLibrary(l.key); });
-        nav.appendChild(b);
-      });
+      var name = (d.MediaContainer && (d.MediaContainer.friendlyName || d.MediaContainer.title1)) || "";
+      setConn("ok", name ? "Connected · " + name : "Connected");
+      renderSidebar();
+      applyPrefs();
       renderHome();
     }).catch(function (e) {
+      setConn("err", "Unavailable");
       $("#content").innerHTML = errBox("Cannot reach Plex (" + e.message + "). Open Settings and set the Bridge URL, then retry.");
     });
   }
