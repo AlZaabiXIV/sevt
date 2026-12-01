@@ -43,9 +43,11 @@
   var adsEnabled = localStorage.getItem("sevt.ads") !== "0";
   var manualProfile = localStorage.getItem("sevt.profile") || "auto";
   var devicePref = localStorage.getItem("sevt.device") || "auto";
+  var teslaRemembered = localStorage.getItem("sevt.teslaRemembered") === "1";
   var teslaCal = load("sevt.teslaCal", null);
   var activeProfile = "desktop";
   var profileSettleTimer = null;
+  var lastBoard = { w: 0, h: 0 };
   var layouts = load("sevt.layouts", null);
   if (!layouts || typeof layouts !== "object" || Array.isArray(layouts)) {
     var _oldLayout = load("sevt.layout", null);
@@ -92,9 +94,7 @@
     if (portrait) return w <= 600 ? "mobile-portrait" : "tablet";
     if (w <= 600) return "mobile-landscape";
     if (h < 500) return "mobile-landscape";
-    if (w <= 1300 && h <= 720 && (w / h) >= 1.25) return "tesla-compact";
     if (w <= 900) return "tablet";
-    if (isFullscreenActive() && h >= 650) return "tesla-fullscreen";
     return "desktop";
   }
   function migrateLegacyLayout(old) {
@@ -125,13 +125,24 @@
   function resolveActiveProfile() {
     if (!adsEnabled) return window.innerWidth <= 600 ? "mobile-portrait" : "desktop";
     if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
-    if (devicePref === "tesla") return resolveTeslaProfile();
+    var isTesla = devicePref === "tesla" || (devicePref === "auto" && teslaRemembered);
+    if (isTesla) return resolveTeslaProfile();
+    if (devicePref === "desktop") return "desktop";
+    if (devicePref === "tablet") return "tablet";
+    if (devicePref === "mobile") return window.innerHeight > window.innerWidth ? "mobile-portrait" : "mobile-landscape";
     return detectProfile();
   }
   function resolveTeslaProfile() {
-    if (isFullscreenActive()) return "tesla-fullscreen";
     var w = window.innerWidth || document.documentElement.clientWidth;
     var h = window.innerHeight || document.documentElement.clientHeight;
+    var sw = (window.screen && window.screen.width) || 0;
+    var sh = (window.screen && window.screen.height) || 0;
+    var wOcc = sw > 0 ? w / sw : 0;
+    var hOcc = sh > 0 ? h / sh : 0;
+    if (wOcc >= 0.9) return "tesla-fullscreen";
+    if (wOcc <= 0.75) return "tesla-compact";
+    if (isFullscreenActive()) return "tesla-fullscreen";
+    if (hOcc >= 0.9) return "tesla-fullscreen";
     if (teslaCal && teslaCal.fs && teslaCal.compact) {
       var dfs = Math.hypot(w - teslaCal.fs.w, h - teslaCal.fs.h);
       var dc = Math.hypot(w - teslaCal.compact.w, h - teslaCal.compact.h);
@@ -218,6 +229,7 @@
     var c = $("#view-home");
     c.innerHTML = '<div class="board" id="board"></div>';
     var board = $("#board");
+    if (board && board.clientWidth > 0) lastBoard = { w: board.clientWidth, h: board.clientHeight };
     if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
     if (!layout) {
       layout = buildDefaultLayout(board.clientWidth || 1120, board.clientHeight || 520);
@@ -1959,6 +1971,7 @@
       '<div class="field"><label>Adaptive Display System</label><div style="display:flex;gap:10px"><button class="btn' + (adsEnabled ? " primary" : "") + '" id="adsOn">On</button><button class="btn' + (adsEnabled ? "" : " primary") + '" id="adsOff">Off</button></div></div>' +
       '<div class="field"><label>Device environment</label><select class="input" id="deviceSel">' + deviceOpts + '</select><div style="color:var(--muted);font-size:.8rem;margin-top:6px">Choose "Tesla browser" once on the car so it auto-switches between Fullscreen and Compact. This stays on this device only.</div></div>' +
       '<div class="field"><label>Tesla calibration (optional)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="calFs">Record fullscreen</button><button class="btn" id="calCompact">Record compact</button><button class="btn" id="calClear">Clear</button></div><div id="calStatus" style="color:var(--muted);font-size:.8rem;margin-top:6px">' + teslaCalStatus() + '</div></div>' +
+      (teslaRemembered ? '<div class="field"><label>Tesla identification</label><div style="display:flex;gap:10px;align-items:center"><span style="color:var(--ok);font-size:.85rem">Remembered on this device</span><button class="btn" id="resetTeslaId">Reset</button></div></div>' : "") +
       '<div class="field"><label>Layout profile (override)</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
       '<div class="field"><label>Active profile</label><div style="color:var(--muted)">' + profileLabel(activeProfile) + (manualProfile !== "auto" ? " (manual)" : " (auto)") + '</div></div>' +
       '<div style="display:flex;gap:10px;margin-top:4px"><button class="btn" id="resetProfile">Reset this profile layout</button></div>' +
@@ -1972,6 +1985,7 @@
     $("#calFs").addEventListener("click", function () { recordTeslaCal("fs"); });
     $("#calCompact").addEventListener("click", function () { recordTeslaCal("compact"); });
     $("#calClear").addEventListener("click", clearTeslaCal);
+    var rtid = $("#resetTeslaId"); if (rtid) rtid.addEventListener("click", resetTeslaRemembered);
     $("#profileSel").addEventListener("change", function () { setManualProfile(this.value); });
     $("#resetProfile").addEventListener("click", function () { resetProfileLayout(); });
     $("#copyDiag").addEventListener("click", copyDiagnostics);
@@ -2024,6 +2038,13 @@
     renderSettingsContent();
     toast("Calibration cleared");
   }
+  function resetTeslaRemembered() {
+    teslaRemembered = false;
+    try { localStorage.setItem("sevt.teslaRemembered", "0"); } catch (e) {}
+    if (devicePref === "auto") { applyActiveProfile(); if (state.view === "home") renderHome(); }
+    renderSettingsContent();
+    toast("Tesla identification reset");
+  }
   function resetProfileLayout() {
     delete layouts[activeProfile];
     save("sevt.layouts", layouts);
@@ -2037,29 +2058,54 @@
     var dpr = window.devicePixelRatio || 1;
     var w = window.innerWidth || document.documentElement.clientWidth;
     var h = window.innerHeight || document.documentElement.clientHeight;
+    var sw = (window.screen && window.screen.width) || 0;
+    var sh = (window.screen && window.screen.height) || 0;
+    var wOcc = sw > 0 ? Math.round((w / sw) * 100) : null;
+    var hOcc = sh > 0 ? Math.round((h / sh) * 100) : null;
     var board = $("#board");
+    var canvas = (board && board.clientWidth > 0) ? (board.clientWidth + "x" + board.clientHeight)
+      : (lastBoard.w > 0 ? (lastBoard.w + "x" + lastBoard.h + " (last measured)") : "Not currently visible");
     return {
       profile: activeProfile,
       autoDetected: detectProfile(),
+      presentation: (activeProfile === "tesla-fullscreen") ? "Expanded" : (activeProfile === "tesla-compact" ? "Compact" : (activeProfile.indexOf("mobile") === 0 ? "Mobile" : "Desktop/Tablet")),
       manualOverride: manualProfile,
       devicePref: devicePref,
+      deviceSource: deviceSource(),
+      teslaRemembered: teslaRemembered,
       why: profileWhy(),
       ads: adsEnabled,
       viewport: w + "x" + h,
       cssViewport: document.documentElement.clientWidth + "x" + document.documentElement.clientHeight,
-      screen: (window.screen ? window.screen.width + "x" + window.screen.height : "n/a"),
+      screen: (sw ? sw + "x" + sh : "n/a"),
+      widthOccupancy: wOcc != null ? wOcc + "%" : "n/a",
+      heightOccupancy: hOcc != null ? hOcc + "%" : "n/a",
       dpr: dpr,
       physicalEstimate: Math.round(w * dpr) + "x" + Math.round(h * dpr),
       orientation: (h > w ? "portrait" : "landscape"),
-      fullscreen: isFullscreenActive(),
-      canvas: board ? (board.clientWidth + "x" + board.clientHeight) : "n/a",
+      fullscreenApi: isFullscreenActive() ? "Active" : "Inactive",
+      canvas: canvas,
       ua: navigator.userAgent
     };
+  }
+  function deviceSource() {
+    if (devicePref === "tesla") return "Manual (Tesla)";
+    if (devicePref !== "auto") return "Manual (" + devicePref + ")";
+    if (teslaRemembered) return "Remembered Tesla (user-agent)";
+    return "Auto";
   }
   function profileWhy() {
     if (!adsEnabled) return "ADS disabled (baseline)";
     if (manualProfile !== "auto") return "Manual override";
-    if (devicePref === "tesla") return "Tesla device preference (" + (isFullscreenActive() ? "fullscreen" : "not fullscreen") + ")";
+    var isTesla = devicePref === "tesla" || (devicePref === "auto" && teslaRemembered);
+    if (isTesla) {
+      var w = window.innerWidth || document.documentElement.clientWidth;
+      var sw = (window.screen && window.screen.width) || 0;
+      var occ = sw > 0 ? Math.round((w / sw) * 100) : null;
+      if (occ != null) return "Tesla: width occupancy " + occ + "%";
+      return "Tesla device preference";
+    }
+    if (devicePref !== "auto") return "Manual device environment (" + devicePref + ")";
     return "Auto-detected from viewport";
   }
   function renderDiagnostics() {
@@ -2067,17 +2113,22 @@
     var r = diagnosticsReport();
     var rows = [
       ["Active profile", r.profile + (r.manualOverride !== "auto" ? " (manual)" : " (auto)")],
+      ["Presentation", r.presentation],
       ["Why selected", r.why],
       ["Auto-detected", r.autoDetected],
       ["Device pref", r.devicePref],
+      ["Device source", r.deviceSource],
+      ["Tesla remembered", r.teslaRemembered ? "Yes" : "No"],
       ["ADS", r.ads ? "On" : "Off"],
       ["Viewport (CSS)", r.viewport],
       ["CSS viewport", r.cssViewport],
       ["Screen", r.screen],
+      ["Width occupancy", r.widthOccupancy],
+      ["Height occupancy", r.heightOccupancy],
       ["Pixel ratio", r.dpr],
       ["Physical estimate", r.physicalEstimate],
       ["Orientation", r.orientation],
-      ["Fullscreen", r.fullscreen ? "Yes" : "No"],
+      ["Fullscreen API", r.fullscreenApi],
       ["Gadget canvas", r.canvas],
       ["Browser", r.ua]
     ];
@@ -2754,6 +2805,10 @@
       .then(function (d) { manifest = Array.isArray(d) ? d : (d.apps || []); })
       .catch(function () { manifest = []; });
     Promise.all([siteP, manifestP]).then(function () {
+      if (devicePref === "auto" && navigator.userAgent.indexOf("Tesla") !== -1) {
+        teslaRemembered = true;
+        try { localStorage.setItem("sevt.teslaRemembered", "1"); } catch (e) {}
+      }
       applyActiveProfile();
       if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
       else switchView("home");
