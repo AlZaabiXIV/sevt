@@ -42,12 +42,17 @@
   var ADS_PROFILES = ["tesla-fullscreen", "tesla-compact", "desktop", "tablet", "mobile-portrait", "mobile-landscape"];
   var adsEnabled = localStorage.getItem("sevt.ads") !== "0";
   var manualProfile = localStorage.getItem("sevt.profile") || "auto";
+  var devicePref = localStorage.getItem("sevt.device") || "auto";
   var activeProfile = "desktop";
+  var profileSettleTimer = null;
   var layouts = load("sevt.layouts", null);
   if (!layouts || typeof layouts !== "object" || Array.isArray(layouts)) {
     var _oldLayout = load("sevt.layout", null);
     layouts = {};
-    if (_oldLayout) layouts["desktop"] = _oldLayout;
+    if (_oldLayout) {
+      layouts["desktop"] = JSON.parse(JSON.stringify(_oldLayout));
+      layouts["tesla-fullscreen"] = JSON.parse(JSON.stringify(_oldLayout));
+    }
     save("sevt.layouts", layouts);
   }
   var layout = null; // active profile layout (resolved at boot)
@@ -90,6 +95,14 @@
     if (isFullscreenActive() && h >= 650) return "tesla-fullscreen";
     return "desktop";
   }
+  function migrateLegacyLayout(old) {
+    if (!old) return;
+    layouts = layouts || {};
+    if (!layouts["desktop"]) layouts["desktop"] = JSON.parse(JSON.stringify(old));
+    if (!layouts["tesla-fullscreen"]) layouts["tesla-fullscreen"] = JSON.parse(JSON.stringify(old));
+    save("sevt.layouts", layouts);
+    layout = layouts[activeProfile] || null;
+  }
   function buildDefaultLayout(bw, bh) {
     bw = bw || 1120; bh = bh || 520;
     var compact = bw < 900;
@@ -108,8 +121,13 @@
     };
   }
   function resolveActiveProfile() {
-    if (!adsEnabled) return window.innerWidth <= 820 ? "mobile-portrait" : "desktop";
+    if (!adsEnabled) return window.innerWidth <= 600 ? "mobile-portrait" : "desktop";
     if (manualProfile !== "auto" && ADS_PROFILES.indexOf(manualProfile) !== -1) return manualProfile;
+    if (devicePref === "tesla") {
+      var w = window.innerWidth || document.documentElement.clientWidth;
+      var h = window.innerHeight || document.documentElement.clientHeight;
+      return (isFullscreenActive() || (w >= 1000 && h >= 650)) ? "tesla-fullscreen" : "tesla-compact";
+    }
     return detectProfile();
   }
   function applyActiveProfile() {
@@ -131,11 +149,15 @@
     if (resizeRAF) cancelAnimationFrame(resizeRAF);
     resizeRAF = requestAnimationFrame(function () {
       resizeRAF = null;
-      var prev = activeProfile;
-      applyActiveProfile();
-      if (activeProfile !== prev && state.view === "home") renderHome();
-      else if (navMap) { try { navMap.invalidateSize(); } catch (e) {} }
+      if (navMap) { try { navMap.invalidateSize(); } catch (e) {} }
       renderDiagnostics();
+      clearTimeout(profileSettleTimer);
+      profileSettleTimer = setTimeout(function () {
+        var prev = activeProfile;
+        applyActiveProfile();
+        if (activeProfile !== prev && state.view === "home") renderHome();
+        renderDiagnostics();
+      }, 350);
     });
   }
 
@@ -1922,9 +1944,12 @@
   function renderDisplayTab(d) {
     var profileOpts = '<option value="auto"' + (manualProfile === "auto" ? " selected" : "") + '>Automatic</option>' +
       ADS_PROFILES.map(function (p) { return '<option value="' + p + '"' + (manualProfile === p ? " selected" : "") + '>' + profileLabel(p) + '</option>'; }).join("");
+    var deviceOpts = [["auto", "Automatic"], ["tesla", "Tesla browser"], ["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (devicePref === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
     var html = '<div class="panel">' + sh("Display & Layout") +
       '<div class="field"><label>Adaptive Display System</label><div style="display:flex;gap:10px"><button class="btn' + (adsEnabled ? " primary" : "") + '" id="adsOn">On</button><button class="btn' + (adsEnabled ? "" : " primary") + '" id="adsOff">Off</button></div></div>' +
-      '<div class="field"><label>Layout profile</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
+      '<div class="field"><label>Device environment</label><select class="input" id="deviceSel">' + deviceOpts + '</select><div style="color:var(--muted);font-size:.8rem;margin-top:6px">Choose "Tesla browser" once on the car so it auto-switches between Fullscreen and Compact. This stays on this device only.</div></div>' +
+      '<div class="field"><label>Layout profile (override)</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
       '<div class="field"><label>Active profile</label><div style="color:var(--muted)">' + profileLabel(activeProfile) + (manualProfile !== "auto" ? " (manual)" : " (auto)") + '</div></div>' +
       '<div style="display:flex;gap:10px;margin-top:4px"><button class="btn" id="resetProfile">Reset this profile layout</button></div>' +
       '<div class="panel" style="margin-top:16px;background:var(--bg2)">' + sh("Display diagnostics") + '<div id="diagBox" class="diag-box"></div>' +
@@ -1933,6 +1958,7 @@
     d.innerHTML = html;
     $("#adsOn").addEventListener("click", function () { setAdsEnabled(true); });
     $("#adsOff").addEventListener("click", function () { setAdsEnabled(false); });
+    $("#deviceSel").addEventListener("change", function () { setDevicePref(this.value); });
     $("#profileSel").addEventListener("change", function () { setManualProfile(this.value); });
     $("#resetProfile").addEventListener("click", function () { resetProfileLayout(); });
     $("#copyDiag").addEventListener("click", copyDiagnostics);
@@ -1954,7 +1980,13 @@
   function setManualProfile(p) {
     manualProfile = p;
     try { localStorage.setItem("sevt.profile", manualProfile); } catch (e) {}
-    if (sb && currentUser) saveSettings();
+    applyActiveProfile();
+    if (state.view === "home") renderHome();
+    renderSettingsContent();
+  }
+  function setDevicePref(p) {
+    devicePref = p;
+    try { localStorage.setItem("sevt.device", devicePref); } catch (e) {}
     applyActiveProfile();
     if (state.view === "home") renderHome();
     renderSettingsContent();
@@ -1977,6 +2009,8 @@
       profile: activeProfile,
       autoDetected: detectProfile(),
       manualOverride: manualProfile,
+      devicePref: devicePref,
+      why: profileWhy(),
       ads: adsEnabled,
       viewport: w + "x" + h,
       cssViewport: document.documentElement.clientWidth + "x" + document.documentElement.clientHeight,
@@ -1989,12 +2023,20 @@
       ua: navigator.userAgent
     };
   }
+  function profileWhy() {
+    if (!adsEnabled) return "ADS disabled (baseline)";
+    if (manualProfile !== "auto") return "Manual override";
+    if (devicePref === "tesla") return "Tesla device preference (" + (isFullscreenActive() ? "fullscreen" : "not fullscreen") + ")";
+    return "Auto-detected from viewport";
+  }
   function renderDiagnostics() {
     var box = $("#diagBox"); if (!box) return;
     var r = diagnosticsReport();
     var rows = [
       ["Active profile", r.profile + (r.manualOverride !== "auto" ? " (manual)" : " (auto)")],
+      ["Why selected", r.why],
       ["Auto-detected", r.autoDetected],
+      ["Device pref", r.devicePref],
       ["ADS", r.ads ? "On" : "Off"],
       ["Viewport (CSS)", r.viewport],
       ["CSS viewport", r.cssViewport],
@@ -2234,9 +2276,7 @@
     if (d.avatarShape) { avatarShape = d.avatarShape; try { localStorage.setItem("sevt.avatarShape", avatarShape); } catch (e) {} }
     if (d.emblem !== undefined) { activeEmblem = d.emblem || ""; try { localStorage.setItem("sevt.emblem", activeEmblem); } catch (e) {} }
     if (d.layouts) { layouts = d.layouts; save("sevt.layouts", layouts); layout = layouts[activeProfile] || null; }
-    else if (d.layout) { layouts = layouts || {}; layouts["desktop"] = d.layout; save("sevt.layouts", layouts); layout = layouts[activeProfile] || null; }
-    if (d.profile) { activeProfile = d.profile; }
-    if (d.manualProfile) { manualProfile = d.manualProfile; try { localStorage.setItem("sevt.profile", manualProfile); } catch (e) {} }
+    else if (d.layout) { migrateLegacyLayout(d.layout); }
     if (d.adsEnabled !== undefined) { adsEnabled = d.adsEnabled; try { localStorage.setItem("sevt.ads", adsEnabled ? "1" : "0"); } catch (e) {} }
     if (d.hiddenDefaults) { hiddenDefaults = d.hiddenDefaults; try { localStorage.setItem("sevt.hiddenDefaults", JSON.stringify(hiddenDefaults)); } catch (e) {} }
     if (d.gadgets) { gadgetPrefs = d.gadgets; try { localStorage.setItem("sevt.gadgets", JSON.stringify(gadgetPrefs)); } catch (e) {} }
@@ -2280,7 +2320,7 @@
   function saveSettings() {
     if (sb && currentUser) {
       lastLocalSave = Date.now();
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layouts: layouts, profile: activeProfile, manualProfile: manualProfile, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
+      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layouts: layouts, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
       sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
     }
   }
