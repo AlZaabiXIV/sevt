@@ -1,0 +1,74 @@
+# SEVT Account Synchronization System (SASS)
+
+Revision: Part 01 / Gate B.4. Applies to the SEVT site (`index.html` + `src/main.js`) and the Supabase backend described in `supabase/schema.sql` and `supabase/migrations/0002_account_sync.sql`.
+
+## 1. Purpose
+
+Make SEVT a genuine account-based platform: signing in on any device restores the account's saved preferences and ADS layouts; changes save automatically; other signed-in devices update live. Browser storage is a cache, not the source of truth.
+
+## 2. Synchronization categories
+
+| Category | Examples | Storage | Syncs? |
+|---|---|---|---|
+| Universal account preferences | theme, timeFormat (12/24h), avatar size/shape, speed/temp units, emblem, AI provider/model (not key), My Sites collection/order, media shortcuts, adsEnabled, gadgets visible set | `user_settings.data` (field-merged) | **Yes, all devices** |
+| ADS profile layouts | gadget positions/sizes/visibility per display profile | `user_settings.data.layouts[profileId]` | **Yes, per profile** |
+| Physical-device-specific | devicePref, manualProfile, teslaCal, teslaRemembered, current viewport/screen, fullscreen state, GPS location, mic/location permissions, AI API key (`sevt.ai.apiKey`) | localStorage only | No |
+| Transient | loading/syncing status, pending patch, rev, sockets | memory | No |
+| Sensitive | Supabase session (JWT), Plex token (bridge server-side) | Supabase auth storage / bridge | Never uploaded by this system |
+
+"Account + ADS profile = saved homepage layout" (not account = one layout, not device = unrelated layout).
+
+## 3. Root causes identified and corrected
+
+Investigated in `website/src/main.js` (no speculative SQL-only fix):
+
+1. **Silent failure swallowed the symptom.** `loadSettings()` was `select("data")… .catch(function(){})`. Any RLS/column/network error left local defaults and gave no signal — the second device looked "never configured". → Now uses `hydrateAccount()` which surfaces `r.error`, sets sync status **error**, and shows a toast + diagnostics.
+2. **Cloud hydration never re-rendered the UI.** `applySettingsData()` changed variables but did not re-render, so a fresh device kept the default/blank layout until navigation. → `hydrateAccount()` calls `applyActiveProfile()` then `renderHome()`/`renderSettings()`.
+3. **Full-object upsert clobbered concurrent devices.** `saveSettings()` uploaded the entire `data` blob from one device; a theme change on A and a clock change on B caused one to be lost. → `saveSettings()` now computes a **field-level diff** (`computePatch`) and merges onto the latest cloud row (`mergeData`), with per-profile layout keys.
+4. **Local defaults could overwrite cloud before hydration.** `applyTheme()` called `saveSettings()`. → a **hydration gate** (`syncState.hydrated`) + `suppressSave` block all uploads until cloud data is loaded.
+5. **`custom_sites` never persisted.** `addSite` inserted `{name,url}` without the NOT NULL `user_id`, failing RLS/NOT-NULL. → inserts `user_id: currentUser.id`; `loadSites` filters by user.
+6. **Missing DB grants / `rev` column / realtime.** Provided in `supabase/migrations/0002_account_sync.sql` (idempotent, non-destructive, RLS kept enabled).
+7. **Realtime had no reconnect and could drop updates.** → subscribe status callback + `scheduleReconnect()`, and `reconcileFromCloud()` on (re)connect, `online`, and tab-visible.
+8. **No conflict guard.** → server-managed `rev` with optimistic CAS (`update … where rev = :expected`), retry on conflict, and a `noRev` fallback for older DBs.
+9. **Account leakage risk.** Local storage held the last account's config; a second account on the same browser could inherit it. → `sevt.lastAccountId` guard: seeding from local only for the first account on a device; a different account starts from defaults (its cloud settings load if they exist).
+
+## 4. Data model
+
+`public.user_settings(user_id uuid PK, data jsonb, rev integer, updated_at timestamptz)` — one row per user.
+`data` keys: `theme, ai(provider/model/baseUrl; apiKey device-local), timeFormat, speedUnit, tempUnit, avatarSize, avatarShape, emblem, layouts{profileId: {gadgetId:{x,y,w,h}}}, adsEnabled, hiddenDefaults, gadgets, aiGadgetMode, linkOrder, bigBubble`.
+`rev` increments on each write; clients use it for CAS.
+`public.custom_sites(id, user_id, name, url)`; `public.profiles(id, username, email, avatar, birthday)`.
+
+## 5. Initialization lifecycle
+
+1. create Supabase client; 2. `getSession()` / `onAuthStateChange`; 3. resolve `currentUser.id`; 4. `loadProfile()`; 5. `hydrateAccount()` (load `user_settings.data`); 6. resolve `activeProfile` (ADS); 7. `applySettingsData` (suppressed saves); 8. `applyActiveProfile()` + render; 9. enable saving (`hydrated=true`); 10. subscribe realtime + nav, reconcile.
+
+Existing accounts with no cloud row are **seeded from their current local config** (preserves the owner's desktop arrangement). Two different accounts are isolated by `lastAccountId`.
+
+## 6. Automatic saving, conflict resolution, offline
+
+- Every setter calls `saveSettings()`; a diff vs `lastSynced` becomes a pending patch, flushed after a 600 ms debounce.
+- Flush: read latest row → merge this device's changed keys → `update … eq(rev)`; on 0 rows, retry (up to 4) with a fresh read. Different keys on different devices are preserved; same key = last writer.
+- Writes are **not** attempted before hydration; errors set status `error` (never a false "Synced") and retry with exponential backoff (≤30 s).
+- Offline changes stay in `pending` and flush on reconnect/`online`.
+- Realtime applies remote `data`, preserving unsaved local pending keys, and ignores own echoes by `rev`.
+
+## 7. Theme button
+
+The redundant header theme icon (`#themeBtn`) was removed (markup + listener). Theme selection remains via **Settings → Themes** and the **account menu → Themes**, and participates in synchronization.
+
+## 8. Database migration (owner action)
+
+Previous SQL attempts did not fix the experience because the client also needed the code fixes above, and because `rev`, grants and realtime were missing. Run `supabase/migrations/0002_account_sync.sql` in Supabase → SQL Editor (idempotent). It: adds `rev`, grants to `authenticated`, ensures RLS, and adds realtime publication. Verify with the queries at the bottom of that file. No data is dropped; RLS is never disabled; no service-role key is used client-side.
+
+## 9. Verification
+
+- **Mock two-context test** (`tests/account-sync-test.mjs`): two isolated Chrome profiles share an in-memory mock Supabase REST backend. Verified: seed, cross-device hydrate + render (theme/clock/avatar/layout), desktop vs tesla-compact layout independence, concurrent independent field changes preserved, realtime apply, failed-write status + retry, no feedback loop, account isolation, session restore, sites hydrate, 11-viewport regression (no overflow, no theme button).
+- **Not verified here (owner-dependent):** the real Supabase project, real multi-device hardware, email verification, password reset round-trip, and Realtime over the live websocket. These require the owner's account/DB and are reported separately in the Gate B.4 PDF.
+
+## 10. Known limitations
+
+- Real Supabase persistence and Realtime are not exercised by the mock test; the SQL migration must be applied for `rev`/grants.
+- Concurrent edits to the *same* field resolve to last-writer (documented; independent fields are preserved).
+- A one-time "import local vs cloud" chooser is not built; seeding is automatic for the first account on a device (the owner's case) and cloud data always wins when present.
+- Uploaded avatars are stored as downscaled JPEG data URLs in `profiles.avatar` (syncs; size-limited).

@@ -71,6 +71,16 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | BRAND3 | Enlarge SEVT (~120×40→210×70) and PLEXLA (~93×30→186×60) horizontal logos | 01.8A | Complete — responsive sizing, aspect preserved | Verified (BS01–BS05) | — |
 | BRAND3-TILE | Full-surface PLEXLA SEVT-Media tile (approved icon IS the button, 128px, no plate/wrapper) | 01.8A | Complete — trimmed square derivative + transparent tile | Verified (BS06–BS10) | — |
 
+## Gate B.4 — Account Synchronization & Authentication Reliability (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| SYNC | SASS cross-device sync: hydrate-gate, field-level diff + merge, rev CAS, realtime + reconnect, offline retry, diagnostics/status | 01.8A | Complete | Verified — mock 2-context (28 checks) | real Supabase / multi-device = owner |
+| SYNC-ISO | Account isolation (lastAccountId guard; no cross-account local leak) | 01.8A | Complete | Verified (mock) | — |
+| SYNC-SQL | `supabase/migrations/0002_account_sync.sql` (rev column, grants, realtime; RLS kept) | 01.8A | Provided (idempotent) | Not applied to live DB | owner runs in SQL Editor |
+| SYNC-SITES | custom_sites insert includes user_id (was failing NOT NULL/RLS) | 01.8A | Complete | Verified (mock) | — |
+| THEMEBTN | Removed redundant header theme button (Settings + account menu remain) | 01.8A | Complete | Verified | — |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

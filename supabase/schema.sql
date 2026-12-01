@@ -58,9 +58,11 @@ create policy "custom_sites_update_own" on public.custom_sites
 create table if not exists public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
   data jsonb not null default '{}'::jsonb,
+  rev integer not null default 0,
   updated_at timestamptz not null default now()
 );
 
+alter table public.user_settings add column if not exists rev integer not null default 0;
 alter table public.user_settings enable row level security;
 
 drop policy if exists "user_settings_select_own" on public.user_settings;
@@ -74,6 +76,11 @@ create policy "user_settings_insert_own" on public.user_settings
 drop policy if exists "user_settings_update_own" on public.user_settings;
 create policy "user_settings_update_own" on public.user_settings
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+grant usage on schema public to authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.custom_sites to authenticated;
+grant select, insert, update, delete on public.user_settings to authenticated;
 
 -- ---------- AUTO-CREATE PROFILE ON SIGN-UP ----------
 create or replace function public.sevt_handle_new_user()

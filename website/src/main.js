@@ -2139,6 +2139,19 @@
       ["Gadget canvas", r.canvas],
       ["Browser", r.ua]
     ];
+    var sd = syncDiagnostics();
+    rows.push(["— Account sync —", ""]);
+    rows.push(["Sync status", sd.status]);
+    rows.push(["Auth", sd.auth]);
+    rows.push(["Realtime", sd.realtime]);
+    rows.push(["Hydrated", sd.hydrated ? "Yes" : "No"]);
+    rows.push(["Pending changes", String(sd.pending)]);
+    rows.push(["Revision", String(sd.rev)]);
+    rows.push(["Last retrieve", sd.lastRetrieve]);
+    rows.push(["Last save", sd.lastSave]);
+    rows.push(["Migration", sd.migration]);
+    rows.push(["Saved layout profiles", (sd.savedProfiles || []).join(", ") || "-"]);
+    rows.push(["Last sync error", sd.lastError]);
     box.innerHTML = '<table class="diag-table">' + rows.map(function (row) { return '<tr><td>' + esc(row[0]) + '</td><td>' + esc(row[1]) + '</td></tr>'; }).join("") + '</table>';
   }
   function copyDiagnostics() {
@@ -2295,6 +2308,237 @@
   /* ---------- Account / Supabase ---------- */
   var currentProfile = null;
 
+  /* ============================================================
+     SEVT Account Synchronization System (SASS)
+     - Universal preferences: user_settings.data (field-merged per key)
+     - ADS layouts: user_settings.data.layouts keyed by display profile
+     - Hydration gate prevents local defaults overwriting cloud data
+     - Field-level diff + rev optimistic locking prevents cross-device clobber
+     ============================================================ */
+  var syncState = {
+    hydrated: false, hydrating: false, flushing: false, dirtyDuringFlush: false,
+    suppressSave: false, lastRetrieve: 0, lastSave: 0, lastError: "", pending: {},
+    lastSynced: null, rev: 0, status: "guest", realtime: "off", retries: 0,
+    migration: "none", resubscribing: false, _hp: null
+  };
+  var _flushTimer = null, _retryTimer = null, _reconnectTimer = null;
+
+  function buildDataFromState() {
+    return {
+      theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit,
+      tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem,
+      layouts: layouts || {}, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults || [],
+      gadgets: gadgetPrefs || {}, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder || [],
+      bigBubble: bigBubbleEnabled
+    };
+  }
+  function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
+  function computePatch(prev, cur) {
+    prev = prev || {}; var patch = {};
+    Object.keys(cur).forEach(function (k) {
+      if (k === "layouts") {
+        var cl = cur.layouts || {}, pv = prev.layouts || {}, pl = {}, changed = false;
+        Object.keys(cl).forEach(function (p) { if (!_eq(cl[p], pv[p])) { pl[p] = cl[p]; changed = true; } });
+        Object.keys(pv).forEach(function (p) { if (!(p in cl)) { pl[p] = null; changed = true; } });
+        if (changed) patch.layouts = pl;
+      } else if (!_eq(cur[k], prev[k])) { patch[k] = cur[k]; }
+    });
+    return patch;
+  }
+  function mergeData(base, patch) {
+    var out = Object.assign({}, base || {});
+    Object.keys(patch || {}).forEach(function (k) {
+      if (k === "layouts") {
+        out.layouts = Object.assign({}, (base && base.layouts) || {});
+        var pl = patch.layouts || {};
+        Object.keys(pl).forEach(function (pp) { if (pl[pp] === null) delete out.layouts[pp]; else out.layouts[pp] = pl[pp]; });
+      } else { out[k] = patch[k]; }
+    });
+    return out;
+  }
+  function mergePatch(dst, src) {
+    var out = Object.assign({}, dst || {});
+    Object.keys(src || {}).forEach(function (k) {
+      if (k === "layouts" && out.layouts && src.layouts) out.layouts = Object.assign({}, out.layouts, src.layouts);
+      else out[k] = src[k];
+    });
+    return out;
+  }
+  function syncSetStatus(st) { syncState.status = st; renderSyncStatus(); }
+  function syncPendingCount() { return syncState.pending ? Object.keys(syncState.pending).length : 0; }
+
+  function resetLocalPrefsToDefaults() {
+    currentTheme = "default";
+    try { localStorage.setItem("sevt.theme", "default"); } catch (e) {}
+    var _t = THEMES.filter(function (x) { return x.id === "default"; })[0] || THEMES[0];
+    var _r = document.documentElement;
+    Object.keys(_t.vars).forEach(function (k) { _r.style.setProperty(k, _t.vars[k]); });
+    if (typeof renderBrand === "function") renderBrand();
+    aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" }; save(LS_AI, aiCfg);
+    timeFormat = "24h"; speedUnit = "kmh"; tempUnit = "C"; avatarSize = "medium"; avatarShape = "circle"; activeEmblem = "";
+    try { localStorage.setItem("sevt.timeFormat", "24h"); localStorage.setItem("sevt.speedUnit", "kmh"); localStorage.setItem("sevt.tempUnit", "C"); localStorage.setItem("sevt.avatarSize", "medium"); localStorage.setItem("sevt.avatarShape", "circle"); localStorage.removeItem("sevt.emblem"); } catch (e) {}
+    layouts = {}; layout = null; save("sevt.layouts", layouts);
+    adsEnabled = true; hiddenDefaults = []; gadgetPrefs = null; aiGadgetMode = "chat"; linkOrder = null; bigBubbleEnabled = true; manualProfile = "auto"; devicePref = "auto";
+    try { localStorage.setItem("sevt.ads", "1"); localStorage.removeItem("sevt.hiddenDefaults"); localStorage.removeItem("sevt.gadgets"); localStorage.setItem("sevt.aiGadgetMode", "chat"); localStorage.removeItem("sevt.linkOrder"); localStorage.setItem("sevt.bigBubble", "1"); localStorage.setItem("sevt.profile", "auto"); localStorage.setItem("sevt.device", "auto"); } catch (e) {}
+    customSites = []; save(LS_SITES, customSites);
+    applyActiveProfile(); if (state.view === "home") renderHome();
+  }
+
+  function hydrateAccount() {
+    if (!sb || !currentUser) { syncState.hydrated = false; syncSetStatus("guest"); return Promise.resolve(); }
+    if (syncState.hydrating) return syncState._hp || Promise.resolve();
+    syncState.hydrating = true; syncSetStatus("syncing");
+    var p = sb.from("user_settings").select("data,rev").eq("user_id", currentUser.id).maybeSingle().then(function (r) {
+      if (r.error) {
+        return sb.from("user_settings").select("data").eq("user_id", currentUser.id).maybeSingle().then(function (r2) {
+          if (r2.error) throw r2.error;
+          return { row: r2.data, rev: undefined, noRev: true };
+        });
+      }
+      return { row: r.data, rev: r.data ? r.data.rev : undefined, noRev: false };
+    }).then(function (res) {
+      var row = res.row, cloud = (row && row.data) || null;
+      syncState._noRev = !!res.noRev;
+      if (cloud && typeof cloud === "object" && Object.keys(cloud).length) {
+        syncState.suppressSave = true;
+        applySettingsData(cloud);
+        syncState.suppressSave = false;
+        syncState.lastSynced = cloud;
+        syncState.rev = (typeof res.rev === "number") ? res.rev : (syncState.rev || 0);
+        syncState.migration = "loaded-cloud";
+        syncSetStatus("synced");
+      } else {
+        var lastAcc = null; try { lastAcc = localStorage.getItem("sevt.lastAccountId"); } catch (e) {}
+        if (lastAcc && lastAcc !== currentUser.id) {
+          // A different account previously used this device: never import its local config into this account.
+          syncState.suppressSave = true; resetLocalPrefsToDefaults(); syncState.suppressSave = false;
+          syncState.lastSynced = {}; syncState.rev = 0; syncState.migration = "new-account-defaults"; syncState.hydrated = true;
+        } else {
+          // First time this account is used on this device: seed from the current local configuration (preserve owner's setup).
+          syncState.lastSynced = {}; syncState.rev = 0; syncState.migration = "seeded-local"; syncState.hydrated = true; saveSettings();
+        }
+      }
+      syncState.lastRetrieve = Date.now();
+      try { localStorage.setItem("sevt.lastAccountId", currentUser.id); } catch (e) {}
+      syncState.hydrated = true;
+      applyActiveProfile();
+      if (state.view === "home") renderHome(); else if (state.view === "settings") renderSettings();
+      updateAuthUI();
+      renderSyncStatus();
+    }).catch(function (e) {
+      syncState.lastError = (e && e.message) || String(e);
+      syncState.hydrated = true;
+      syncState.migration = "local-only (cloud read failed)";
+      syncSetStatus("error");
+    }).then(function () { syncState.hydrating = false; syncState._hp = null; });
+    syncState._hp = p;
+    return p;
+  }
+
+  function scheduleFlush(delay) { clearTimeout(_flushTimer); _flushTimer = setTimeout(flushPatch, delay == null ? 600 : delay); }
+
+  function pushMerged(patch, attempt, noRev) {
+    var sel = noRev ? "data" : "data,rev";
+    return sb.from("user_settings").select(sel).eq("user_id", currentUser.id).maybeSingle().then(function (r) {
+      if (r.error && !noRev) { return pushMerged(patch, attempt, true); }
+      if (r.error) throw r.error;
+      var row = r.data;
+      var latest = (row && row.data) || {};
+      var rev = (row && typeof row.rev === "number") ? row.rev : null;
+      var merged = mergeData(latest, patch);
+      var ts = new Date().toISOString();
+      if (!row) {
+        return sb.from("user_settings").insert({ user_id: currentUser.id, data: merged, rev: 1, updated_at: ts }).select().then(function (w) {
+          if (w.error) throw w.error; return { data: merged, rev: 1 };
+        });
+      }
+      if (noRev) {
+        return sb.from("user_settings").upsert({ user_id: currentUser.id, data: merged, updated_at: ts }, { onConflict: "user_id" }).then(function (w) {
+          if (w.error) throw w.error; return { data: merged, rev: null };
+        });
+      }
+      return sb.from("user_settings").update({ data: merged, rev: rev + 1, updated_at: ts }).eq("user_id", currentUser.id).eq("rev", rev).select().then(function (w) {
+        if (w.error) throw w.error;
+        if (!w.data || !w.data.length) { if (attempt < 4) return pushMerged(patch, attempt + 1, noRev); throw new Error("Concurrent settings update; retrying."); }
+        return { data: merged, rev: rev + 1 };
+      });
+    });
+  }
+
+  function flushPatch() {
+    if (!sb || !currentUser || !syncState.hydrated) return;
+    if (syncState.flushing) { syncState.dirtyDuringFlush = true; return; }
+    var patch = syncState.pending;
+    if (!patch || !Object.keys(patch).length) { if (syncState.status === "pending") syncSetStatus("synced"); return; }
+    syncState.flushing = true; syncState.pending = {}; syncSetStatus("syncing");
+    lastLocalSave = Date.now();
+    pushMerged(patch, 0, false).then(function (res) {
+      syncState.lastSynced = res.data;
+      if (res.rev != null) syncState.rev = res.rev;
+      syncState.lastSave = Date.now(); syncState.lastError = ""; syncState.retries = 0;
+      syncSetStatus("synced");
+    }).catch(function (e) {
+      syncState.pending = mergePatch(patch, syncState.pending);
+      syncState.lastError = (e && e.message) || String(e);
+      syncState.retries++;
+      syncSetStatus("error");
+      clearTimeout(_retryTimer);
+      _retryTimer = setTimeout(flushPatch, Math.min(30000, 1500 * Math.pow(2, syncState.retries)));
+    }).then(function () {
+      syncState.flushing = false;
+      if (syncState.dirtyDuringFlush) { syncState.dirtyDuringFlush = false; scheduleFlush(300); }
+    });
+  }
+
+  function reconcileFromCloud() {
+    if (!sb || !currentUser || !syncState.hydrated) return Promise.resolve();
+    return sb.from("user_settings").select("data,rev").eq("user_id", currentUser.id).maybeSingle().then(function (r) {
+      if (r.error || !r.data || !r.data.data) return;
+      var rev = typeof r.data.rev === "number" ? r.data.rev : null;
+      if (rev != null && rev <= syncState.rev) return;
+      var view = mergeData(r.data.data, syncState.pending);
+      syncState.suppressSave = true; applySettingsData(view); syncState.suppressSave = false;
+      syncState.lastSynced = r.data.data; if (rev != null) syncState.rev = rev;
+      applyActiveProfile();
+      if (state.view === "home") renderHome(); else if (state.view === "settings") renderSettings();
+      syncSetStatus(syncPendingCount() ? "pending" : "synced");
+    }).catch(function () {});
+  }
+  function syncNow() {
+    if (!sb || !currentUser) { toast("Sign in to sync"); return; }
+    syncSetStatus("syncing");
+    reconcileFromCloud().then(function () { if (syncPendingCount()) flushPatch(); else syncSetStatus("synced"); });
+  }
+  function resetSyncSession() {
+    unsubscribeLiveSync();
+    syncState.hydrated = false; syncState.hydrating = false; syncState.flushing = false;
+    syncState.dirtyDuringFlush = false; syncState.pending = {}; syncState.lastSynced = null;
+    syncState.rev = 0; syncState.lastError = ""; syncState.migration = "none"; syncState.realtime = "off";
+    syncSetStatus("guest");
+  }
+  function syncDiagnostics() {
+    return {
+      auth: currentUser ? "signed-in" : "guest",
+      account: currentUser ? (currentUser.email || currentUser.id) : "-",
+      profile: activeProfile, status: syncState.status, realtime: syncState.realtime,
+      hydrated: syncState.hydrated, pending: syncPendingCount(), rev: syncState.rev,
+      lastRetrieve: syncState.lastRetrieve ? new Date(syncState.lastRetrieve).toLocaleTimeString() : "-",
+      lastSave: syncState.lastSave ? new Date(syncState.lastSave).toLocaleTimeString() : "-",
+      lastError: syncState.lastError || "none", migration: syncState.migration,
+      savedProfiles: Object.keys(layouts || {})
+    };
+  }
+  function renderSyncStatus() {
+    var el = $("#syncStatusLine");
+    if (el) {
+      var map = { guest: "Sign in to sync", synced: "Synced", syncing: "Synchronizing…", pending: "Changes pending", error: "Sync failed", offline: "Offline" };
+      el.textContent = map[syncState.status] || syncState.status;
+      el.setAttribute("data-sync", syncState.status);
+    }
+    var box = $("#diagBox");
+    if (box && state.view === "settings" && settingsTab === "display") renderDiagnostics();
+  }
+
   function initSupabase() {
     if (window.supabase && window.supabase.createClient) {
       try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { persistSession: true, autoRefreshToken: true }); } catch (e) { sb = null; }
@@ -2303,19 +2547,31 @@
     applyTheme(currentTheme);
     if (sb) {
       sb.auth.onAuthStateChange(function (event, session) {
+        var prevId = currentUser ? currentUser.id : null;
         currentUser = session && session.user ? session.user : null;
         updateAuthUI();
-        loadProfile();
-        loadSettings();
-        loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
-        if (currentUser) { subscribeNav(); subscribeLiveSync(); } else { unsubscribeNav(); unsubscribeLiveSync(); }
+        if (!currentUser) { resetSyncSession(); unsubscribeNav(); return; }
+        if (prevId !== currentUser.id) { syncState.hydrated = false; syncState.pending = {}; syncState.lastSynced = null; syncState.rev = 0; }
+        updateAuthUI();
+        loadProfile().then(function () {
+          hydrateAccount().then(function () {
+            loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
+            subscribeNav(); subscribeLiveSync();
+          });
+        });
       });
+      window.addEventListener("online", function () { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) reconcileFromCloud(); });
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
         updateAuthUI();
-        if (currentUser) { subscribeNav(); subscribeLiveSync(); } else { unsubscribeNav(); unsubscribeLiveSync(); }
-        return Promise.all([loadProfile(), loadSettings(), loadSites()]);
-      }).catch(function () { currentUser = null; updateAuthUI(); return loadSites(); });
+        if (currentUser) {
+          loadProfile();
+          return hydrateAccount().then(function () { subscribeNav(); subscribeLiveSync(); loadSites(); });
+        }
+        resetSyncSession();
+        return loadSites();
+      }).catch(function () { currentUser = null; updateAuthUI(); resetSyncSession(); return loadSites(); });
     }
     updateAuthUI();
     return loadSites();
@@ -2376,48 +2632,62 @@
     if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
     updateAuthUI();
   }
-  function loadSettings() {
-    if (sb && currentUser) {
-      return sb.from("user_settings").select("data").eq("user_id", currentUser.id).maybeSingle().then(function (r) {
-        applySettingsData((r.data && r.data.data) || {});
-      }).catch(function () {});
-    }
-    return Promise.resolve();
-  }
+  function loadSettings() { return hydrateAccount(); }
   function subscribeLiveSync() {
     if (!sb || !currentUser) return;
     unsubscribeLiveSync();
-    settingsChannel = sb.channel("sevt-settings-" + currentUser.id)
-      .on("postgres_changes", { event: "*", schema: "public", table: "user_settings", filter: "user_id=eq." + currentUser.id }, onSettingsRealtime)
-      .subscribe();
-    sitesChannel = sb.channel("sevt-sites-" + currentUser.id)
-      .on("postgres_changes", { event: "*", schema: "public", table: "custom_sites", filter: "user_id=eq." + currentUser.id }, onSitesRealtime)
-      .subscribe();
+    try {
+      settingsChannel = sb.channel("sevt-settings-" + currentUser.id)
+        .on("postgres_changes", { event: "*", schema: "public", table: "user_settings", filter: "user_id=eq." + currentUser.id }, onSettingsRealtime)
+        .subscribe(function (status) {
+          if (status === "SUBSCRIBED") { syncState.realtime = "live"; syncState.resubscribing = false; renderSyncStatus(); reconcileFromCloud(); }
+          else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") { syncState.realtime = "down"; renderSyncStatus(); scheduleReconnect(); }
+        });
+      sitesChannel = sb.channel("sevt-sites-" + currentUser.id)
+        .on("postgres_changes", { event: "*", schema: "public", table: "custom_sites", filter: "user_id=eq." + currentUser.id }, onSitesRealtime)
+        .subscribe();
+    } catch (e) { syncState.realtime = "error"; scheduleReconnect(); }
+  }
+  function scheduleReconnect() {
+    if (!sb || !currentUser || syncState.resubscribing) return;
+    syncState.resubscribing = true;
+    clearTimeout(_reconnectTimer);
+    _reconnectTimer = setTimeout(function () { syncState.resubscribing = false; if (sb && currentUser) subscribeLiveSync(); }, 4000);
   }
   function unsubscribeLiveSync() {
     if (settingsChannel) { try { sb.removeChannel(settingsChannel); } catch (e) {} settingsChannel = null; }
     if (sitesChannel) { try { sb.removeChannel(sitesChannel); } catch (e) {} sitesChannel = null; }
   }
   function onSettingsRealtime(payload) {
-    if (Date.now() - lastLocalSave < 800) return;
-    applySettingsData(payload.new && payload.new.data ? payload.new.data : {});
-    if (state.view === "home") renderHome();
-    else if (state.view === "settings") renderSettings();
+    if (!payload || !payload.new || !syncState.hydrated) return;
+    var rev = typeof payload.new.rev === "number" ? payload.new.rev : null;
+    if (rev != null && rev <= syncState.rev) return; // our own echo or stale
+    var remote = payload.new.data || {};
+    var view = mergeData(remote, syncState.pending); // preserve unsaved local edits
+    syncState.suppressSave = true;
+    applySettingsData(view);
+    syncState.suppressSave = false;
+    syncState.lastSynced = remote;
+    if (rev != null) syncState.rev = rev;
+    applyActiveProfile();
+    if (state.view === "home") renderHome(); else if (state.view === "settings") renderSettings();
+    if (!syncPendingCount()) syncSetStatus("synced");
   }
   function onSitesRealtime() {
     if (Date.now() - lastLocalSave < 800) return;
     loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
   }
   function saveSettings() {
-    if (sb && currentUser) {
-      lastLocalSave = Date.now();
-      var data = { theme: currentTheme, ai: aiCfg, timeFormat: timeFormat, speedUnit: speedUnit, tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem, layouts: layouts, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults, gadgets: gadgetPrefs, aiGadgetMode: aiGadgetMode, linkOrder: linkOrder, bigBubble: bigBubbleEnabled };
-      sb.from("user_settings").upsert({ user_id: currentUser.id, data: data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).then(function () {});
-    }
+    if (!sb || !currentUser) return;
+    if (syncState.suppressSave) return;
+    if (!syncState.hydrated) { syncSetStatus(syncState.hydrating ? "syncing" : "pending"); return; } // never upload local defaults before hydration
+    var patch = computePatch(syncState.lastSynced || {}, buildDataFromState());
+    if (Object.keys(patch).length) syncState.pending = mergePatch(syncState.pending, patch);
+    if (syncPendingCount()) { syncSetStatus("pending"); scheduleFlush(); }
   }
   function loadSites() {
     if (sb && currentUser) {
-      return sb.from("custom_sites").select("id,name,url").order("name").then(function (r) {
+      return sb.from("custom_sites").select("id,name,url").eq("user_id", currentUser.id).order("name").then(function (r) {
         if (r.error) { customSites = load(LS_SITES, []); return; }
         customSites = (r.data || []).map(function (s) { return { id: s.id, name: s.name, url: s.url }; });
         save(LS_SITES, customSites);
@@ -2431,7 +2701,7 @@
     customSites.push(entry);
     lastLocalSave = Date.now();
     if (sb && currentUser) {
-      sb.from("custom_sites").insert({ name: name, url: url }).then(function (r) {
+      sb.from("custom_sites").insert({ user_id: currentUser.id, name: name, url: url }).then(function (r) {
         if (r.error) { toast("Saved locally only: " + r.error.message); }
         else { if (r.data && r.data[0]) entry.id = r.data[0].id; toast("Site added"); }
       }).catch(function () { toast("Saved locally only"); });
@@ -2454,7 +2724,6 @@
   }
 
   function wireAuthUI() {
-    var th = $("#themeBtn"); if (th) th.addEventListener("click", openTheme);
     var tc = $("#themeClose"); if (tc) tc.addEventListener("click", function () { $("#themeModal").hidden = true; });
     var tm = $("#themeModal"); if (tm) tm.addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     var aiB = $("#aiBtn"); if (aiB) aiB.addEventListener("click", function () { switchView("assistant"); });
@@ -2599,12 +2868,14 @@
     var avHtml = avatarHtml(av);
     m.innerHTML =
       '<div class="acct-menu-head"><div class="avatar-big">' + avHtml + '</div><div class="meta"><div class="n">' + esc(name) + '</div><div class="e">' + esc(currentUser.email || "") + '</div></div></div>' +
+      '<div id="syncStatusLine" class="sync-line"></div>' +
       '<button type="button" data-act="profile">Profile</button>' +
       '<button type="button" data-act="themes">Themes</button>' +
       '<button type="button" data-act="settings">Settings</button>' +
+      '<button type="button" data-act="syncnow">Sync now</button>' +
       '<div class="sep"></div>' +
       '<button type="button" data-act="signout" class="danger">Sign out</button>';
-    m.hidden = false;
+    m.hidden = false; renderSyncStatus();
     var b = $("#accountBtn");
     if (b) {
       var r = b.getBoundingClientRect();
@@ -2620,7 +2891,8 @@
         if (act === "profile") goToProfile();
         else if (act === "themes") openTheme();
         else if (act === "settings") switchView("settings");
-        else if (act === "signout") { if (sb) sb.auth.signOut(); toast("Signed out"); }
+        else if (act === "syncnow") syncNow();
+        else if (act === "signout") { resetSyncSession(); if (sb) sb.auth.signOut(); toast("Signed out"); }
       });
     });
   }
