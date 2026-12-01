@@ -451,28 +451,59 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function fetchAll(type, opts) {
     opts = opts || {};
     var libs = state.libs.filter(function (l) { return l.type === type; });
-    if (!libs.length) return Promise.resolve([]);
+    if (!libs.length) return Promise.resolve({ status: "empty", items: [], error: null });
     return Promise.all(libs.map(function (l) {
       var url = "/library/sections/" + l.key + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40) + (opts.type ? "&type=" + opts.type : "");
-      return api(url).then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; }).catch(function () { return []; });
-    })).then(function (arr) { return arr.reduce(function (a, b) { return a.concat(b); }, []); });
+      return pmde(url).then(function (res) {
+        if (res.status === "ok") return { status: "ok", items: (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [], error: null };
+        return { status: res.status, items: [], error: res.error };
+      });
+    })).then(function (arr) {
+      var items = [], err = null, status = "empty";
+      arr.forEach(function (r) {
+        if (r.status === "ok") { items = items.concat(r.items); if (status === "empty") status = "ok"; }
+        else if (r.status !== "empty") { err = r.error; status = r.status; }
+      });
+      if (items.length) return { status: "ok", items: items, error: null };
+      if (err) return { status: status, items: [], error: err };
+      return { status: "empty", items: [], error: null };
+    });
+  }
+  function fetchLib(libKey, opts) {
+    opts = opts || {};
+    var url = "/library/sections/" + libKey + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40);
+    return pmde(url).then(function (res) {
+      if (res.status === "ok") return { status: "ok", items: (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [], error: null };
+      return { status: res.status, items: [], error: res.error };
+    });
+  }
+  function errMsg(status, error) {
+    switch (status) {
+      case "network": return "Couldn't load this section. Check your connection or try again.";
+      case "timeout": return "The media server took too long to respond.";
+      case "auth": return "Your server authentication needs attention.";
+      case "forbidden": return "This account does not have permission to access this content.";
+      case "unsupported": return "This feature is not available on the connected server.";
+      case "invalid": return "The server returned an unexpected response.";
+      case "error": return "Couldn't load this section. Check your connection or try again.";
+      default: return error || "Couldn't load this section.";
+    }
+  }
+  function sectionError(title, res) {
+    return '<div class="section"><div class="section-head"><h2>' + esc(title) + '</h2></div><div class="state" style="padding:16px;text-align:left">' + esc(errMsg(res.status, res.error)) + '<div style="margin-top:10px"><button class="btn" data-retry-home>Retry</button></div></div></div>';
   }
   function byFieldDesc(field) { return function (a, b) { return (b[field] || 0) - (a[field] || 0); }; }
   function byStrDesc(field) { return function (a, b) { return String(b[field] || "").localeCompare(String(a[field] || "")); }; }
-  function fetchLib(libKey, opts) {
-    opts = opts || {};
-    return api("/library/sections/" + libKey + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40))
-      .then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; })
-      .catch(function () { return []; });
-  }
   function customRowData(rowDef) {
-    return fetchLib(rowDef.libKey, { sort: "addedAt:desc", size: 40 }).then(function (items) {
+    return fetchLib(rowDef.libKey, { sort: "addedAt:desc", size: 40 }).then(function (res) {
+      if (res.status !== "ok") return res;
+      var items = res.items;
       if (rowDef.mode === "unwatched") items = items.filter(function (it) { return !(it.viewCount > 0); });
       else if (rowDef.mode === "alphabetical") items = items.slice().sort(function (a, b) { return String(a.title || "").localeCompare(String(b.title || "")); });
       else if (rowDef.mode === "random") items = items.slice().sort(function () { return Math.random() - 0.5; });
       else if (rowDef.mode === "released") items = items.slice().sort(byStrDesc("originallyAvailableAt"));
       else if (rowDef.mode === "played") items = items.filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt"));
-      return items.slice(0, 40);
+      return { status: "ok", items: items.slice(0, 40), error: null };
     });
   }
 
@@ -506,8 +537,17 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     ]).then(function (r) {
       var deckRes = r[0];
       var deck = (deckRes.status === "ok" && deckRes.data && deckRes.data.MediaContainer) ? (deckRes.data.MediaContainer.Metadata || []) : [];
-      var deckStatus = deckRes.status;
-      var movies = r[1], shows = r[2], episodes = r[3];
+      var moviesRes = r[1], showsRes = r[2], episodesRes = r[3];
+      var movies = moviesRes.items, shows = showsRes.items, episodes = episodesRes.items;
+      function isErr(s) { return s && s !== "ok" && s !== "empty"; }
+      var stat = {
+        continue: deckRes.status, nextEpisodes: deckRes.status,
+        movies: moviesRes.status, shows: showsRes.status, episodes: episodesRes.status,
+        released: moviesRes.status, played: (moviesRes.status === "ok" || showsRes.status === "ok") ? "ok" : (isErr(moviesRes.status) ? moviesRes.status : showsRes.status),
+        unwatchedMovies: moviesRes.status, unwatchedShows: showsRes.status,
+        recommendedMovies: moviesRes.status, recommendedShows: showsRes.status
+      };
+      var errs = { continue: deckRes, nextEpisodes: deckRes, movies: moviesRes, shows: showsRes, episodes: episodesRes, released: moviesRes, played: moviesRes, unwatchedMovies: moviesRes, unwatchedShows: showsRes, recommendedMovies: moviesRes, recommendedShows: showsRes };
       if (prefs.spotlight !== false) {
         var src = prefs.spotlightSource || "recent";
         if (src === "manual") {
@@ -527,38 +567,38 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
       var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
       var nextEps = deck.filter(function (it) { return it.type === "episode"; });
+      function bld(key, title, fn) { return function () { return isErr(stat[key]) ? sectionError(title, errs[key]) : fn(); }; }
       var builders = {
-        "continue": function () { return deckRow(deck); },
-        "nextEpisodes": function () { return row("Next Episodes", "", nextEps, true); },
-        "movies": function () { return row("Recently Added Movies", "", movies.slice(0, 20)); },
-        "shows": function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); },
-        "episodes": function () { return row("Recently Added Episodes", "", episodes.slice(0, 20), true); },
-        "released": function () { return row("Recently Released Movies", "", released); },
-        "played": function () { return row("Recently Played", "", played); },
-        "unwatchedMovies": function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
-        "unwatchedShows": function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); }).slice(0, 20)); },
-        "recommendedMovies": function () { return row("Recommended Movies (Local)", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
-        "recommendedShows": function () { return row("Recommended TV Shows (Local)", "", shows.slice(0, 20)); }
+        "continue": bld("continue", "Continue Watching", function () { return deckRow(deck); }),
+        "nextEpisodes": bld("nextEpisodes", "Next Episodes", function () { return row("Next Episodes", "", nextEps, true); }),
+        "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", movies.slice(0, 20)); }),
+        "shows": bld("shows", "Recently Added TV Shows", function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); }),
+        "episodes": bld("episodes", "Recently Added Episodes", function () { return row("Recently Added Episodes", "", episodes.slice(0, 20), true); }),
+        "released": bld("released", "Recently Released Movies", function () { return row("Recently Released Movies", "", released); }),
+        "played": bld("played", "Recently Played", function () { return row("Recently Played", "", played); }),
+        "unwatchedMovies": bld("unwatchedMovies", "Unwatched Movies", function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); }),
+        "unwatchedShows": bld("unwatchedShows", "Unwatched TV Shows", function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); }).slice(0, 20)); }),
+        "recommendedMovies": bld("recommendedMovies", "Recommended Movies (Local)", function () { return row("Recommended Movies (Local)", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); }),
+        "recommendedShows": bld("recommendedShows", "Recommended TV Shows (Local)", function () { return row("Recommended TV Shows (Local)", "", shows.slice(0, 20)); })
       };
       var html = "";
-      if (deckStatus && deckStatus !== "ok" && deckStatus !== "empty") {
-        html += '<div class="section"><div class="state" style="padding:20px;text-align:left">Continue Watching could not load: ' + esc(deckRes.error || "unknown error") + '<div style="margin-top:12px"><button class="btn" id="retryDeck">Retry</button></div></div></div>';
-      }
       sections.forEach(function (s) { if (hidden.indexOf(s) === -1 && builders[s]) html += builders[s](); });
-      // custom library rows
       (prefs.customRows || []).forEach(function (rowDef) {
         if (rowDef.hidden) return;
         html += '<div class="section"><div class="section-head"><h2>' + esc(rowDef.title) + '</h2></div><div class="row-scroll" id="crow-' + rowDef.id + '">' + spinner() + '</div></div>';
       });
       $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
-      var rd = $("#retryDeck"); if (rd) rd.addEventListener("click", renderHome);
+      $("#homeRows").querySelectorAll("[data-retry-home]").forEach(function (b) { b.addEventListener("click", renderHome); });
       (prefs.customRows || []).forEach(function (rowDef) {
         if (rowDef.hidden) return;
-        customRowData(rowDef).then(function (items) {
+        customRowData(rowDef).then(function (res) {
           var el = $("#crow-" + rowDef.id);
-          if (el) el.innerHTML = items.length ? items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
+          if (!el) return;
+          if (res.status === "ok") el.innerHTML = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
+          else el.innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:8px"><button class="btn" data-retry-home>Retry</button></div>';
         });
       });
+      $("#homeRows").querySelectorAll("[data-retry-home]").forEach(function (b) { b.addEventListener("click", renderHome); });
     }).catch(function (e) {
       c.innerHTML = errBox("Could not reach Plex: " + e.message + " — set the Bridge URL in Settings.");
     });
