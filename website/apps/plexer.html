@@ -50,10 +50,10 @@ button{font-family:inherit}
 .side-foot{margin-top:auto;padding:12px 4px 0}
 
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
-.topbar{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid #0f1113}
+.topbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 24px;border-bottom:1px solid #0f1113}
 .hamburger{display:none;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);width:40px;height:40px;font-size:1.2rem;cursor:pointer}
-.searchbox{flex:1;display:flex;align-items:center;gap:8px;max-width:520px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 14px}
-.searchbox input{flex:1;background:transparent;border:0;color:var(--text);font-size:.95rem;padding:10px 0;outline:none}
+.searchbox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;max-width:520px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 14px}
+.searchbox input{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:.95rem;padding:10px 0;outline:none}
 .searchbox button{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px;display:flex}
 .searchbox button:hover{color:var(--text)}
 .searchbox svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -498,12 +498,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         }
         if (spotItems.length) { spotIdx = 0; $("#spotWrap").innerHTML = spotlightHtml(spotItems[0]); startSpotRotation(); }
       }
-      var sections = prefs.sections || ["continue", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
+      var sections = prefs.sections || ["continue", "nextEpisodes", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
       var hidden = prefs.hiddenSections || [];
       var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
       var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
+      var nextEps = deck.filter(function (it) { return it.type === "episode"; });
       var builders = {
         "continue": function () { return deckRow(deck); },
+        "nextEpisodes": function () { return row("Next Episodes", "", nextEps, true); },
         "movies": function () { return row("Recently Added Movies", "", movies.slice(0, 20)); },
         "shows": function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); },
         "episodes": function () { return row("Recently Added Episodes", "", episodes.slice(0, 20), true); },
@@ -511,8 +513,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         "played": function () { return row("Recently Played", "", played); },
         "unwatchedMovies": function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
         "unwatchedShows": function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); }).slice(0, 20)); },
-        "recommendedMovies": function () { return row("Recommended Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
-        "recommendedShows": function () { return row("Recommended TV Shows", "", shows.slice(0, 20)); }
+        "recommendedMovies": function () { return row("Recommended Movies (Local)", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); },
+        "recommendedShows": function () { return row("Recommended TV Shows (Local)", "", shows.slice(0, 20)); }
       };
       var html = "";
       sections.forEach(function (s) { if (hidden.indexOf(s) === -1 && builders[s]) html += builders[s](); });
