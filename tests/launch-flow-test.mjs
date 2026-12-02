@@ -73,6 +73,7 @@ async function main() {
   await ev(`sessionStorage.removeItem('plexla.launch');sessionStorage.removeItem('plexla.session');localStorage.removeItem('plexla.launch')`);
 
   await nav(SEVT, 4000);
+  await shot('ga00-sevt-home-authenticated-1180x919');
   const mediaTab = await ev(`!!document.querySelector('.tab[data-view="media"]')`);
   log('SEVT Media tab present', mediaTab ? 'PASS' : 'FAIL', 'tab=' + mediaTab);
   // Open Media via the real nav button if present
@@ -84,11 +85,14 @@ async function main() {
   const before = await ev(`!!localStorage.getItem('plexla.launch')`);
   log('Launch marker absent before click', !before ? 'PASS' : 'FAIL', 'marker=' + before);
   // Click the actual tile
+  const tLaunch = Date.now();
   await ev(`(function(){var b=document.querySelector('.media-tile.tile-app');if(b)b.click();return 'ok';})()`);
-  await sleep(4200);
+  const openedAt = await waitFor(`(function(){var a=document.querySelector('#app');return /plexla\\.html/.test(location.href)&&!!a&&!a.hidden;})()`, 15000);
+  const launchMs = openedAt ? Date.now() - tLaunch : null;
+  await sleep(900);
   const url = await ev(`location.href`);
   const opened = /plexla\.html/.test(url || '');
-  log('AR03/AR04 Tile opens PLEXLA', opened ? 'PASS' : 'FAIL', url);
+  log('AR03/AR04 Tile opens PLEXLA', opened ? 'PASS' : 'FAIL', url + ' in ' + launchMs + 'ms');
   const restricted = await ev(`(function(){var o=document.querySelector('#restrictedOverlay');return !!o&&!o.hidden;})()`);
   const appVisible = await ev(`(function(){var a=document.querySelector('#app');return !!a&&!a.hidden;})()`);
   const name = await ev(`document.querySelector('#accountName')?document.querySelector('#accountName').textContent:null`);
@@ -99,10 +103,17 @@ async function main() {
   const consumed = await ev(`!localStorage.getItem('plexla.launch') && !!sessionStorage.getItem('plexla.session')`);
   log('AR06 Launch consumed into per-tab session', consumed ? 'PASS' : 'FAIL', 'consumed=' + consumed);
   await shot('ga02-plexla-opened-1180x919');
+  await ev(`(function(){var b=document.querySelector('.nav-item[data-nav="watchlist"]');if(b)b.click();return !!b;})()`);
+  await sleep(1200);
+  await shot('ga04-watchlist-1180x919');
   // refresh
-  await nav(PLEXLA, 3500);
+  const tRefresh = Date.now();
+  await send('Page.navigate', { url: PLEXLA });
+  const refreshedAt = await waitFor(`(function(){var a=document.querySelector('#app');return !!a&&!a.hidden;})()`, 15000);
+  const refreshMs = refreshedAt ? Date.now() - tRefresh : null;
+  await sleep(900);
   const r2 = await ev(`(function(){var o=document.querySelector('#restrictedOverlay');return !!o&&!o.hidden;})()`);
-  log('AR07 Refresh preserves authorized session', !r2 ? 'PASS' : 'FAIL', 'restricted=' + r2);
+  log('AR07 Refresh preserves authorized session', !r2 ? 'PASS' : 'FAIL', 'restricted=' + r2 + ' in ' + refreshMs + 'ms');
   // repeated launch
   await nav(SEVT, 3500);
   await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)})`);
