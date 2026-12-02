@@ -632,6 +632,20 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       <div class="motion-row"><span class="lbl">Scene selection</span><select class="input" id="motionScene"><option value="random">Random scene</option><option value="watched">Previously watched only</option></select></div>
       <div class="motion-note">Motion Preview expands a large muted loop above Featured Spotlight. It uses the actual movie or episode and never changes your watch history or Resume position.</div>
     </div>
+    <div class="field">
+      <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Smart Discovery</label>
+      <div class="motion-row"><span class="lbl">Enable Smart Discovery</span><select class="input" id="discEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Because You Watched</span><select class="input" id="discBecause"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Recommended for You</span><select class="input" id="discRecommended"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Hidden Gems</span><select class="input" id="discHidden"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">More Like This</span><select class="input" id="discMoreLike"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Include watched titles</span><select class="input" id="discIncludeWatched"><option value="off">Off</option><option value="on">On</option></select></div>
+      <div class="motion-row"><span class="lbl">Prefer unwatched</span><select class="input" id="discUnwatched"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Include movies</span><select class="input" id="discMovies"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Include TV series</span><select class="input" id="discTV"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Surprise Me scope</span><select class="input" id="discSurprise"><option value="all">All eligible</option><option value="movie">Movies</option><option value="show">TV series</option><option value="unwatched">Unwatched only</option></select></div>
+      <div class="motion-note">Recommendations use genres, cast, directors, ratings and viewing history from the authorized libraries currently loaded on the homepage (a bounded sample, not the entire library).</div>
+    </div>
     <div class="modal-actions">
       <button class="btn" id="bridgeTestBtn">Test</button>
       <button class="btn" id="settingsClose">Cancel</button>
@@ -706,7 +720,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   var BRIDGE = readLSMigrated(LS_BRIDGE, "plexer.bridge") || "https://implies-promises-calculate-rider.trycloudflare.com";
 
-  var state = { libs: [], view: "home", param: null, homeScroll: 0, carScroll: {}, restoreHome: false };
+  var state = { libs: [], view: "home", param: null, homeScroll: 0, carScroll: {}, restoreHome: false, homePool: [] };
   // R01.8B.1 unified media account state (in-memory; no tokens persisted here)
   var MEDIA = { sevtUser: null, profiles: [], active: null, provider: "none", switchSeq: 0, homeSupported: false };
   var reqSeq = 0;
@@ -901,7 +915,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       '</div><div class="poster-title">' + esc(title) + '</div><div class="poster-meta">' + esc(item.type) + esc(year) + '</div>';
     var pct = (item.viewOffset && item.duration) ? Math.min(100, Math.round(item.viewOffset / item.duration * 100)) : 0;
     var bar = pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : "";
-    return '<div class="poster' + (sm ? " sm" : "") + '" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' + inner + bar + '</div>';
+    return '<div class="poster' + (sm ? " sm" : "") + '"' + (item.__why ? ' title="' + esc(item.__why) + '"' : '') + ' data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' + inner + bar + '</div>';
   }
 
   var moreDefs = {}, rowSeq = 0;
@@ -1062,15 +1076,257 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     return out;
   }
 
+  // ---- R01.8C Stage B: PLEXLA Smart Discovery ----
+  var discoveryCache = {}, discoverySeq = 0;
+  function discoveryCfg() {
+    var d = prefs.discovery || {};
+    return {
+      enabled: d.enabled !== false,
+      because: d.because !== false,
+      recommended: d.recommended !== false,
+      hidden: d.hidden === true,
+      moreLike: d.moreLike !== false,
+      includeWatched: d.includeWatched === true,
+      preferUnwatched: d.preferUnwatched !== false,
+      movies: d.movies !== false,
+      tv: d.tv !== false,
+      surprise: d.surprise || "all"
+    };
+  }
+  function discoveryOn() { return discoveryCfg().enabled; }
+  function discoveryPool() {
+    var c = discoveryCfg();
+    return (state.homePool || []).filter(function (it) {
+      if (it.type === "movie" && !c.movies) return false;
+      if (it.type === "show" && !c.tv) return false;
+      return it.type === "movie" || it.type === "show";
+    });
+  }
+  function isWatchedItem(it) { return isFullyWatched(it) || (it.viewCount > 0 && !(it.viewOffset > 0)); }
+  function copyWhy(it, why) { var x = Object.assign({}, it); x.__why = why; return x; }
+  function historyItems(pool) {
+    return pool.filter(function (it) { return it.lastViewedAt || it.viewOffset > 0 || it.viewCount > 0; })
+      .sort(function (a, b) { return (b.lastViewedAt || 0) - (a.lastViewedAt || 0); });
+  }
+  function rankRelated(ref, pool, limit) {
+    var c = discoveryCfg();
+    var rg = genresOf(ref).map(function (g) { return g.toLowerCase(); });
+    var rd = peopleOf(ref, "Director").map(function (x) { return x.name; });
+    var ra = peopleOf(ref, "Role").map(function (x) { return x.name; });
+    var out = [];
+    pool.forEach(function (cand) {
+      if (String(cand.ratingKey) === String(ref.ratingKey)) return;
+      if (!c.includeWatched && isWatchedItem(cand)) return;
+      if (c.preferUnwatched && isWatchedItem(cand)) return;
+      var score = 0, why = [];
+      var sg = genresOf(cand).filter(function (g) { return rg.indexOf(g.toLowerCase()) !== -1; });
+      if (sg.length) { score += 5 * sg.length; why.push("Shares " + sg.slice(0, 2).join(", ")); }
+      var sd = peopleOf(cand, "Director").map(function (x) { return x.name; }).filter(function (n) { return rd.indexOf(n) !== -1; });
+      if (sd.length) { score += 4; why.push("Same director (" + sd[0] + ")"); }
+      var sa = peopleOf(cand, "Role").map(function (x) { return x.name; }).filter(function (n) { return ra.indexOf(n) !== -1; });
+      if (sa.length) { score += 2; why.push("Shared cast (" + sa[0] + ")"); }
+      if (ref.year && cand.year && Math.abs(Number(ref.year) - Number(cand.year)) <= 3) { score += 1; why.push("Similar release era"); }
+      if (cand.rating) score += Number(cand.rating) * 0.2;
+      if (score > 0) out.push(copyWhy(cand, why.join(" \u00b7 "), score));
+    });
+    out.sort(function (a, b) { return (b.__score || 0) - (a.__score || 0); });
+    return out.slice(0, limit || 20);
+  }
+  function becauseYouWatched() {
+    if (!discoveryOn() || !discoveryCfg().because) return null;
+    var pool = discoveryPool();
+    var hist = historyItems(pool);
+    if (!hist.length) return null;
+    var ref = hist[0];
+    var items = rankRelated(ref, pool, 20);
+    if (!items.length) return null;
+    return { ref: ref, items: items };
+  }
+  function recommendedForYou() {
+    if (!discoveryOn() || !discoveryCfg().recommended) return [];
+    var pool = discoveryPool(), hist = historyItems(pool);
+    if (!hist.length) return [];
+    var c = discoveryCfg();
+    var g = {}, d = {}, a = {};
+    hist.slice(0, 20).forEach(function (it) {
+      genresOf(it).forEach(function (x) { g[x.toLowerCase()] = (g[x.toLowerCase()] || 0) + 1; });
+      peopleOf(it, "Director").forEach(function (x) { d[x.name] = (d[x.name] || 0) + 1; });
+      peopleOf(it, "Role").forEach(function (x) { a[x.name] = (a[x.name] || 0) + 1; });
+    });
+    var out = [];
+    pool.forEach(function (it) {
+      if (!c.includeWatched && isWatchedItem(it)) return;
+      if (c.preferUnwatched && isWatchedItem(it)) return;
+      var score = 0, why = [];
+      var gs = genresOf(it).filter(function (x) { return g[x.toLowerCase()]; });
+      if (gs.length) { score += 2 * gs.length; why.push("Genre you watch (" + gs[0] + ")"); }
+      var ds = peopleOf(it, "Director").filter(function (x) { return d[x.name]; });
+      if (ds.length) { score += 3; why.push("Director you watch (" + ds[0].name + ")"); }
+      var as = peopleOf(it, "Role").filter(function (x) { return a[x.name]; });
+      if (as.length) { score += 2; why.push("Actor you watch (" + as[0].name + ")"); }
+      if (it.rating) score += Number(it.rating) * 0.3;
+      if (score > 0) out.push(copyWhy(it, why.join(" \u00b7 "), score));
+    });
+    out.sort(function (x, y) { return (y.__score || 0) - (x.__score || 0); });
+    return out.slice(0, 20);
+  }
+  function hiddenGems() {
+    if (!discoveryOn() || !discoveryCfg().hidden) return [];
+    var pool = discoveryPool().filter(function (it) { return !isWatchedItem(it); });
+    var rated = pool.filter(function (it) { return Number(it.rating) >= 7; });
+    var list = (rated.length ? rated : pool.filter(function (it) { return Number(it.rating) > 0; })).slice();
+    list.sort(function (a, b) { return (Number(b.rating) || 0) - (Number(a.rating) || 0); });
+    return list.slice(0, 20).map(function (it) { return copyWhy(it, "Highly rated and unwatched in your library"); });
+  }
+  function surpriseMe() {
+    var c = discoveryCfg();
+    var pool = discoveryPool();
+    if (c.surprise === "movie") pool = pool.filter(function (it) { return it.type === "movie"; });
+    if (c.surprise === "show") pool = pool.filter(function (it) { return it.type === "show"; });
+    if (c.surprise === "unwatched") pool = pool.filter(function (it) { return !isWatchedItem(it); });
+    if (!c.includeWatched) pool = pool.filter(function (it) { return !isWatchedItem(it); });
+    if (!pool.length) { showToast("No eligible titles in the current discovery scope.", "err"); return; }
+    var last = state.surpriseLast;
+    var cand = pool.filter(function (it) { return String(it.ratingKey) !== String(last); });
+    if (!cand.length) cand = pool;
+    var pick = cand[Math.floor(Math.random() * cand.length)];
+    state.surpriseLast = pick.ratingKey;
+    openDetail(pick.ratingKey, pick.type);
+  }
+  function renderDiscoveryView(title, items, why) {
+    cancelPreview(); stopSpotRotation();
+    detailSeq++; closeDetail();
+    state.view = "discovery";
+    var c = $("#content");
+    c.innerHTML = '<div class="lib-head"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn" id="discBack">\u2039 Back to Home</button><span class="page-title" style="margin:0">' + esc(title) + '</span><span class="lib-count">' + items.length + ' titles</span></div></div>' +
+      (why ? '<div class="motion-note" id="discExpl" style="margin-bottom:12px">' + esc(why) + '</div>' : '<div class="motion-note" id="discExpl"></div>') +
+      (items.length ? '<div class="grid">' + items.map(function (it) { return posterTile(it); }).join("") + '</div>' : errBox("No suitable titles in the currently loaded discovery pool."));
+    $("#discBack").addEventListener("click", function () { state.restoreHome = true; go("home"); });
+    c.scrollTop = 0;
+  }
+  function discoveryPoolAsync(seq) {
+    if (state.homePool && state.homePool.length) return Promise.resolve(state.homePool);
+    return Promise.all([fetchAll("movie", { sort: "addedAt:desc", size: 60 }), fetchAll("show", { sort: "addedAt:desc", size: 60 })]).then(function (arr) {
+      if (seq != null && seq !== discoverySeq) return null;
+      var pool = (arr[0].items || []).concat(arr[1].items || []);
+      state.homePool = pool;
+      return pool;
+    });
+  }
+  function openMoreLikeThis(ref) {
+    if (!discoveryOn() || !discoveryCfg().moreLike) { showToast("Smart Discovery is disabled.", "err"); return; }
+    var key = profileKey() + ":" + ref.ratingKey;
+    var seq = ++discoverySeq;
+    var cached = discoveryCache[key];
+    if (cached) { renderDiscoveryView("More Like This", cached.items, cached.why); return; }
+    renderDiscoveryView("More Like This", [], "Finding titles that share genres, cast or directors\u2026");
+    var body = $("#content");
+    body.innerHTML = '<div class="lib-head"><div><button class="btn" id="discBack">\u2039 Back to Home</button><span class="page-title" style="margin-left:10px">More Like This</span></div></div><div class="state">' + spinner() + '</div>';
+    $("#discBack").addEventListener("click", function () { state.restoreHome = true; go("home"); });
+    discoveryPoolAsync(seq).then(function (pool) {
+      if (seq !== discoverySeq || pool == null) return;
+      var items = rankRelated(ref, pool, 20);
+      var why = items.length ? (items[0].__why || "") : "";
+      discoveryCache[key] = { items: items, why: why };
+      renderDiscoveryView("More Like This", items, why ? "Top match: " + why + "." : "Related titles from your authorized libraries.");
+    }).catch(function (e) {
+      if (seq !== discoverySeq) return;
+      var c2 = $("#content");
+      c2.innerHTML = '<div class="lib-head"><div><button class="btn" id="discBack">\u2039 Back to Home</button><span class="page-title" style="margin-left:10px">More Like This</span></div></div><div class="mp-error" style="margin:40px auto">' + esc(e.message || "Could not load recommendations.") + '<div style="margin-top:12px"><button class="btn" id="discRetry">Retry</button></div></div>';
+      $("#discBack").addEventListener("click", function () { state.restoreHome = true; go("home"); });
+      $("#discRetry").addEventListener("click", function () { openMoreLikeThis(ref); });
+    });
+  }
+
+  // ---- R01.8C Stage C: PLEXLA Watchlist ----
+  function wlKey(it) { return String(it.type || "") + ":" + String(it.ratingKey); }
+  function inWatchlist(it) { return (prefs.watchlist || []).some(function (x) { return wlKey(x) === wlKey(it); }); }
+  function watchlistSnapshot(it) {
+    return { ratingKey: String(it.ratingKey), type: it.type, title: it.title || it.grandparentTitle || "Untitled", year: it.year || "",
+      thumb: it.thumb || "", art: it.art || "", rating: it.rating || 0, viewCount: it.viewCount || 0, viewOffset: it.viewOffset || 0,
+      duration: it.duration || 0, leafCount: it.leafCount, viewedLeafCount: it.viewedLeafCount, librarySectionID: it.librarySectionID, addedAt: Date.now() };
+  }
+  function toggleWatchlist(it) {
+    prefs.watchlist = prefs.watchlist || [];
+    var k = wlKey(it), i = prefs.watchlist.findIndex(function (x) { return wlKey(x) === k; });
+    if (i >= 0) prefs.watchlist.splice(i, 1); else prefs.watchlist.push(watchlistSnapshot(it));
+    savePrefs();
+    var b = $("#wlDetailBtn"); if (b) b.textContent = inWatchlist(it) ? "Remove from Watchlist" : "Add to Watchlist";
+    if (state.view === "watchlist") renderWatchlist();
+    return { status: "ok" };
+  }
+  function watchlistItems() { return (prefs.watchlist || []).slice(); }
+  function syncWatchlistItem(it) {
+    var e = (prefs.watchlist || []).find(function (x) { return wlKey(x) === wlKey(it); });
+    if (!e) return;
+    e.viewCount = it.viewCount || 0; e.viewOffset = it.viewOffset || 0;
+    e.leafCount = it.leafCount; e.viewedLeafCount = it.viewedLeafCount;
+    savePrefsLocal();
+  }
+  function renderWatchlist() {
+    cancelPreview(); state.view = "watchlist"; state.curLib = null;
+    var c = $("#content"), mySeq = ++reqSeq;
+    var filter = "all", q = "", view = prefs.wlView || "grid", sort = "added";
+    c.innerHTML = '<div class="lib-head"><div><span class="page-title" style="margin:0">Watchlist</span><span class="lib-type">My Watchlist</span><span class="lib-count" id="wlCount"></span></div>' +
+      '<div class="lib-search"><input class="input" id="wlSearch" placeholder="Search Watchlist\u2026"><button class="btn" id="wlClear" aria-label="Clear search">\u00d7</button></div></div>' +
+      '<div class="lib-toolbar"><div class="lib-modes" id="wlFilters">' +
+      [["all", "All"], ["movie", "Movies"], ["show", "TV"], ["watched", "Watched"], ["unwatched", "Unwatched"]].map(function (f) { return '<button class="btn' + (f[0] === filter ? " primary" : "") + '" data-wl-filter="' + f[0] + '">' + f[1] + '</button>'; }).join("") +
+      '</div><div class="lib-controls"><select id="wlSort" class="input" aria-label="Sort"><option value="added">Recently added</option><option value="title">Title A\u2013Z</option></select>' +
+      '<div class="lib-seg"><button class="btn' + (view === "grid" ? " primary" : "") + '" data-wl-view="grid">Grid</button><button class="btn' + (view === "list" ? " primary" : "") + '" data-wl-view="list">List</button></div></div></div>' +
+      '<div id="wlBody"></div>';
+    function items() {
+      var arr = (prefs.watchlist || []).slice();
+      if (filter === "movie" || filter === "show") arr = arr.filter(function (x) { return x.type === filter; });
+      if (filter === "watched") arr = arr.filter(function (x) { return isFullyWatched(x) || (x.viewCount > 0 && !(x.viewOffset > 0)); });
+      if (filter === "unwatched") arr = arr.filter(function (x) { return !(isFullyWatched(x) || (x.viewCount > 0 && !(x.viewOffset > 0))); });
+      if (q) arr = arr.filter(function (x) { return String(x.title).toLowerCase().indexOf(q) !== -1; });
+      if (sort === "title") arr.sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
+      else arr.sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+      return arr;
+    }
+    function render() {
+      var arr = items(), body = $("#wlBody");
+      var cnt = $("#wlCount"); if (cnt) cnt.textContent = " \u00b7 " + arr.length + " title" + (arr.length === 1 ? "" : "s");
+      if (!arr.length) { body.innerHTML = errBox("Your Watchlist is empty. Use Add to Watchlist from any movie or series."); return; }
+      body.innerHTML = view === "list" ? '<div class="lib-list">' + arr.map(listRow).join("") + '</div>' : '<div class="grid">' + arr.map(function (it) { return posterTile(it); }).join("") + '</div>';
+    }
+    c.querySelectorAll("[data-wl-filter]").forEach(function (b) {
+      b.addEventListener("click", function () { filter = b.getAttribute("data-wl-filter"); c.querySelectorAll("[data-wl-filter]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); });
+    });
+    c.querySelectorAll("[data-wl-view]").forEach(function (b) {
+      b.addEventListener("click", function () { view = b.getAttribute("data-wl-view"); prefs.wlView = view; savePrefs(); c.querySelectorAll("[data-wl-view]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); });
+    });
+    $("#wlSearch").addEventListener("input", function () { q = this.value.trim().toLowerCase(); render(); });
+    $("#wlClear").addEventListener("click", function () { q = ""; $("#wlSearch").value = ""; render(); });
+    $("#wlSort").addEventListener("change", function () { sort = this.value; render(); });
+    render();
+    var entries = (prefs.watchlist || []).slice(0, 60);
+    Promise.all(entries.map(function (e) { return mdm(e.ratingKey).then(function (r) { return r.status === "ok" ? r.item : null; }); })).then(function (list) {
+      if (mySeq !== reqSeq) return;
+      var changed = false;
+      list.forEach(function (it) {
+        if (!it) return;
+        var e = (prefs.watchlist || []).find(function (x) { return wlKey(x) === wlKey(it); });
+        if (!e) return;
+        e.title = it.title || e.title; e.thumb = it.thumb || e.thumb; e.year = it.year || e.year; e.rating = it.rating || e.rating;
+        e.viewCount = it.viewCount || 0; e.viewOffset = it.viewOffset || 0; e.leafCount = it.leafCount; e.viewedLeafCount = it.viewedLeafCount;
+        changed = true;
+      });
+      if (changed) savePrefsLocal();
+      render();
+    });
+  }
+
   function renderHome() {
     state.curLib = null;
     cancelPreview();
     stopSpotRotation();
     var homeMySeq = ++homeSeq;
     var c = $("#content");
-    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><button class="btn" id="customizeBtn">Customize</button></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
+    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><div style="display:flex;gap:8px"><button class="btn" id="surpriseBtn">Surprise Me</button><button class="btn" id="customizeBtn">Customize</button></div></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
     var cb = $("#customizeBtn");
     if (cb) cb.addEventListener("click", customizePanel);
+    var sb = $("#surpriseBtn"); if (sb) sb.addEventListener("click", surpriseMe);
     if (custPanelOpen) buildCustomizePanel();
     Promise.all([
       pmde("/library/onDeck"),
@@ -1084,6 +1340,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       deck = dedupeContinue(deck);
       var moviesRes = r[1], showsRes = r[2], episodesRes = r[3];
       var movies = moviesRes.items, shows = showsRes.items, episodes = episodesRes.items;
+      state.homePool = movies.concat(shows).slice(0, 120);
+      var because = becauseYouWatched();
+      var recommended = recommendedForYou();
+      var hidden = hiddenGems();
       function isErr(s) { return s && s !== "ok" && s !== "empty"; }
       var stat = {
         continue: deckRes.status,
@@ -1118,6 +1378,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       function bld(key, title, fn) { return function () { return isErr(stat[key]) ? sectionError(title, errs[key]) : fn(); }; }
       var builders = {
         "continue": bld("continue", "Continue Watching", function () { return deckRow(deck); }),
+        "watchlist": bld("watchlist", "My Watchlist", function () { var w = watchlistItems(); return w.length ? row("My Watchlist", "", w) : ""; }),
+        "because": bld("because", "Because You Watched", function () { return because ? row("Because You Watched " + because.ref.title, "", because.items) : ""; }),
+        "recommended": bld("recommended", "Recommended for You", function () { return recommended.length ? row("Recommended for You", "", recommended) : ""; }),
+        "hidden": bld("hidden", "Hidden Gems", function () { return hidden.length ? row("Hidden Gems", "", hidden) : ""; }),
         "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", movies.slice(0, 20), false, moreMovies); }),
         "shows": bld("shows", "Recently Added TV Shows", function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); }),
         "episodes": bld("episodes", "Recently Added Episodes", function () { return episodeRow(episodes.slice(0, 20), moreEpisodes); }),
@@ -2016,6 +2280,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var related = all.filter(function (x) {
         return peopleOf(x, "Role").some(function (p) { return p.name === name; }) || peopleOf(x, "Director").some(function (p) { return p.name === name; });
       });
+      if (!related.length && state.homePool && state.homePool.length) {
+        related = state.homePool.filter(function (x) {
+          return peopleOf(x, "Role").some(function (p) { return p.name === name; }) || peopleOf(x, "Director").some(function (p) { return p.name === name; });
+        });
+      }
       if (!related.length) related = all.slice(0, 12);
       if (!related.length) { box.innerHTML = '<div class="mp-empty">No related media found on this server.</div>'; return; }
       box.innerHTML = '<div class="person-grid">' + related.map(function (x) { return posterTile(x); }).join("") + '</div>';
@@ -2030,6 +2299,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function wireCommon(entry, it) {
     var b = $("#detailBack"); if (b) b.addEventListener("click", detailBack);
     wireActions(it);
+    if ((it.type === "movie" || it.type === "show") && discoveryOn() && discoveryCfg().moreLike) {
+      var host = $("#detailOverlay .mp-actions");
+      if (host) { var ml = document.createElement("button"); ml.className = "btn"; ml.id = "moreLikeBtn"; ml.textContent = "More Like This"; ml.addEventListener("click", function (e) { e.stopPropagation(); openMoreLikeThis(it); }); host.appendChild(ml); }
+    }
     $$("#detailOverlay [data-rm]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var box = btn.closest("[data-ov]"); if (!box) return;
@@ -2122,6 +2395,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var ep = watched ? "/:/unscrobble" : "/:/scrobble";
     return api(ep + "?key=" + it.ratingKey + "&identifier=com.plexapp.plugins.library").then(function () {
       delete it.__ctxConfirmed;
+      it.viewCount = watched ? 0 : 1; it.viewOffset = 0;
+      syncWatchlistItem(it);
       mdmInvalidate(it.ratingKey);
       if (it.type === "show" || it.type === "season") mdmChildCache = {};
       if (detailTrail.length) renderDetailEntry(detailTrail[detailTrail.length - 1]);
@@ -2259,7 +2534,34 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     $("#motionTouchDelay").value = String(td);
     $("#motionDuration").value = String(m.duration || 6);
     $("#motionScene").value = m.scene || "random";
+    var d = prefs.discovery || {};
+    $("#discEnabled").value = d.enabled === false ? "off" : "on";
+    $("#discBecause").value = d.because === false ? "off" : "on";
+    $("#discRecommended").value = d.recommended === false ? "off" : "on";
+    $("#discHidden").value = d.hidden === true ? "on" : "off";
+    $("#discMoreLike").value = d.moreLike === false ? "off" : "on";
+    $("#discIncludeWatched").value = d.includeWatched === true ? "on" : "off";
+    $("#discUnwatched").value = d.preferUnwatched === false ? "off" : "on";
+    $("#discMovies").value = d.movies === false ? "off" : "on";
+    $("#discTV").value = d.tv === false ? "off" : "on";
+    $("#discSurprise").value = d.surprise || "all";
     $("#settingsModal").hidden = false;
+  }
+  function saveDiscoverySettings() {
+    prefs.discovery = {
+      enabled: $("#discEnabled").value !== "off",
+      because: $("#discBecause").value !== "off",
+      recommended: $("#discRecommended").value !== "off",
+      hidden: $("#discHidden").value === "on",
+      moreLike: $("#discMoreLike").value !== "off",
+      includeWatched: $("#discIncludeWatched").value === "on",
+      preferUnwatched: $("#discUnwatched").value !== "off",
+      movies: $("#discMovies").value !== "off",
+      tv: $("#discTV").value !== "off",
+      surprise: $("#discSurprise").value || "all"
+    };
+    discoveryCache = {};
+    savePrefs();
   }
   function closeSettings() { $("#settingsModal").hidden = true; }
   function saveMotionSettings() {
@@ -2284,6 +2586,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (!u) { $("#bridgeHint").textContent = "Enter a URL."; $("#bridgeHint").className = "test-result err"; return; }
     var changed = u !== BRIDGE;
     saveMotionSettings();
+    saveDiscoverySettings();
     localStorage.setItem(LS_BRIDGE, u);
     if (changed) location.reload(); else closeSettings();
   });
@@ -2537,12 +2840,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   // ---- Navigation ----
   function go(view, param) {
     cancelPreview();
+    discoverySeq++;
     state.view = view; state.param = param;
     $("#sidebar").classList.remove("open");
     $$(".nav-item[data-nav]").forEach(function (n) { n.classList.toggle("active", n.getAttribute("data-nav") === view); });
     if (view === "home") renderHome();
     else if (view === "movies") renderMovies();
     else if (view === "shows") renderShows();
+    else if (view === "watchlist") renderWatchlist();
   }
   $$(".nav-item[data-nav]").forEach(function (n) {
     n.addEventListener("click", function () { go(n.getAttribute("data-nav")); });
@@ -2598,6 +2903,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     }, 120);
   }
   function refreshAfterChange() {
+    discoveryCache = {};
     if (detailTrail.length) { renderDetailEntry(detailTrail[detailTrail.length - 1]); return; }
     if (state.curLib) { renderLibrary(state.curLib); return; }
     if (state.view === "home") { saveHomeState(); state.restoreHome = true; renderHome(); return; }
@@ -2618,6 +2924,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     { id: "watch", group: 3, types: ["movie", "episode", "show", "season"], icon: "\u2713", label: function (it) { return isFullyWatched(it) ? "Mark as unwatched" : "Mark as watched"; }, run: function (it) { return toggleWatched(it); } },
     { id: "cast", group: 4, types: ["movie", "show", "episode"], icon: "\u263a", silent: true, label: "Browse cast", avail: function (it) { return peopleOf(it, "Role").length > 0; }, run: function (it) { var p = peopleOf(it, "Role")[0]; openPerson(p.name, p.role, p.thumb); } },
     { id: "director", group: 4, types: ["movie", "show", "episode"], icon: "\u25ce", silent: true, label: "More from director", avail: function (it) { return peopleOf(it, "Director").length > 0; }, run: function (it) { var p = peopleOf(it, "Director")[0]; openPerson(p.name, "Director", p.thumb); } },
+    { id: "morelike", group: 4, types: ["movie", "show"], icon: "~", silent: true, label: "More Like This", avail: function () { return discoveryOn() && discoveryCfg().moreLike; }, run: function (it) { openMoreLikeThis(it); } },
     { id: "edit", group: 5, types: ["movie", "show"], icon: "\u270e", silent: true, label: "Edit metadata\u2026", run: function (it) { openEditModal(it); } }
   ];
   function contextActionsFor(it) {
@@ -2876,9 +3183,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   // ---- Revision 01.7: prefs, sidebar, spotlight, customize, connection ----
   var LS_PREFS = "plexla.prefs";
   // Built-in homepage sections (stable identifiers) and their display titles.
-  var BUILTIN_ORDER = ["continue", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
+  var BUILTIN_ORDER = ["continue", "watchlist", "because", "recommended", "hidden", "movies", "shows", "episodes", "released", "played", "unwatchedMovies", "unwatchedShows", "recommendedMovies", "recommendedShows"];
   var BUILTIN_LABELS = {
-    continue: "Continue Watching",
+    continue: "Continue Watching", watchlist: "My Watchlist", because: "Because You Watched", recommended: "Recommended for You", hidden: "Hidden Gems",
     movies: "Recently Added Movies", shows: "Recently Added TV Shows",
     episodes: "Recently Added Episodes", released: "Recently Released Movies",
     played: "Recently Played", unwatchedMovies: "Unwatched Movies",
@@ -2958,7 +3265,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     prefs.profilePrefs[profileKey()] = {
       pinned: (prefs.pinned || []).slice(),
       libPrefs: JSON.parse(JSON.stringify(prefs.libPrefs || {})),
-      libView: prefs.libView || "grid"
+      libView: prefs.libView || "grid",
+      watchlist: JSON.parse(JSON.stringify(prefs.watchlist || []))
     };
   }
   function applyProfilePrefs() {
@@ -2969,16 +3277,17 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       // First-ever run: preserve the owner's existing local prefs. A new profile
       // on an existing account starts isolated, never inheriting another profile's pins.
       prefs.profilePrefs[k] = hasAny
-        ? { pinned: [], libPrefs: {}, libView: "grid" }
-        : { pinned: (prefs.pinned || []).slice(), libPrefs: prefs.libPrefs || {}, libView: prefs.libView || "grid" };
+        ? { pinned: [], libPrefs: {}, libView: "grid", watchlist: [] }
+        : { pinned: (prefs.pinned || []).slice(), libPrefs: prefs.libPrefs || {}, libView: prefs.libView || "grid", watchlist: (prefs.watchlist || []).slice() };
       return;
     }
     var p = prefs.profilePrefs[k];
     prefs.pinned = Array.isArray(p.pinned) ? p.pinned.slice() : [];
     prefs.libPrefs = p.libPrefs || {};
     prefs.libView = p.libView || prefs.libView || "grid";
+    prefs.watchlist = Array.isArray(p.watchlist) ? p.watchlist.slice() : [];
   }
-  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "motion", "profileLink"];
+  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "motion", "discovery", "profileLink"];
   function cloudPayload() {
     captureProfilePrefs();
     var account = {};
@@ -3059,6 +3368,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
           how = resolveActiveProfile();
           applyProfilePrefs();
           updateProfileUI();
+          savePrefsLocal();
         }
         else if (res.status === "empty") { prefs.cloudSeeded = true; savePrefsLocal(); }
         else if (res.status === "auth") MEDIA.sessionInvalid = true;
@@ -3153,7 +3463,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     captureProfilePrefs();
     MEDIA.active = p;
     if (MEDIA.sevtUser) prefs.profileLink = { sevtUserId: MEDIA.sevtUser.id, profileId: p.id, profileName: p.name, at: Date.now() };
-    mdmCache = {}; mdmChildCache = {};
+    mdmCache = {}; mdmChildCache = {}; discoveryCache = {}; state.homePool = [];
     homeSeq++; reqSeq++;
     detailSeq++; closeDetail();
     cancelPreview();
@@ -3288,7 +3598,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     });
     // Newly introduced built-in section identifiers are appended (visible) so they are
     // discovered even by users with an older saved arrangement.
-    BUILTIN_ORDER.forEach(function (k) { if (!seenB[k]) out.push({ id: "b:" + k, kind: "builtin", key: k, hidden: false }); });
+    var DISC_DEFAULT_HIDDEN = { hidden: true };
+    BUILTIN_ORDER.forEach(function (k) { if (!seenB[k]) out.push({ id: "b:" + k, kind: "builtin", key: k, hidden: !!DISC_DEFAULT_HIDDEN[k] }); });
     (prefs.customRows || []).forEach(function (r) { if (!seenC[String(r.id)]) out.push({ id: "c:" + r.id, kind: "custom", ref: String(r.id), hidden: !!r.hidden }); });
     var before = JSON.stringify(prefs.arrangement || null);
     var after = JSON.stringify(out);
