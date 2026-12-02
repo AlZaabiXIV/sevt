@@ -934,8 +934,12 @@
   }
   function openApp(id) {
     var map = { plexla: "apps/plexla.html?v=22", plexer: "apps/plexla.html?v=22", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
-    if (map[id]) location.href = map[id];
-    else toast("App not found: " + id);
+    if (map[id]) {
+      if (id === "plexla" || id === "plexer") {
+        try { sessionStorage.setItem("plexla.launch", JSON.stringify({ from: "sevt", at: Date.now() })); } catch (e) {}
+      }
+      location.href = map[id];
+    } else toast("App not found: " + id);
   }
 
   function openAddSite() {
@@ -3261,5 +3265,9 @@
     });
   }
   try { window.__sevtSyncInfo = function () { return syncDiagnostics(); }; } catch (e) {}
+  try {
+    var authParam = new URLSearchParams(location.search).get("auth");
+    if (authParam === "signin" || authParam === "signup") setTimeout(function () { if (!currentUser) openAuth(authParam); }, 900);
+  } catch (e) {}
   boot();
 })();

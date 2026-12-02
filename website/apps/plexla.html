@@ -657,11 +657,6 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   <div class="modal-card">
     <h3>Plexla Settings</h3>
     <div class="field">
-      <label for="bridgeUrl">Bridge URL</label>
-      <input id="bridgeUrl" type="text" placeholder="https://your-tunnel.example.com">
-      <div class="test-result" id="bridgeHint">The bridge server that talks to Plex. Save to reload.</div>
-    </div>
-    <div class="field">
       <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Motion Preview</label>
       <div class="motion-row"><span class="lbl">Enable Motion Preview</span><select class="input" id="motionEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="motion-row"><span class="lbl">Desktop hover activation</span><select class="input" id="motionHover"><option value="on">On</option><option value="off">Off</option></select></div>
@@ -687,7 +682,6 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       <div class="motion-note">Recommendations use genres, cast, directors, ratings and viewing history from the authorized libraries currently loaded on the homepage (a bounded sample, not the entire library).</div>
     </div>
     <div class="modal-actions">
-      <button class="btn" id="bridgeTestBtn">Test</button>
       <button class="btn" id="settingsClose">Cancel</button>
       <button class="btn primary" id="settingsSave">Save</button>
     </div>
@@ -2598,9 +2592,6 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   // ---- Settings ----
   function openSettings() {
-    $("#bridgeUrl").value = BRIDGE;
-    $("#bridgeHint").textContent = "";
-    $("#bridgeHint").className = "test-result";
     var m = prefs.motion || {};
     var hd = m.hoverDelay || (m.delay && m.delay >= 3000 ? m.delay : 3000);
     var td = m.touchDelay || 3000;
@@ -2659,22 +2650,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   $("#settingsClose").addEventListener("click", closeSettings);
   $("#settingsModal").addEventListener("click", function (e) { if (e.target === this) closeSettings(); });
   $("#settingsSave").addEventListener("click", function () {
-    var u = $("#bridgeUrl").value.trim().replace(/\/+$/, "");
-    if (!u) { $("#bridgeHint").textContent = "Enter a URL."; $("#bridgeHint").className = "test-result err"; return; }
-    var changed = u !== BRIDGE;
     saveMotionSettings();
     saveDiscoverySettings();
-    localStorage.setItem(LS_BRIDGE, u);
-    if (changed) location.reload(); else closeSettings();
-  });
-  $("#bridgeTestBtn").addEventListener("click", function () {
-    var u = $("#bridgeUrl").value.trim().replace(/\/+$/, "");
-    var hint = $("#bridgeHint");
-    hint.textContent = "Testing…"; hint.className = "test-result";
-    fetch(u + "/health").then(function (r) { return r.json(); }).then(function (j) {
-      hint.textContent = j.ok ? "Connected — token " + j.token + "." : "Reached, but token missing.";
-      hint.className = "test-result " + (j.ok ? "ok" : "err");
-    }).catch(function () { hint.textContent = "Could not reach that URL."; hint.className = "test-result err"; });
+    closeSettings();
   });
 
   // ---- R01.8B.2 Stage A: cinematic Motion Preview ----
@@ -3650,17 +3628,44 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var m = $("#profileModal"); if (m) m.hidden = true;
     renderHome();
   }
+  function launchAllowed() {
+    try {
+      var j = JSON.parse(sessionStorage.getItem("plexla.launch") || "null");
+      return !!(j && j.from === "sevt" && (Date.now() - Number(j.at || 0)) < 12 * 3600 * 1000);
+    } catch (e) { return false; }
+  }
+  function showRestricted(reason) {
+    try { stopMonitor(); } catch (e) {}
+    cancelPreview();
+    if (!$("#player").hidden) closePlayer();
+    $("#app").hidden = true;
+    var ov = $("#restrictedOverlay"); if (ov) ov.hidden = false;
+    var p = document.querySelector("#restrictedOverlay .restricted-card p");
+    if (p) p.textContent = reason === "launch"
+      ? "You are signed in, but PLEXLA must be opened from SEVT. Open SEVT, select Media, then choose PLEXLA to enter your personalized media experience."
+      : "PLEXLA is exclusively available through SEVT. Please register or sign into your SEVT account and open PLEXLA from the Media section to access your personalized media experience.";
+  }
+  function hideRestricted() {
+    var ov = $("#restrictedOverlay"); if (ov) ov.hidden = true;
+    $("#app").hidden = false;
+  }
   function refreshSevtSession() {
     var u = readSevtSession();
     var prevId = MEDIA.sevtUser ? String(MEDIA.sevtUser.id) : null;
     var nextId = u ? String(u.id) : null;
     if (prevId === nextId) return;
     MEDIA.sevtUser = u;
-    if (!u) { clearMediaContext(); return; }
-    if (prevId && nextId && prevId !== nextId) {
+    if (!u) {
+      MEDIA.active = null; MSTATE.map = {}; MSTATE.loaded = false;
+      mdmCache = {}; mdmChildCache = {}; discoveryCache = {}; state.homePool = [];
+      showRestricted("auth");
+      return;
+    }
+    if (nextId) {
       prefs.profileLink = null;
-      clearMediaContext();
-      initMediaAccount();
+      mdmCache = {}; mdmChildCache = {}; discoveryCache = {}; state.homePool = [];
+      MSTATE.map = {}; MSTATE.loaded = false;
+      if (launchAllowed()) boot(); else showRestricted("launch");
     }
   }
 
@@ -4139,11 +4144,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       '<h2 style="margin-bottom:8px">Can\u2019t reach Plex</h2>' +
       '<p style="color:var(--muted);margin-bottom:6px">' + esc(e.message) + '</p>' +
       '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">' + esc(last) + '</p>' +
-      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryConn">Retry connection</button><button class="btn" id="openConnSettings">Connection settings</button></div></div>';
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryConn">Retry connection</button><a class="btn" href="https://alzaabixiv.github.io/sevt/">Back to SEVT</a></div></div>';
     $("#retryConn").addEventListener("click", boot);
-    $("#openConnSettings").addEventListener("click", openSettings);
   }
   function boot() {
+    MEDIA.sevtUser = readSevtSession();
+    if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
+    if (!launchAllowed()) { showRestricted("launch"); return; }
+    hideRestricted();
     setConn("busy", "Checking connection…");
     pmde("/library/sections").then(function (res) {
       if (res.status !== "ok" || !res.data) throw new Error(res.error || "Media server unavailable");
