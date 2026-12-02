@@ -174,11 +174,25 @@ select.input option{background:var(--bg2);color:var(--text)}
 .test-result.ok{color:#3ecf8e}
 .test-result.err{color:#e85d5d}
 
-.ctx-menu{position:fixed;z-index:80;background:#22262b;border:1px solid var(--border);border-radius:10px;min-width:190px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-.ctx-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;color:var(--text);padding:9px 12px;border-radius:7px;font-size:.92rem;cursor:pointer}
-.ctx-menu button:hover{background:var(--card-hover)}
-.ctx-menu button.danger{color:#e85d5d}
+/* R01.8C: universal contextual menu */
+.ctx-menu{position:fixed;z-index:80;background:#1e2227;border:1px solid var(--border);border-radius:10px;min-width:236px;max-width:280px;max-height:calc(100vh - 16px);overflow-y:auto;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.ctx-menu .ctx-title{padding:8px 10px 6px;border-bottom:1px solid var(--border);margin-bottom:5px}
+.ctx-menu .ctx-title .t{font-weight:700;font-size:.86rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx-menu .ctx-title .s{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.ctx-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;color:var(--text);padding:9px 10px;border-radius:7px;font-size:.88rem;cursor:pointer}
+.ctx-menu button:hover,.ctx-menu button:focus{background:var(--card-hover);outline:none}
+.ctx-menu button:disabled{opacity:.5;cursor:default}
+.ctx-menu button .ico{width:18px;flex:none;text-align:center;color:var(--muted);font-size:.95rem}
+.ctx-menu button:hover .ico{color:var(--accent)}
+.ctx-menu button.pending .ico{color:var(--accent)}
+.ctx-menu button.danger{color:#ff6b6b}
 .ctx-sep{height:1px;background:var(--border);margin:5px 8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:95;background:#1e2227;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;color:#fff;font-size:.84rem;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw}
+.toast.ok{border-left-color:#3ecf7a}
+.toast.err{border-left-color:#ff6b6b}
+.season-card .more,.epi .more{top:4px;right:4px}
+.epi{position:relative}
+.wl-btn{display:inline-flex;align-items:center;gap:8px}
 .more{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.62);border:0;color:#fff;font-size:1.1rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s ease-out}
 .poster:hover .more,.poster:focus-within .more{opacity:1}
 .more:hover{background:rgba(0,0,0,.85)}
@@ -1049,6 +1063,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
 
   function renderHome() {
+    state.curLib = null;
     cancelPreview();
     stopSpotRotation();
     var homeMySeq = ++homeSeq;
@@ -1728,10 +1743,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var pct = (ep.viewOffset && ep.duration) ? Math.min(100, Math.round(ep.viewOffset / ep.duration * 100)) : 0;
     var num = (ep.parentIndex != null ? "S" + ep.parentIndex : "") + (ep.index != null ? " E" + ep.index : "");
     var meta = [ep.originallyAvailableAt, ep.duration ? fmtDur(ep.duration) : "", ep.viewCount > 0 && !pct ? "Watched" : (pct ? pct + "% watched" : "")].filter(Boolean).join(" \u00b7 ");
-    return '<div class="epi" data-ep-index="' + i + '" role="button" tabindex="0">' +
+    return '<div class="epi" data-ep-index="' + i + '" data-key="' + esc(ep.ratingKey) + '" data-type="episode" role="button" tabindex="0">' +
       '<div class="th">' + (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">\u25a3</div>') + watchedTick(ep) + (pct ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + pct + '%"></i></div></div>' : '') + '</div>' +
       '<div class="meta"><div class="n">' + esc(num || ("Episode " + (i + 1))) + '</div><div class="t">' + esc(ep.title || ("Episode " + (i + 1))) + '</div><div class="d">' + esc(meta) + '</div>' + (ep.summary ? '<div class="sum">' + esc(ep.summary) + '</div>' : '') + '</div>' +
-      '<div class="go"><button class="btn primary" data-ep-play="' + i + '">' + (pct ? 'Resume' : 'Play') + '</button></div></div>';
+      '<div class="go"><button class="btn primary" data-ep-play="' + i + '">' + (pct ? 'Resume' : 'Play') + '</button></div>' +
+      '<button class="more" data-key="' + esc(ep.ratingKey) + '" data-type="episode" aria-label="Episode options">\u22ef</button></div>';
   }
 
   // ---- Movie ----
@@ -1797,7 +1813,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         var p = (s.leafCount && s.viewedLeafCount) ? Math.round(s.viewedLeafCount / s.leafCount * 100) : 0;
         var label = (Number(s.index) === 0 ? "Specials" : (s.title || ("Season " + s.index)));
         return '<button class="season-card" data-season-key="' + esc(s.ratingKey) + '" data-season-index="' + esc(s.index) + '">' +
-          '<div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph">' + esc(label.charAt(0)) + '</div>') + watchedTick(s) + (p ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + p + '%"></i></div></div>' : '') + '</div>' +
+          '<div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph">' + esc(label.charAt(0)) + '</div>') + watchedTick(s) + '<button class="more" data-key="' + esc(s.ratingKey) + '" data-type="season" aria-label="Season options">\u22ef</button>' + (p ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + p + '%"></i></div></div>' : '') + '</div>' +
           '<div class="cap"><div class="t">' + esc(label) + '</div><div class="s">' + (s.leafCount != null ? s.leafCount + " episodes" : "") + (p ? ' \u00b7 ' + p + '% watched' : '') + '</div></div></button>';
       }).join("");
       grid.querySelectorAll("[data-season-key]").forEach(function (b) {
@@ -2036,8 +2052,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var pb = $("#playBtn"); if (pb) pb.addEventListener("click", function () { openPlayer(it, { mode: pb.getAttribute("data-mode") }); });
     var rb = $("#restartBtn"); if (rb) rb.addEventListener("click", function () { openPlayer(it, { restart: true }); });
     var wb = $("#watchBtn"); if (wb) wb.addEventListener("click", function () { toggleWatched(it); });
-    var mb = $("#moreInfoBtn"); if (mb) mb.addEventListener("click", function () {
-      var r = mb.getBoundingClientRect(); openContextMenu(r.left, Math.min(window.innerHeight - 10, r.bottom + 6), it.ratingKey, it.type);
+    var mb = $("#moreInfoBtn"); if (mb) mb.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var r = mb.getBoundingClientRect(); openContextMenu(r.left, Math.min(window.innerHeight - 10, r.bottom + 6), it.ratingKey, it.type, mb);
     });
   }
 
@@ -2093,13 +2110,27 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     });
   }
   function toggleWatched(it) {
-    var watched = it.viewCount > 0 && !(it.viewOffset > 0);
+    var watched = isFullyWatched(it);
+    if ((it.type === "show" || it.type === "season") && !it.__ctxConfirmed) {
+      return new Promise(function (resolve) {
+        confirmAction("Mark all available episodes in \u201c" + (it.title || "this item") + "\u201d as " + (watched ? "unwatched" : "watched") + "?", function () {
+          it.__ctxConfirmed = true;
+          toggleWatched(it).then(resolve);
+        }, function () { resolve({ status: "cancelled" }); });
+      });
+    }
     var ep = watched ? "/:/unscrobble" : "/:/scrobble";
-    api(ep + "?key=" + it.ratingKey + "&identifier=com.plexapp.plugins.library").then(function () {
+    return api(ep + "?key=" + it.ratingKey + "&identifier=com.plexapp.plugins.library").then(function () {
+      delete it.__ctxConfirmed;
       mdmInvalidate(it.ratingKey);
+      if (it.type === "show" || it.type === "season") mdmChildCache = {};
       if (detailTrail.length) renderDetailEntry(detailTrail[detailTrail.length - 1]);
-      else openDetail(it.ratingKey, it.type);
-    }).catch(function (e) { alert("Could not update watch status: " + e.message); });
+      return { status: "ok" };
+    }).catch(function (e) {
+      delete it.__ctxConfirmed;
+      showToast("Could not update watch status: " + e.message, "err");
+      return { status: "error", error: "Could not update watch status: " + e.message };
+    });
   }
   function sortItems(items, mode) {
     var arr = items.slice();
@@ -2525,7 +2556,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   // ---- Context menu ----
   var ctxTarget = null;
-  function hideContextMenu() { $("#ctxMenu").hidden = true; ctxTarget = null; }
+  function hideContextMenu() {
+    $("#ctxMenu").hidden = true; ctxTarget = null; ctxSeq++;
+    var t = ctxTrigger; ctxTrigger = null;
+    if (t && document.body.contains(t)) { try { t.focus({ preventScroll: true }); } catch (e) {} }
+  }
   function positionMenu(x, y) {
     var m = $("#ctxMenu");
     var r = m.getBoundingClientRect();
@@ -2534,34 +2569,124 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     m.style.left = x + "px";
     m.style.top = y + "px";
   }
-  function openContextMenu(x, y, key, type) {
-    cancelPreview();
+  // ---- R01.8C Stage A: universal contextual actions ----
+  var ctxTrigger = null, ctxSeq = 0, ctxToastTimer = null;
+  function showToast(msg, kind) {
+    var t = $("#toast");
+    if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+    t.className = "toast " + (kind || "");
+    t.textContent = msg;
+    clearTimeout(ctxToastTimer);
+    ctxToastTimer = setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+  }
+  function confirmAction(msg, ok, cancel) {
+    var w = document.createElement("div"); w.className = "modal";
+    w.innerHTML = '<div class="modal-card"><h3>Confirm</h3><p style="color:var(--muted);line-height:1.55">' + esc(msg) + '</p><div class="modal-actions"><button class="btn" data-c>Cancel</button><button class="btn primary" data-ok>Confirm</button></div></div>';
+    document.body.appendChild(w);
+    function close() { if (w.parentNode) w.parentNode.removeChild(w); }
+    w.querySelector("[data-c]").addEventListener("click", function () { close(); if (cancel) cancel(); });
+    w.querySelector("[data-ok]").addEventListener("click", function () { close(); ok(); });
+    w.addEventListener("click", function (e) { if (e.target === w) { close(); if (cancel) cancel(); } });
+  }
+  function openTechnical(it) {
+    openDetail(it.ratingKey, it.type);
+    var tries = 0;
+    var t = setInterval(function () {
+      var el = document.querySelector("#detailOverlay .tech-card");
+      if (el) { el.scrollIntoView({ block: "start" }); clearInterval(t); }
+      else if (++tries > 40) clearInterval(t);
+    }, 120);
+  }
+  function refreshAfterChange() {
+    if (detailTrail.length) { renderDetailEntry(detailTrail[detailTrail.length - 1]); return; }
+    if (state.curLib) { renderLibrary(state.curLib); return; }
+    if (state.view === "home") { saveHomeState(); state.restoreHome = true; renderHome(); return; }
+    if (state.view === "movies") { renderMovies(); return; }
+    if (state.view === "shows") { renderShows(); return; }
+    if (state.view === "watchlist") { renderWatchlist(); return; }
+  }
+  function ctxLabel(it, a) { try { return typeof a.label === "function" ? a.label(it) : a.label; } catch (e) { return a.id; } }
+  var CTX_ACTIONS = [
+    { id: "play", group: 1, types: ["movie", "episode", "track"], icon: "\u25b6", silent: true, label: function (it) { return it.viewOffset > 0 ? "Resume" : "Play"; }, avail: function (it) { return !!firstPart(it); }, run: function (it) { openPlayer(it, { mode: it.viewOffset > 0 ? "resume" : "play" }); } },
+    { id: "restart", group: 1, types: ["movie", "episode", "track"], icon: "\u21ba", silent: true, label: "Restart from beginning", avail: function (it) { return !!firstPart(it) && it.viewOffset > 0; }, run: function (it) { openPlayer(it, { restart: true }); } },
+    { id: "next", group: 1, types: ["show"], icon: "\u25b7", silent: true, label: "Play next episode", run: function (it) { playNextEpisode(it); } },
+    { id: "info", group: 2, types: ["movie", "show", "season", "episode", "artist", "album", "track"], icon: "i", silent: true, label: "View information", run: function (it) { openDetail(it.ratingKey, it.type); } },
+    { id: "series", group: 2, types: ["episode", "season"], icon: "\u25a4", silent: true, label: "Open series", run: function (it) { openDetail(it.grandparentRatingKey || it.parentRatingKey, "show"); } },
+    { id: "season", group: 2, types: ["episode"], icon: "\u25a6", silent: true, label: "Open season", run: function (it) { openDetail(it.parentRatingKey, "season", { showKey: it.grandparentRatingKey || "", seasonIndex: it.parentIndex }); } },
+    { id: "episodes", group: 2, types: ["season"], icon: "\u25a6", silent: true, label: "Browse episodes", run: function (it) { openDetail(it.ratingKey, "season", { showKey: it.parentRatingKey || "", seasonIndex: it.index }); } },
+    { id: "tech", group: 2, types: ["movie", "episode", "track"], icon: "\u2699", silent: true, label: "Technical information", avail: function (it) { return !!(it.Media && it.Media.length); }, run: function (it) { openTechnical(it); } },
+    { id: "watch", group: 3, types: ["movie", "episode", "show", "season"], icon: "\u2713", label: function (it) { return isFullyWatched(it) ? "Mark as unwatched" : "Mark as watched"; }, run: function (it) { return toggleWatched(it); } },
+    { id: "cast", group: 4, types: ["movie", "show", "episode"], icon: "\u263a", silent: true, label: "Browse cast", avail: function (it) { return peopleOf(it, "Role").length > 0; }, run: function (it) { var p = peopleOf(it, "Role")[0]; openPerson(p.name, p.role, p.thumb); } },
+    { id: "director", group: 4, types: ["movie", "show", "episode"], icon: "\u25ce", silent: true, label: "More from director", avail: function (it) { return peopleOf(it, "Director").length > 0; }, run: function (it) { var p = peopleOf(it, "Director")[0]; openPerson(p.name, "Director", p.thumb); } },
+    { id: "edit", group: 5, types: ["movie", "show"], icon: "\u270e", silent: true, label: "Edit metadata\u2026", run: function (it) { openEditModal(it); } }
+  ];
+  function contextActionsFor(it) {
+    var out = [];
+    CTX_ACTIONS.forEach(function (a) {
+      if (a.types.indexOf(it.type) === -1) return;
+      if (a.avail && !a.avail(it)) return;
+      out.push(a);
+    });
+    return out;
+  }
+  function renderContextMenu(it) {
     var m = $("#ctxMenu");
-    m.innerHTML = '<div class="state" style="padding:16px">…</div>';
+    var actions = contextActionsFor(it);
+    var html = '<div class="ctx-title"><div class="t">' + esc(it.title || it.grandparentTitle || "Untitled") + '</div><div class="s">' + esc(it.type || "") + (it.year ? ' \u00b7 ' + esc(it.year) : "") + '</div></div>';
+    m.innerHTML = html;
+    var lastGroup = null;
+    actions.forEach(function (a) {
+      if (lastGroup != null && a.group !== lastGroup) { var s = document.createElement("div"); s.className = "ctx-sep"; m.appendChild(s); }
+      lastGroup = a.group;
+      var b = document.createElement("button");
+      b.setAttribute("data-action", a.id);
+      b.innerHTML = '<span class="ico">' + esc(a.icon) + '</span><span>' + esc(ctxLabel(it, a)) + '</span>';
+      b.addEventListener("click", function () { runContextAction(a, it, b); });
+      m.appendChild(b);
+    });
+    if (!actions.length) m.innerHTML += '<div class="state" style="padding:14px">No actions available.</div>';
+    m.onkeydown = function (e) {
+      var btns = Array.prototype.slice.call(m.querySelectorAll("button:not(:disabled)"));
+      var i = btns.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); (btns[i + 1] || btns[0]).focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); (btns[i - 1] || btns[btns.length - 1]).focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); hideContextMenu(); }
+    };
+    var first = m.querySelector("button:not(:disabled)"); if (first) first.focus();
+  }
+  function runContextAction(a, it, btn) {
+    if (a.silent) { hideContextMenu(); try { a.run(it); } catch (e) { showToast(e.message || "Action failed", "err"); } return; }
+    btn.disabled = true; btn.classList.add("pending");
+    var r;
+    try { r = a.run(it); } catch (e) { r = Promise.reject(e); }
+    Promise.resolve(r).then(function (res) {
+      if (res && res.status === "cancelled") { btn.disabled = false; btn.classList.remove("pending"); return; }
+      if (res && res.status === "error") { showToast(res.error || "Action failed", "err"); btn.disabled = false; btn.classList.remove("pending"); return; }
+      hideContextMenu();
+      showToast(ctxLabel(it, a) + " \u2014 done", "ok");
+      refreshAfterChange();
+    }).catch(function (e) {
+      showToast((e && e.message) || "Action failed", "err");
+      btn.disabled = false; btn.classList.remove("pending");
+    });
+  }
+  function openContextMenu(x, y, key, type, trigger) {
+    cancelPreview();
+    ctxTrigger = trigger || null;
+    var m = $("#ctxMenu");
+    var mySeq = ++ctxSeq;
+    m.innerHTML = '<div class="state" style="padding:16px">Loading\u2026</div>';
     m.hidden = false;
     positionMenu(x, y);
-    api("/library/metadata/" + key).then(function (d) {
-      var it = (d.MediaContainer && d.MediaContainer.Metadata && d.MediaContainer.Metadata[0]) || null;
-      if (!it) { hideContextMenu(); return; }
+    mdm(key).then(function (res) {
+      if (mySeq !== ctxSeq) return;
+      if (res.status !== "ok" || !res.item) { hideContextMenu(); showToast("Could not load this item.", "err"); return; }
+      var it = res.item;
+      if (!it.type && type) it.type = type;
       ctxTarget = it;
-      var watched = it.viewCount > 0 && !(it.viewOffset > 0);
-      m.innerHTML = "";
-      var defs = [
-        { label: "Play", fn: function () { openPlayer(it); } },
-        { label: "Get Info", fn: function () { openDetail(it.ratingKey, it.type); } },
-        { sep: true },
-        { label: watched ? "Mark as unwatched" : "Mark as watched", fn: function () { toggleWatched(it); } },
-        { label: "Edit…", fn: function () { openEditModal(it); } }
-      ];
-      defs.forEach(function (item) {
-        if (item.sep) { var s = document.createElement("div"); s.className = "ctx-sep"; m.appendChild(s); return; }
-        var b = document.createElement("button");
-        b.textContent = item.label;
-        b.addEventListener("click", function () { hideContextMenu(); item.fn(); });
-        m.appendChild(b);
-      });
+      renderContextMenu(it);
       positionMenu(x, y);
-    }).catch(function () { hideContextMenu(); });
+    });
   }
 
   // ---- Edit modal ----
@@ -2612,22 +2737,22 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (more) {
       e.stopPropagation();
       var r = more.getBoundingClientRect();
-      openContextMenu(r.left, r.bottom, more.getAttribute("data-key"), more.getAttribute("data-type"));
+      openContextMenu(r.left, r.bottom, more.getAttribute("data-key"), more.getAttribute("data-type"), more);
       return;
     }
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card, .season-card, .epi") : null;
     if (!b) return;
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("contextmenu", function (e) {
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card, .season-card, .epi") : null;
     if (!b) return;
     e.preventDefault();
-    openContextMenu(e.clientX, e.clientY, b.getAttribute("data-key"), b.getAttribute("data-type"));
+    openContextMenu(e.clientX, e.clientY, b.getAttribute("data-key"), b.getAttribute("data-type"), b);
   });
   $("#content").addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " ") return;
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card, .season-card, .epi") : null;
     if (!b || e.target.closest(".more")) return;
     e.preventDefault();
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
@@ -2669,6 +2794,33 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (e.target && e.target.classList && e.target.classList.contains("row-scroll")) updateCarousels();
   }, true);
   window.addEventListener("resize", function () { updateCarousels(); });
+
+  // Detail overlay contextual interactions (season cards, episode rows)
+  $("#detailOverlay").addEventListener("click", function (e) {
+    var more = e.target.closest ? e.target.closest(".more") : null;
+    if (!more) return;
+    e.stopPropagation();
+    var r = more.getBoundingClientRect();
+    openContextMenu(r.left, r.bottom, more.getAttribute("data-key"), more.getAttribute("data-type"), more);
+  });
+  document.addEventListener("contextmenu", function (e) {
+    var b = e.target.closest ? e.target.closest(".season-card, .epi") : null;
+    if (!b) return;
+    e.preventDefault();
+    var key = b.getAttribute("data-key") || b.getAttribute("data-season-key");
+    var type = b.getAttribute("data-type") || (b.classList.contains("season-card") ? "season" : "episode");
+    openContextMenu(e.clientX, e.clientY, key, type, b);
+  });
+  $("#detailOverlay").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var b = e.target.closest ? e.target.closest(".season-card, .epi") : null;
+    if (!b || e.target.closest(".more")) return;
+    e.preventDefault();
+    var key = b.getAttribute("data-key") || b.getAttribute("data-season-key");
+    var type = b.getAttribute("data-type") || (b.classList.contains("season-card") ? "season" : "episode");
+    var r = b.getBoundingClientRect();
+    openContextMenu(r.left, r.top, key, type, b);
+  });
 
   // Sidebar library context menu
   $("#libNav").addEventListener("contextmenu", function (e) {
