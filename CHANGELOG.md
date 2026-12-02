@@ -2,6 +2,18 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.2-R1 — Installer Security & Local Readiness
+
+- Credential storage corrected: protected ACLs (SYSTEM + Administrators) are applied and verified before the Plex token is written. ACL failure aborts installation before a token or startup task exists.
+- `Set-PlexlaAcl` replaced silent `icacls` calls with .NET ACL construction, inheritance protection, read-back verification and broad-identity rejection (Everyone/Users/Authenticated Users).
+- Media access defaults to a UUID allowlist; empty denies; `all` requires typing ALL. Runtime default deny implemented.
+- Local-only installation mode added; no domain, Cloudflare, router change or public exposure required. Remote activation is a separate status.
+- Installer completion reports actual Node, credential-protection, connector, Plex, library and startup results; essential failures exit non-zero.
+- InspectOnly reports package version/integrity, Node compatibility and protected-storage status without changes.
+- Node.js 26 compatibility documented/tested; no npm dependencies.
+- R1 ZIP, R1 installation manual and R1 report delivered; package integrity manifest regenerated.
+- Not performed: Media PC installation, ACL runtime read-back, remote activation, owner-history import.
+
 ## Revision 01.9 — Gate A.0.2 — Dedicated Media Server Connector & Production Cutover
 
 - Contained the insecure Bridge v1: stopped the Plexer quick tunnel and the unauthenticated bridge process on the Main PC; port 4000 is closed. A protected local backup was preserved and is not distributed.

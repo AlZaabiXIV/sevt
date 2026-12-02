@@ -104,7 +104,7 @@ async function main() {
   log('IS14 local status without key rejected', r.status === 403, 'HTTP ' + r.status);
   r = await req('/local/status', { headers: { 'X-PLEXLA-Management': MGMT } });
   const st = await r.json();
-  log('IS14 local status with key', r.status === 200 && st.version === '2.0.0', 'HTTP ' + r.status + ' version=' + st.version);
+  log('IS14 local status with key', r.status === 200 && st.version === '2.0.1', 'HTTP ' + r.status + ' version=' + st.version);
   r = await req('/plex/library/metadata/1', { headers: H('good1'), redirect: 'manual' });
   const loc = r.headers.get('location') || '';
   log('IS12 redirect token stripped', r.status === 302 && loc.indexOf('X-Plex-Token') === -1, 'HTTP ' + r.status + ' location=' + loc);

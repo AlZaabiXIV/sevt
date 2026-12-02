@@ -20,7 +20,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
 
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -60,7 +60,16 @@ const SUPABASE_URL = String(pick("SUPABASE_URL", "supabaseUrl", "")).replace(/\/
 const SUPABASE_ANON = String(pick("SUPABASE_ANON", "supabaseAnon", ""));
 const SEVT_ORIGIN = String(pick("SEVT_ORIGIN", "sevtOrigin", "https://alzaabixiv.github.io")).replace(/\/+$/, "");
 const AUTH_CACHE_MS = Math.max(0, Math.min(600000, parseInt(pick("AUTH_CACHE_MS", "authCacheMs", "60000"), 10) || 60000));
-const MEDIA_LIST = pickList("MEDIA_ACCESS", "mediaAccess", "all");
+function resolveMediaAccess() {
+  var raw;
+  if (Object.prototype.hasOwnProperty.call(process.env, "MEDIA_ACCESS")) raw = process.env.MEDIA_ACCESS;
+  else if (Object.prototype.hasOwnProperty.call(FILE, "mediaAccess")) raw = FILE.mediaAccess;
+  else raw = null;
+  if (raw == null) return [];
+  if (Array.isArray(raw)) return raw.map(String).map(function (s) { return s.trim(); }).filter(Boolean);
+  return String(raw).split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+}
+const MEDIA_LIST = resolveMediaAccess();
 const MEDIA_ALL = MEDIA_LIST.length === 1 && MEDIA_LIST[0].toLowerCase() === "all";
 const MANAGEMENT_KEY = String(pick("PLEXLA_MANAGEMENT_KEY", "managementKey", "") || "");
 const PUBLIC_HOSTNAME = String(pick("PUBLIC_HOSTNAME", "publicHostname", "") || "");

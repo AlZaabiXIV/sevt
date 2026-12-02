@@ -361,6 +361,31 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-IMPORT | Owner-history dry run and import | Owner action | Dry-run wrapper included |
 | OUT-PHYSICAL | Physical Tesla/touch verification | Owner-dependent | Emulated viewports only |
 
+
+## Revision 01.9 — Gate A.0.2-R1: Installer Security & Local Readiness
+
+| ID | Requirement | Implementation | Verification | Status |
+|----|-------------|----------------|--------------|--------|
+| A02R1-ACL | Protected ACLs applied and verified before token writes; fail closed | Complete (`Set-PlexlaAcl` .NET ACL, read-back verification) | Missing-target/broad-ACE rejection executed; full Media PC ACL read-back pending | PARTIAL (owner install) |
+| A02R1-POLICY | Restricted initial media allowlist; empty denies; all requires explicit confirmation | Complete (installer + runtime default deny) | Missing allowlist 403; explicit all 200 | PASS |
+| A02R1-RUNTIME | Node.js 26 compatibility | Complete | Owner v26.14 syntax; local Node 26 security suite | PASS/PARTIAL exact version |
+| A02R1-LOCAL | Local-only installation without domain/Cloudflare | Complete | InspectOnly + package tests | PASS (install pending) |
+| A02R1-STATUS | Actual completion status; no false success | Complete | Completion gated; source | PASS |
+| A02R1-PKG | R1 ZIP + manifest | Complete | 28 entries, checksums valid, no token | PASS |
+| A02R1-MANUAL | R1 installation manual PDF | Complete | Generated/verified | PASS |
+| GA-A1 | Six visual/interaction requirements | Reserved | Not started | — |
+| 01.10-PL | Playlists, Watch Later, Plex playlist migration | Recorded | Not started | Future |
+
+### Outstanding after R1
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-R1-INSTALL | Install R1 on the Media PC | Owner action | Use `C:\PLEXLA-Setup-R1` |
+| OUT-R1-ACL | Confirm ACL read-back as SYSTEM and ordinary-user denial | Owner/Media PC | Installer verifies when elevated |
+| OUT-R1-UUID | Enter the owner's Supabase UUID(s) | Owner action | Dashboard -> Authentication -> Users |
+| OUT-R1-REMOTE | Remote transport | Blocked | Cloudflare CDN video restriction; choose compliant option |
+| OUT-R1-IMPORT | Owner-history dry run/import | Owner action | Not run |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |
