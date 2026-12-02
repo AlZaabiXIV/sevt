@@ -171,16 +171,19 @@ async function main() {
   await clickMenu('More from director'); await waitFor(`!!document.querySelector('#detailOverlay #personMedia .poster')`, 6000);
   const dirItems = await ev(`document.querySelectorAll('#personMedia .poster').length`);
   log('SD11 Related director titles', (dirItems > 0) ? 'PASS' : 'FAIL', 'items=' + dirItems);
+  await shot('sd-related-director-1180x919');
   await ev(`(function(){var b=document.querySelector('#detailBack');if(b)b.click();return 'ok';})()`); await sleep(300);
 
   // Surprise Me
   await ev(`(function(){var b=document.querySelector('#surpriseBtn');if(b)b.click();return 'ok';})()`); await waitFor(`!!document.querySelector('#detailOverlay .mp-title')`, 6000);
   const surpriseTitle = await ev(`document.querySelector('#detailOverlay .mp-title').textContent`);
   log('SD13 Surprise Me selects title', (!!surpriseTitle) ? 'PASS' : 'FAIL', surpriseTitle);
+  await shot('sd-surprise-result-1180x919');
   await closeDetail();
 
   // Settings disable because
   await ev(`(function(){var b=document.querySelector('#settingsBtn');if(b)b.click();return 'ok';})()`); await sleep(300);
+  await shot('sd-settings-1180x919');
   await ev(`(function(){var s=document.querySelector('#discBecause');s.value='off';return 'ok';})()`);
   await ev(`(function(){var b=document.querySelector('#settingsSave');if(b)b.click();return 'ok';})()`); await sleep(1000);
   await nav(PLEXLA, 3000); await sleep(600);
@@ -237,6 +240,7 @@ async function main() {
   await nav(PLEXLA, 3000); await sleep(600);
   await openLib('Movies');
   await rightClick('.poster[data-key="5001"]'); await waitFor(`document.querySelectorAll('#ctxMenu button').length>0`, 5000);
+  await shot('wl-add-action-1180x919');
   await clickMenu('Add to Watchlist'); await sleep(900);
   const wl1 = await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}');return (p.watchlist||[]).map(function(x){return x.ratingKey;});})()`);
   log('WL01 Add movie to Watchlist', wl1.indexOf('5001') > -1 ? 'PASS' : 'FAIL', JSON.stringify(wl1));
@@ -351,6 +355,22 @@ async function main() {
   const a1 = M.counts.all;
   log('SD22 Cached discovery scoped', (a1 === a0) ? 'PASS' : 'FAIL', 'requests=' + (a1 - a0));
 
+  if (DB.u1 && DB.u1.data && DB.u1.data.plexla && DB.u1.data.plexla.profiles && DB.u1.data.plexla.profiles['1']) { DB.u1.data.plexla.profiles['1'].watchlist = (DB.u1.data.plexla.profiles['1'].watchlist || []); }
+  const VPS = [[1920,1140],[1920,1079],[1180,980],[1180,919],[1366,768],[1024,768],[773,601],[768,1024],[390,844],[844,390],[320,568]];
+  for (const [w, h] of VPS) {
+    await setV(w, h); await nav(PLEXLA, 3000); await sleep(500);
+    const ov = await ev(`document.documentElement.scrollWidth-window.innerWidth`);
+    await rightClick('.deck-card'); await waitFor(`document.querySelectorAll('#ctxMenu button').length>0`, 6000);
+    const mr = await ev(`(function(){var m=document.querySelector('#ctxMenu').getBoundingClientRect();return {l:m.left,t:m.top,r:m.right,b:m.bottom,vw:innerWidth,vh:innerHeight};})()`);
+    log('RVP ' + w + 'x' + h, (ov <= 1 && mr.l >= 0 && mr.t >= 0 && mr.r <= mr.vw && mr.b <= mr.vh) ? 'PASS' : 'FAIL', 'overflow=' + ov + ' menu=' + JSON.stringify(mr));
+    await closeMenu();
+    await ev(`(function(){var b=document.querySelector('.nav-item[data-nav=\"watchlist\"]');if(b)b.click();return 'ok';})()`); await sleep(700);
+    const wov = await ev(`document.documentElement.scrollWidth-window.innerWidth`);
+    log('RVP-WL ' + w + 'x' + h, (wov <= 1) ? 'PASS' : 'FAIL', 'overflow=' + wov);
+    if (w === 1180 && h === 919) await shot('revc-tesla-1180x919');
+    if (w === 390 && h === 844) { await rightClick('.deck-card'); await sleep(400); await shot('revc-mobile-menu-390x844'); await closeMenu(); }
+    if (w === 844 && h === 390) { await rightClick('.deck-card'); await sleep(400); await shot('revc-landscape-menu-844x390'); await closeMenu(); }
+  }
   fs.writeFileSync(path.join(SHOTS, '_dw_results.json'), JSON.stringify(R, null, 1));
   chrome.kill(); server.close();
   console.log('\n=== RESULTS ==='); console.log(JSON.stringify(R, null, 1));

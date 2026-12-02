@@ -107,3 +107,9 @@ PLEXLA now participates in the same account architecture without creating a seco
 - **Isolation.** Switching media profiles captures the current profile's `pinned`/`libPrefs`, clears detail caches and previews, applies the target profile's saved preferences, and reloads the target profile's libraries and On Deck.
 - **Guest mode.** With no SEVT session, PLEXLA remains local-only. This is intentional and is not described as synchronized.
 - **Dependency.** Genuine Plex Home watch-history isolation requires the bridge to support per-user Plex tokens. Until then the client exposes one server profile in production; the multi-profile UI is mock-verified and must not be presented as real server isolation.
+
+## 12. Watchlist and Smart Discovery preferences (Revision 01.8C)
+
+- `user_settings.data.plexla.profiles[<profileId>].watchlist` stores the profile-scoped PLEXLA Watchlist (`{ratingKey,type,title,thumb,year,rating,viewCount,viewOffset,leafCount,viewedLeafCount,addedAt}`). It is merged through the same debounced, revision-checked save path; duplicates are prevented by `type:ratingKey`. This is not the native Plex Watchlist.
+- `user_settings.data.plexla.account.discovery` stores discovery enablement, row visibility, watched/unwatched preference, media-type scope and Surprise scope. Discovery results are computed from the bounded homepage summary pool and are not persisted as media records.
+- Profile switching applies the target profile's watchlist after clearing discovery caches; unrelated SEVT/PLEXLA keys are preserved by the field-merge/CAS save.

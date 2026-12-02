@@ -2,6 +2,19 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.8C — Universal Contextual Menus & Smart Discovery
+
+- One centralized contextual-action registry now powers desktop right-click and touchscreen three-dot menus across posters, Continue Watching, episodes, seasons, lists, collection pages and detail pages.
+- Actions adapt to media type and state: Play/Resume/Restart, information, technical details, open series/season, next episode, mark watched/unwatched, browse cast, more from director, edit metadata, More Like This and Watchlist.
+- Menus support keyboard arrows, focus restoration, Escape and outside-click dismissal, viewport clamping, a single open menu, and a scrollable compact sheet on short landscape viewports.
+- Watched-state actions confirm series/season scope, use the Plex scrobble endpoint, refresh golden ticks/progress and show success/failure feedback.
+- Added PLEXLA Smart Discovery: More Like This, Because You Watched, Recommended for You, Hidden Gems, related cast/director and Surprise Me. Ranking uses genres, cast, directors, release era, ratings and the active profile's viewing history; explanations reflect actual inputs.
+- Discovery settings control enablement, individual rows, watched inclusion, unwatched preference, movies/TV and Surprise scope. Discovery rows integrate with the unified homepage arrangement (show/hide/reorder).
+- Added a profile-scoped PLEXLA Watchlist with add/remove actions, a dedicated grid/list view, search, type/watched filters, sorting, ticks, a homepage row and AutoSync persistence under `data.plexla.profiles[profile].watchlist`. It is not the native Plex Watchlist.
+- Discovery uses the bounded homepage summary pool (up to 120 movies/shows), cached per profile/reference; it does not fetch full detail for every candidate.
+- Cache versions: `main.js?v=42`, `apps/plexla.html?v=22`.
+- Verification: 94 executed checks — 27 contextual-menu checks plus 67 discovery/Watchlist/regression/responsive checks — 0 FAIL on the mock. Real Plex Home isolation, production Supabase, real-server watched-state and physical touch remain owner-side.
+
 ## Revision 01.8B.2 — Cinematic Homepage Experience
 
 - Motion Preview is now a large cinematic overlay: a three-second hover (desktop) or three-second stationary long-press (touch) expands the preview upward from the selected Continue Watching poster over Featured Spotlight, with a poster-preserving "Loading preview…" state and expansion only after a decodable frame.

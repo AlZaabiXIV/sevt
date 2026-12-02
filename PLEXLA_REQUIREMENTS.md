@@ -243,3 +243,40 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-STREAM | Real transcoding/streaming | Owner-dependent | Preview is direct-play only. |
 | OUT-CAP | 20,000-item local retrieval cap | Documented | Scalable retrieval remains 01.9. |
 | OUT-COLL | Collection management/filtering | Deferred | 01.10. |
+
+## Revision 01.8C — Universal Contextual Menus & Smart Discovery
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| C-REGISTRY | Centralized contextual-action registry with labels, types, availability, handlers, feedback and confirmation | 01.8C | Complete | Verified (CM01–CM22) | — |
+| C-MENU | Desktop right-click + touchscreen three-dot across posters, Continue Watching, episodes, seasons, lists, collections, detail pages | 01.8C | Complete | Verified (CM01/02/06/07/13/22) | — |
+| C-ACTIONS | Type-aware Play/Resume/Restart, info, technical, series/season, next episode, watched, cast/director, edit | 01.8C | Complete | Verified (CM04–CM09, CM21) | server capabilities |
+| C-WATCHED | Watched/unwatched actions with series/season confirmation, server ack, tick/progress refresh, error restore | 01.8C | Complete | Verified (CM10–CM12) | real server = owner |
+| C-A11Y | Keyboard arrows/focus, Escape, outside click, viewport clamping, one menu, focus restore | 01.8C | Complete | Verified (CM14–CM19) | — |
+| D-ENGINE | Smart Discovery scoring from summary metadata: genres, cast, directors, year, ratings, viewing history | 01.8C | Complete | Verified (SD01–SD06) | bounded sample |
+| D-MLT | More Like This from context menu and detail page with explanations; reference excluded; deduplicated | 01.8C | Complete | Verified (SD01–SD07) | — |
+| D-BECAUSE | Because You Watched from the active profile's real history; hidden when no history | 01.8C | Complete | Verified (SD08/SD09) | real history = owner |
+| D-PEOPLE | Related actor/director discovery from genuine role/director metadata | 01.8C | Complete | Verified (SD10/SD11) | server metadata |
+| D-REC | Recommended for You from profile genre/cast/director affinity; requires history | 01.8C | Complete | Verified (SD row) | — |
+| D-HIDDEN | Hidden Gems: unwatched highly rated titles; documented alternative when stats unavailable | 01.8C | Complete | Verified (SD12) | — |
+| D-SURPRISE | Surprise Me with all/movie/show/unwatched scopes; opens information, avoids repeats | 01.8C | Complete | Verified (SD13/SD14) | — |
+| D-SETTINGS | Discovery settings: enable, rows, include watched, prefer unwatched, movies/TV, surprise scope | 01.8C | Complete | Verified (SD16) | — |
+| D-ROWS | discovery rows integrated with unified arrangement; show/hide/reorder; bounded summary pool | 01.8C | Complete | Verified (SD17/SD18/SD22/SD24) | — |
+| W-STORE | Profile-scoped Watchlist with stable type+ratingKey identity; duplicates prevented | 01.8C | Complete | Verified (WL01–WL05) | — |
+| W-ACTIONS | Add/remove from context menus and detail pages; label reflects membership | 01.8C | Complete | Verified (WL01/WL04/WL05) | — |
+| W-VIEW | Dedicated Watchlist: grid/list, count, search, type/watched filters, sort, ticks, media info | 01.8C | Complete | Verified (WL06–WL08) | — |
+| W-SYNC | Watchlist through `data.plexla.profiles[profile].watchlist` with AutoSync, CAS and second-session restore | 01.8C | Complete | Verified (WL10–WL12) | real Supabase = owner |
+| W-ISO | Watchlist isolated by authorized media profile; watched titles retained with tick | 01.8C | Partial | Architecture verified; Kid fixture empty (WL13) | real Plex Home = blocked |
+| C-TEST | CM01–CM22, SD01–SD24, WL01–WL16, RG01–RG10, responsive sweep | 01.8C | Complete | 94 checks, 0 FAIL (27 contextual + 67 discovery/WL/RG/responsive) | real server/Tesla = owner |
+
+### Outstanding after 01.8C
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-HOME | Genuine per-user Plex Home isolation | Blocked | Bridge single admin token; per-user token/OAuth bridge remains 01.9. |
+| OUT-SB | Production PLEXLA/SEVT synchronization | Owner-dependent | Mock REST round-trip verified. |
+| OUT-STREAM | Real streaming/transcoding/preview watch-state | Owner-dependent | Mock + real video fixture only. |
+| OUT-TOUCH | Physical touchscreen long-press | Owner-dependent | Browser-emulated pointer events. |
+| OUT-CAP | 20,000-item local retrieval cap | Documented | Discovery uses a bounded 120-item summary pool. |
+| OUT-COLL | Collections/playlists/media management | Deferred | 01.10. |
+| OUT-REAL-PLEX-WL | Genuine Plex Watchlist integration | Not implemented | PLEXLA Watchlist is profile-scoped account storage, not Plex's Watchlist. |
