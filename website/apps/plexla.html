@@ -3847,7 +3847,13 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
           MON.lastFail = new Date().toISOString(); MON.fails++;
           setConn("err", "Authorization unavailable"); offlineBanner(true); return;
         }
-        var up = res.status === 200 && (j.ok === true) && (MON.upstream === "online" || MON.upstream === "unknown");
+        var verified = res.status === 200 && j.ok === true && j.upstream === "online";
+        var legacyUnverified = res.status === 200 && j.ok === true && !j.upstream;
+        if (legacyUnverified) {
+          MON.lastOk = new Date().toISOString(); MON.fails = 0; MON.interval = 10000;
+          setConn("warn", "Connection unverified"); offlineBanner(false); return;
+        }
+        var up = verified;
         if (up) {
           MON.lastOk = new Date().toISOString(); MON.fails = 0; MON.interval = 10000;
           setConn("ok", "Connected to Plex Library"); offlineBanner(false);
