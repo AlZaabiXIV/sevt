@@ -2,6 +2,16 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.1 — Production Activation & Authentication Correction
+
+- **Fixed `REG-SEVT-PLEXLA-LAUNCH`.** The SEVT Media tile launched PLEXLA with a bare `location.href`, bypassing `openApp()` — the only code writing the PLEXLA launch marker. A signed-in user therefore reached PLEXLA with no launch context and saw the "Exclusive to SEVT" popup. The tile, `openApp()` and the legacy app map now use one `launchPlexla(url)` path; `markPlexlaLaunch()` writes a one-time `{from:'sevt',at,uid}` marker to both `localStorage` and `sessionStorage`.
+- PLEXLA consumes the marker once into a per-tab `plexla.session`: refresh and in-app back-navigation stay authorized; new tabs and direct URLs require the SEVT tile; forged account markers are rejected; sign-out clears all launch/session state. Account switching now requires a fresh authorized launch instead of inheriting the previous account's view.
+- Live Connection Monitor: green "Connected to Plex Library" now requires the bridge to report `upstream:"online"`. A legacy bridge v1 `{ok:true}` response shows amber **"Connection unverified"** rather than a false green.
+- Added `PLEXLA_GateA.0.1_Production_Activation_Guide.md`: activation order, migration 0003 pre/post checks, bridge v2 installation, owner-history dry run/import, recovery and rollback, and owner acceptance scenarios.
+- Verification on current code: real-browser SEVT→Media→tile flow 13/13 PASS (includes refresh, repeated launch, direct/unauth/forged restriction); Gate A suite 59 checks, 0 FAIL (6 PARTIAL), mock bridge/DB.
+- Not completed here (owner actions): migration 0003 applied to production, bridge v2 deployed, owner-history import run, real production account session verified, physical Tesla testing.
+- Cache versions: `main.js?v=44`, `apps/plexla.html?v=24`.
+
 ## Revision 01.9 — Gate A — Unified Accounts, Secure Media Connection & Live Monitoring
 
 - PLEXLA now uses the authenticated SEVT Supabase account as its only identity; the ordinary Plex Home profile linking, switching, unlinking and PIN UI is removed. The header shows the SEVT account chip.

@@ -121,3 +121,11 @@ PLEXLA now participates in the same account architecture without creating a seco
 - **Progress**: saved every ~10 s during playback and on pause/stop/end via a merge-upsert; failures remain pending locally and retry. Completion queues the next episode for Continue Watching. No Plex `/:/progress` or `/:/scrobble` calls are sent by PLEXLA Gate A playback.
 - **Preferences**: continue in `data.plexla` (account-wide and per-profile), saved through the existing debounced CAS path.
 - **Bridge**: v2 validates the Supabase bearer token server-side and proxies only a read-only media allowlist; the Plex admin token never reaches the browser. Deployment/migration/import remain owner actions.
+
+## 14. SEVT→PLEXLA launch context (Revision 01.9 Gate A.0.1)
+
+- **Single launch path.** `openApp()`, the SEVT Media tile and the legacy app map all call `launchPlexla()`; it calls `markPlexlaLaunch()` before navigation. Previously the internal Media tile assigned `location.href` directly, so no marker was written and PLEXLA rejected the legitimate launch.
+- **Marker shape.** `plexla.launch = {from:'sevt', at:<epoch ms>, uid:<SEVT user uuid>}` written to **both** `localStorage` (cross-tab/new window) and `sessionStorage` (same tab fallback). It is a navigation hint, not the security boundary — the bridge/backend still verifies the bearer token.
+- **Consumption.** PLEXLA accepts a marker when `from==='sevt'`, it is under 12 hours old, and (if `uid` is present) it matches the authenticated SEVT user. A valid marker is removed and replaced by a per-tab `sessionStorage['plexla.session']`, so refresh and in-app navigation stay authorized while direct URLs and new tabs without a launch remain restricted.
+- **Account changes.** Switching the underlying Supabase account clears caches and media state; the new account must arrive through a fresh SEVT launch. Sign-out removes the launch marker, per-tab session, profile context and preview state.
+- **Monitoring independence.** AutoSync status and Plex connection status are separate indicators. Media green requires bridge-confirmed upstream Plex availability (`upstream:"online"`); a legacy bridge `{ok:true}` is shown as amber "Connection unverified", never as a confirmed connection. Outages preserve the authenticated account and saved preferences.

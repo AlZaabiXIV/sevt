@@ -310,6 +310,28 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-MIGRATE-REAL | Actual owner Plex history import | Not run | Tool + instructions delivered |
 | OUT-A11Y | Physical touchscreen sign-in/restricted controls | Owner-dependent | Browser-emulated |
 
+## Revision 01.9 — Gate A.0.1: Production Activation & Authentication Correction
+
+| ID | Requirement | Implementation | Verification | Status / dependency |
+|----|-------------|----------------|--------------|---------------------|
+| REG-SEVT-PLEXLA-LAUNCH | Legitimate SEVT-authenticated Media tile launch must open PLEXLA without the "Exclusive to SEVT" popup, while direct/unauthorized visits stay restricted | **Root cause:** `renderMedia()` launched internal tiles with `location.href = it.internal`, bypassing `openApp()` — the only writer of the PLEXLA launch marker. PLEXLA therefore saw a valid SEVT session with no launch context and rejected it. **Correction:** `markPlexlaLaunch()` writes a one-time `{from:'sevt',at,uid}` marker to both `localStorage` and `sessionStorage`; `launchPlexla()` is now the single launch path used by `openApp()`, the Media tile and the legacy app map. PLEXLA `consumeLaunch()` validates the marker once, stores a per-tab `plexla.session` (refresh-safe), rejects forged uid markers, and clears state on sign-out. | Development-verified by real browser flow from SEVT homepage → Media tab → actual tile: 13/13 checks; Gate A suite 59 checks, 0 FAIL (mock bridge/DB). | Production owner-session verification pending. Previous Gate A tests missed the defect because they injected the marker manually instead of clicking the tile. |
+| A01-LAUNCH-MARKER | Cross-tab-safe launch marker (localStorage + sessionStorage) | Complete | Verified (launch-flow AR03–AR08, AR12/AR13/AR18) | — |
+| A01-CONSUME | One-time consumption, per-tab session, refresh preserve, sign-out invalidation, account-switch requires fresh launch | Complete | Verified (AR06/AR07/AR15/AR16) | — |
+| A01-MONITOR | Green requires bridge-reported `upstream:"online"`; legacy `{ok:true}` bridge shows amber "Connection unverified" | Complete | Verified (LCX02/LCX03, Gate A LC suite) | real bridge v2 = owner |
+| A01-ACTIVATION | Production activation guide, migration audit, bridge package, recovery steps | Complete (document) | Guide present; migration audited only (no PostgreSQL available); bridge v2 not deployed | owner actions: apply 0003, deploy bridge v2, run history dry-run/import |
+| A01-TESTS | Corrective acceptance suite (AR/IR/MS/LCX/UIX) | Complete (development evidence) | See Gate A.0.1 report; production-dependent IDs marked BLOCKED | owner acceptance remains |
+
+### Outstanding after Gate A.0.1
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-LAUNCH-PROD | Verify the corrected launch in the owner's real signed-in production session | Owner acceptance | Development flow verified; not the owner's live account |
+| OUT-BRIDGE-V2 | Deploy Secure Bridge v2 and configure SUPABASE_URL/ANON/PLEX_TOKEN/MEDIA_ACCESS | Owner action | v1 remains live until deployed |
+| OUT-MIG-0003 | Apply `0003_media_state.sql` (audited, not executed here — no psql/Docker) | Owner action | Pre/post verification queries in the file |
+| OUT-IMPORT | Owner-history dry run, approval, import | Owner action | `DRY_RUN=1` first; not executed |
+| OUT-PROD-STATE | Real cross-device media-state and admin-history protection | Owner-dependent | Mock/browser evidence only |
+| OUT-PHYSICAL | Physical Tesla/touchscreen verification | Owner-dependent | Emulated viewports only |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |

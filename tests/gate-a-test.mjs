@@ -184,7 +184,10 @@ async function main() {
   // switch to Bob
   await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(S2)})`);
   await ev(`window.dispatchEvent(new StorageEvent('storage',{key:${JSON.stringify(SBKEY)}}))`);
-  await sleep(3500);
+  await sleep(2500);
+  log('AR15 Account switch requires fresh SEVT launch', (await restricted()) ? 'PASS' : 'FAIL', 'restricted');
+  await seed('u2');
+  await waitFor(`(document.querySelector('#accountName')||{}).textContent==='Bob'`, 8000);
   log('UA06 Account B identity', (await aname()) === 'Bob' ? 'PASS' : 'FAIL', await aname());
   log('UA07/VS01 Account B independent state', (await ev(`document.querySelectorAll('.deck-card').length`)) === 0 ? 'PASS' : 'FAIL', 'deck B empty');
   log('WL13 Independent watchlists', ((STATE.u1.length > 0) && ((STATE.u2 || []).length === 0)) ? 'PASS' : 'FAIL', 'u1 rows=' + STATE.u1.length + ' u2=' + (STATE.u2 || []).length);
