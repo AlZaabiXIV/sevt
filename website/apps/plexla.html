@@ -932,11 +932,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function isFullyWatched(it) {
     if (!it) return false;
     var mst = stateFor(it.ratingKey);
-    if (mst) return !!mst.watched;
-    if (it.viewOffset > 0) return false;
-    if (it.viewCount > 0) return true;
-    if ((it.type === "show" || it.type === "season") && it.leafCount && it.viewedLeafCount != null) return Number(it.viewedLeafCount) >= Number(it.leafCount);
-    return false;
+    return mst ? !!mst.watched : false;
   }
   function watchedTick(it) {
     return isFullyWatched(it) ? '<span class="wtick" title="Watched" aria-label="Watched">\u2713</span>' : '';
@@ -1143,7 +1139,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       return it.type === "movie" || it.type === "show";
     });
   }
-  function isWatchedItem(it) { return isFullyWatched(it) || (it.viewCount > 0 && !(it.viewOffset > 0)); }
+  function isWatchedItem(it) { return isFullyWatched(it); }
   function copyWhy(it, why) { var x = Object.assign({}, it); x.__why = why; return x; }
   function historyItems(pool) {
     return pool.filter(function (it) { return it.lastViewedAt || it.viewOffset > 0 || it.viewCount > 0; })
@@ -3328,12 +3324,21 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function saveLocalState() { prefs.mediaState = MSTATE.map; savePrefsLocal(); }
   function applyState(it) {
     if (!it) return it;
-    var st = stateFor(it.ratingKey); if (!st) return it;
+    var st = stateFor(it.ratingKey);
     var x = Object.assign({}, it);
-    x.viewOffset = Number(st.position_ms || 0);
-    x.viewCount = st.watched ? 1 : 0;
-    if (st.duration_ms) x.duration = Number(st.duration_ms);
-    x.__state = st;
+    if (st) {
+      x.viewOffset = Number(st.position_ms || 0);
+      x.viewCount = st.watched ? 1 : 0;
+      if (st.duration_ms) x.duration = Number(st.duration_ms);
+      x.__state = st;
+      x.lastViewedAt = st.last_played_at ? (Date.parse(st.last_played_at) || 0) : 0;
+    } else {
+      // The shared Plex library's viewCount/viewOffset belongs to the server owner.
+      // Gate A uses the authenticated SEVT account's media_state as authoritative.
+      x.viewOffset = 0;
+      x.viewCount = 0;
+      x.lastViewedAt = 0;
+    }
     return x;
   }
   function loadMediaState() {
@@ -3783,8 +3788,114 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     d.setAttribute("data-size", prefs.posterSize || "medium");
     d.setAttribute("data-density", prefs.density || "comfortable");
   }
-  function setConn(state, label) { var el = $("#connInd"); if (!el) return; el.className = "conn " + state; el.textContent = label; }
-  $("#connInd").addEventListener("click", function () { boot(); });
+  var MON = { timer: null, busy: false, fails: 0, interval: 10000, lastOk: null, lastFail: null, latency: null, upstream: null, wasDown: false, seq: 0, checking: false };
+  function setConn(state, label) {
+    var el = $("#connInd"); if (!el) return;
+    el.className = "conn " + state; el.textContent = label;
+    el.title = label + (MON.latency != null ? " · " + MON.latency + " ms" : "");
+  }
+  function offlineBanner(show) { var b = $("#offlineBanner"); if (b) b.hidden = !show; }
+  function monitorAuthHeaders() {
+    var h = { Accept: "application/json" };
+    if (MEDIA.sevtUser && MEDIA.sevtUser.accessToken) h.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
+    return h;
+  }
+  function stopMonitor() { clearTimeout(MON.timer); MON.timer = null; MON.busy = false; MON.seq++; }
+  function scheduleMonitor(ms) {
+    clearTimeout(MON.timer);
+    var delay = ms != null ? ms : (document.hidden ? Math.max(30000, MON.interval) : MON.interval);
+    MON.timer = setTimeout(function () { healthCheck(false); }, delay);
+  }
+  function healthCheck(manual) {
+    if (MON.busy) return Promise.resolve();
+    if (!MEDIA.sevtUser || $("#restrictedOverlay").hidden === false) return Promise.resolve();
+    MON.busy = true; MON.checking = true;
+    var seq = ++MON.seq;
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
+    var t0 = Date.now();
+    return fetch(BRIDGE + "/health", { headers: monitorAuthHeaders(), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (e) {} return { status: r.status, j: j }; }); })
+      .then(function (res) {
+        if (seq !== MON.seq) return;
+        MON.latency = Date.now() - t0;
+        var j = res.j || {};
+        MON.upstream = j.upstream || (j.ok ? "online" : "unknown");
+        if (res.status === 401 || res.status === 403) {
+          MON.lastFail = new Date().toISOString(); MON.fails++;
+          setConn("err", "Authorization unavailable"); offlineBanner(true); return;
+        }
+        var up = res.status === 200 && (j.ok === true) && (MON.upstream === "online" || MON.upstream === "unknown");
+        if (up) {
+          MON.lastOk = new Date().toISOString(); MON.fails = 0; MON.interval = 10000;
+          setConn("ok", "Connected to Plex Library"); offlineBanner(false);
+          if (MON.wasDown) { MON.wasDown = false; refreshAfterReconnect(); }
+        } else {
+          MON.lastFail = new Date().toISOString(); MON.fails++;
+          if (MON.fails <= 1) { MON.interval = 5000; setConn("warn", "Reconnecting…"); }
+          else { MON.interval = Math.min(30000, Math.round(MON.interval * 1.5)); setConn("err", "Plex Library disconnected"); }
+          MON.wasDown = true; offlineBanner(true);
+        }
+      })
+      .catch(function (e) {
+        if (seq !== MON.seq) return;
+        MON.lastFail = new Date().toISOString(); MON.fails++;
+        if (MON.fails <= 1) { MON.interval = 5000; setConn("warn", "Reconnecting…"); }
+        else { MON.interval = Math.min(30000, Math.round(MON.interval * 1.5)); setConn("err", "Plex Library disconnected"); }
+        MON.wasDown = true; offlineBanner(true);
+      })
+      .then(function () {
+        clearTimeout(timer); MON.busy = false; MON.checking = false;
+        if (seq === MON.seq) scheduleMonitor();
+      });
+  }
+  function refreshAfterReconnect() {
+    pmde("/library/sections").then(function (res) {
+      if (res.status === "ok" && res.data) state.libs = (res.data.MediaContainer && res.data.MediaContainer.Directory) || [];
+      return loadMediaState();
+    }).then(function () {
+      saveHomeState(); state.restoreHome = true;
+      if (state.curLib) renderLibrary(state.curLib);
+      else if (state.view === "movies") renderMovies();
+      else if (state.view === "shows") renderShows();
+      else if (state.view === "watchlist") renderWatchlist();
+      else renderHome();
+      showToast("Plex Library reconnected.", "ok");
+    });
+  }
+  function startMonitor(immediate) {
+    stopMonitor();
+    if (!MEDIA.sevtUser) return;
+    if (immediate) healthCheck(true); else scheduleMonitor(1500);
+  }
+  function showConnDiag() {
+    var w = document.createElement("div"); w.className = "modal"; w.id = "connModal";
+    w.innerHTML = '<div class="modal-card"><h3>Plex Library connection</h3>' +
+      '<div class="mp-facts" style="grid-template-columns:1fr 1fr">' +
+      '<div class="mp-fact"><div class="k">State</div><div class="v" id="diagState">' + esc($("#connInd").textContent) + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Upstream</div><div class="v">' + esc(MON.upstream || "unknown") + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Last success</div><div class="v">' + esc(MON.lastOk || "—") + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Last failure</div><div class="v">' + esc(MON.lastFail || "—") + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Retry interval</div><div class="v">' + Math.round(MON.interval / 1000) + ' s</div></div>' +
+      '<div class="mp-fact"><div class="k">Consecutive failures</div><div class="v">' + MON.fails + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Latency</div><div class="v">' + (MON.latency != null ? MON.latency + " ms" : "—") + '</div></div>' +
+      '<div class="mp-fact"><div class="k">Bridge / auth</div><div class="v">online / SEVT session</div></div></div>' +
+      '<p class="motion-note">Account AutoSync (Supabase) is independent of Plex Library connectivity.</p>' +
+      '<div class="modal-actions"><button class="btn" id="diagRetry">Retry now</button><button class="btn primary" id="diagClose">Close</button></div></div>';
+    document.body.appendChild(w);
+    function close() { if (w.parentNode) w.parentNode.removeChild(w); }
+    w.querySelector("#diagClose").addEventListener("click", close);
+    w.addEventListener("click", function (e) { if (e.target === w) close(); });
+    w.querySelector("#diagRetry").addEventListener("click", function () { close(); healthCheck(true); });
+  }
+  $("#connInd").addEventListener("click", showConnDiag);
+  $("#offlineRetry").addEventListener("click", function () { healthCheck(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) scheduleMonitor(30000);
+    else if (MEDIA.sevtUser) healthCheck(true);
+  });
+  window.addEventListener("online", function () { if (MEDIA.sevtUser) healthCheck(true); });
+  window.addEventListener("offline", function () { setConn("warn", "Reconnecting…"); offlineBanner(true); });
 
   function renderSidebar() {
     var nav = $("#libNav");
@@ -4170,10 +4281,13 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         applyPrefs();
         if (prefs.sidebar === "collapsed") document.body.classList.add("sidebar-collapsed");
         renderHome();
+        startMonitor(true);
       });
     }).catch(function (e) {
       setConn("err", "Plex Library disconnected");
+      offlineBanner(true);
       connectionError(e);
+      startMonitor(true);
     });
   }
   boot();
