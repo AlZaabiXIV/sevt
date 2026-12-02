@@ -113,6 +113,19 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | GATEC-PERF | Full-library paginated retrieval (200/page, cap 5000) + local sort/filter across dataset | 01.8A | Complete | Verified 25/100/1000 fixtures (C23-C25) | large >5000 capped |
 | ROADMAP | Vehicle Bridge / live telemetry phase CANCELLED; Speedometer gadget retained (optional, placeholders only) | — | n/a | n/a | owner decision |
 
+## Gate C.1 — Library QA Completion (Revision 01.8A)
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| C1-ART | Real visible artwork fixtures; CW correct movie/series art; object-fit contain; failed-load fallback | 01.8A | Complete | Verified (CW01-05) | — |
+| C1-RESUME | Resume path detail→Play→player with correct id/offset | 01.8A | Complete | Verified (mock, no real stream) | real Plex = owner |
+| C1-SORT | Release-date + date-added sorting across dataset (distinct orders) | 01.8A | Complete | Verified (C07/C08) | — |
+| C1-FILTER | Watched/year/multi-filter/clear + advanced (decade, contentRating, resolution, director, actor) | 01.8A | Complete | Verified (C09/C11/C12/C14/ADV) | country/collection/audio/subtitle unsupported in /all |
+| C1-CAP | Retrieval cap raised 5,000→20,000; >5,000 items reachable + searchable | 01.8A | Complete | Verified (6000-item, search Movie 5999) | >20k local ops capped |
+| C1-PERF | Measured first-cards time 25/100/1000/6000 (~125-140ms mock) | 01.8A | Complete | Measured | real server differs |
+| C1-UI | Premium dark library toolbar (dark inputs/selects, gold accents) | 01.8A | Complete | Verified | — |
+| C1-OUTDATED | Global library view guard (delayed request cannot overwrite newer view) | 01.8A | Complete | Verified (C26) | — |
+
 ## Gate C and later
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |

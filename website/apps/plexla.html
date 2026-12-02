@@ -165,6 +165,11 @@ body.sidebar-collapsed .topbar-brand{display:block}
 .btn:hover{background:var(--card-hover)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#141414;font-weight:800}
 .btn.primary:hover{background:var(--accent-hover)}
+.input{background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px;font-size:.9rem;outline:none;min-height:40px}
+.input:focus{border-color:var(--accent)}
+select.input{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 17px,calc(100% - 13px) 17px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:32px}
+select.input option{background:var(--bg2);color:var(--text)}
+.lib-toolbar .btn{min-height:40px}
 .test-result{margin-top:10px;font-size:.85rem;color:var(--muted)}
 .test-result.ok{color:#3ecf8e}
 .test-result.err{color:#e85d5d}
@@ -714,6 +719,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (lp.genre == null) lp.genre = "";
     if (lp.year == null) lp.year = "";
     if (lp.watched == null) lp.watched = "";
+    if (lp.decade == null) lp.decade = "";
+    if (lp.contentRating == null) lp.contentRating = "";
+    if (lp.resolution == null) lp.resolution = "";
+    if (lp.director == null) lp.director = "";
+    if (lp.actor == null) lp.actor = "";
     prefs.libPrefs[pk] = lp; return lp;
   }
   function genresOf(it) { var g = it.Genre || it.genres || []; return g.map(function (x) { return x.tag || x.title || x; }).filter(Boolean); }
@@ -735,7 +745,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     });
   }
   function fetchAllPages(keys, sort) {
-    var cap = 5000, pageSize = 200, all = [];
+    var cap = 20000, pageSize = 200, all = [];
     function one(key) {
       var start = 0;
       function page() {
@@ -779,15 +789,16 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var keys = (lib.keys && lib.keys.length) ? lib.keys : [];
     var prefKey = keys.length === 1 ? keys[0] : ("type:" + lib.type);
     var lp = libPrefs(prefKey);
-    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, q: "", shown: 60, loading: true, error: null, seq: 0 };
+    var viewSeq = ++reqSeq;
+    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, q: "", shown: 60, loading: true, error: null, seq: 0 };
     var typeLabel = lib.type === "show" ? "TV Shows" : (lib.type === "movie" ? "Movies" : lib.type);
-    function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; savePrefs(); }
-    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
+    function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; lp.decade = st.decade; lp.contentRating = st.contentRating; lp.resolution = st.resolution; lp.director = st.director; lp.actor = st.actor; savePrefs(); }
+    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" }); if (st.contentRating) a.push({ k: "contentRating", l: "Rated " + st.contentRating }); if (st.resolution) a.push({ k: "resolution", l: "Resolution: " + st.resolution }); if (st.director) a.push({ k: "director", l: "Director: " + st.director }); if (st.actor) a.push({ k: "actor", l: "Actor: " + st.actor }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
     function renderActive() {
       var el = $("#libActive"); if (!el) return; var af = activeFilters();
       el.innerHTML = af.length ? af.map(function (a) { return '<button class="chip" data-rm="' + a.k + '">' + esc(a.l) + ' <span aria-hidden="true">\u00d7</span></button>'; }).join("") + '<button class="chip clear" data-clear="1">Clear all</button>' : "";
       el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else st[k] = ""; persist(); render(); }); });
-      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
+      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
     }
     function matched() {
       var arr = st.items.slice();
@@ -795,6 +806,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       if (st.watched === "watched") arr = arr.filter(function (it) { return it.viewCount > 0; });
       if (st.genre) arr = arr.filter(function (it) { return genresOf(it).indexOf(st.genre) !== -1; });
       if (st.year) arr = arr.filter(function (it) { return String(it.year) === String(st.year); });
+      if (st.decade) { var d = parseInt(st.decade, 10); arr = arr.filter(function (it) { var y = parseInt(it.year, 10); return y && Math.floor(y / 10) * 10 === d; }); }
+      if (st.contentRating) arr = arr.filter(function (it) { return String(it.contentRating || "") === String(st.contentRating); });
+      if (st.resolution) arr = arr.filter(function (it) { var m = (it.Media && it.Media[0]) || {}; return String(m.videoResolution || "") === String(st.resolution); });
+      if (st.director) arr = arr.filter(function (it) { return (it.Director || []).some(function (x) { return (x.tag || x) === st.director; }); });
+      if (st.actor) arr = arr.filter(function (it) { return (it.Role || it.Actor || []).some(function (x) { return (x.tag || x) === st.actor; }); });
       if (st.q) { var q = st.q.toLowerCase(); arr = arr.filter(function (it) { return String(it.title || it.grandparentTitle || "").toLowerCase().indexOf(q) !== -1; }); }
       return arr;
     }
@@ -818,12 +834,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     function load() {
       var mySeq = ++st.seq; st.loading = true; st.error = null; render();
       fetchAllPages(keys, st.sort).then(function (res) {
-        if (mySeq !== st.seq) return; st.loading = false;
+        if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false;
         if (res.status === "empty") { st.items = []; render(); return; }
         if (res.status !== "ok") { st.error = res; render(); return; }
         st.items = res.items; render();
       }).catch(function (res) {
-        if (mySeq !== st.seq) return; st.loading = false; st.error = (res && res.status) ? res : { status: "network", error: "Could not load library" }; render();
+        if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false; st.error = (res && res.status) ? res : { status: "network", error: "Could not load library" }; render();
       });
     }
     function wire() {
@@ -836,19 +852,32 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var fb = $("#libFilterBtn"); if (fb) fb.addEventListener("click", openFilters);
     }
     function openFilters() {
-      var gen = {}; st.items.forEach(function (it) { genresOf(it).forEach(function (g) { gen[g] = 1; }); });
-      var years = {}; st.items.forEach(function (it) { if (it.year) years[it.year] = 1; });
+      var gen = {}, years = {}, decades = {}, ratings = {}, resols = {}, dirs = {}, actors = {};
+      st.items.forEach(function (it) {
+        genresOf(it).forEach(function (g) { gen[g] = 1; });
+        if (it.year) { years[it.year] = 1; decades[Math.floor(parseInt(it.year, 10) / 10) * 10] = 1; }
+        if (it.contentRating) ratings[it.contentRating] = 1;
+        var m = (it.Media && it.Media[0]) || {}; if (m.videoResolution) resols[m.videoResolution] = 1;
+        (it.Director || []).forEach(function (x) { var t = x.tag || x; if (t) dirs[t] = 1; });
+        (it.Role || it.Actor || []).forEach(function (x) { var t = x.tag || x; if (t) actors[t] = 1; });
+      });
+      function opts(map, cur, anyLabel, fmt) { return '<option value="">' + anyLabel + '</option>' + Object.keys(map).sort(fmt).map(function (k) { return '<option value="' + esc(k) + '"' + (String(k) === String(cur) ? ' selected' : '') + '>' + esc(k) + (map[k] ? '' : '') + '</option>'; }).join(""); }
       var m = document.createElement("div"); m.className = "modal"; m.id = "libFilterModal";
       m.innerHTML = '<div class="modal-card"><h3>Filter \u2014 ' + esc(lib.title) + '</h3>' +
         '<div class="lib-fgroup"><div class="lbl">Genre</div><select class="input" id="flGenre"><option value="">Any genre</option>' + Object.keys(gen).sort().map(function (g) { return '<option value="' + esc(g) + '"' + (g === st.genre ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join("") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Release year</div><select class="input" id="flYear"><option value="">Any year</option>' + Object.keys(years).sort(function (a, b) { return b - a; }).map(function (y) { return '<option value="' + y + '"' + (String(y) === String(st.year) ? ' selected' : '') + '>' + y + '</option>'; }).join("") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Watched</div><select class="input" id="flWatched"><option value="">Any</option><option value="unwatched"' + (st.watched === 'unwatched' ? ' selected' : '') + '>Unwatched</option><option value="watched"' + (st.watched === 'watched' ? ' selected' : '') + '>Watched</option></select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Decade</div><select class="input" id="flDecade">' + opts(decades, st.decade, "Any decade", function (a, b) { return b - a; }).replace(/value="(\d+)"/g, 'value="$1"') + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Content rating</div><select class="input" id="flRating">' + opts(ratings, st.contentRating, "Any rating") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Resolution</div><select class="input" id="flRes">' + opts(resols, st.resolution, "Any resolution") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Director</div><select class="input" id="flDirector">' + opts(dirs, st.director, "Any director") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Actor</div><select class="input" id="flActor">' + opts(actors, st.actor, "Any actor") + '</select></div>' +
         '<div class="modal-actions"><button class="btn" id="flClear">Clear all</button><button class="btn" id="flClose">Cancel</button><button class="btn primary" id="flApply">Apply</button></div></div>';
       document.body.appendChild(m);
       $("#flClose").addEventListener("click", function () { m.remove(); });
       m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
-      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.watched = ""; persist(); m.remove(); render(); });
-      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
+      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.watched = ""; persist(); m.remove(); render(); });
+      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
     }
     c.innerHTML =
       '<div class="lib-head"><div><span class="page-title" style="margin:0">' + esc(lib.title) + '</span><span class="lib-type">' + esc(typeLabel) + '</span><span class="lib-count" id="libCount"></span></div>' +
@@ -1266,6 +1295,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     }).catch(function (e) { alert("Refresh failed: " + e.message); });
   }
 
+  // Graceful artwork fallback: failed image loads become a placeholder, never a broken icon
+  document.addEventListener("error", function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== "IMG") return;
+    if (!(t.closest && t.closest(".poster, .deck-card, .lib-row"))) return;
+    t.style.display = "none";
+    var p = t.parentNode;
+    if (p && !p.querySelector(".ph")) { var d = document.createElement("div"); d.className = "ph"; d.textContent = "□"; p.appendChild(d); }
+  }, true);
   // ---- Poster interactions (click / right-click / keyboard / more) ----
   $("#content").addEventListener("click", function (e) {
     var more = e.target.closest ? e.target.closest(".more") : null;
