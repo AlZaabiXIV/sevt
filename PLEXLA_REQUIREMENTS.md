@@ -332,6 +332,35 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-PROD-STATE | Real cross-device media-state and admin-history protection | Owner-dependent | Mock/browser evidence only |
 | OUT-PHYSICAL | Physical Tesla/touchscreen verification | Owner-dependent | Emulated viewports only |
 
+
+## Revision 01.9 — Gate A.0.2: Dedicated Media Server Connector & Production Cutover
+
+| ID | Requirement | Implementation | Verification | Status / dependency |
+|----|-------------|----------------|--------------|---------------------|
+| A02-CONNECTOR | PLEXLA Media Server Connector v2 runs on the Media PC, loopback-only, Node 18+, zero npm dependencies | Complete (`connector-package/`, `plexla/bridge/server.js`) | 18/18 connector security checks; source inspection | Not installed on Media PC (owner action) |
+| A02-SECURITY | Supabase JWT verification, UUID media allowlist, read-only path allowlist, header filtering, token stripping, CORS restriction | Complete | Real mock connector: 401/403/405, path blocks, header stripping, redirect sanitization, Range 206 | Production deployment pending |
+| A02-ISOLATION | Remove the broad colon-path proxy rule and `/identity` exposure; filter browser headers | Complete | IS08/IS09/IS10 PASS | — |
+| A02-IDENTITY | SEVT identity renders before media initialization; Guest cannot replace a valid account on media failure | Complete (`initMediaAccount` before library load; static Guest only until session resolve) | ARX02/ARX04/ARX05/ARX08/ARX10 PASS | — |
+| A02-RECOVERY | HTTP 400/transient failure is recoverable; bounded retries with 2/4/8/15 s; monitor recovery reloads library without page refresh | Complete | ARX06/ARX07, LCM03–LCM08 PASS | — |
+| A02-ENDPOINT | Deployed endpoint in `connector-config.js`; production browser overrides ignored; retired Quick Tunnel override refused | Complete | RC11/RC12 PASS; live config empty | Set endpoint after transport choice |
+| A02-WINDOWS | Guided installer, protected config/token ACL, scheduled task at boot, management/diagnostics/update/uninstall, migration wrapper | Complete package (27 files) | Parser-validated; `-InspectOnly` executed; checksum-valid ZIP | Installation on Media PC BLOCKED (owner) |
+| A02-TRANSPORT | Named Cloudflare Tunnel prepared but compliance-gated; direct TLS/Caddy alternative documented | Complete (decision package) | Cloudflare Service-Specific Terms reviewed 2026-09-28 | Remote video transport BLOCKED pending owner choice |
+| A02-MIGRATION | Owner-history dry-run wrapper; no premature writes | Complete | Script included; not run | Owner approval required |
+| A02-TESTS | 76 defined acceptance tests + earlier reconciliation | Complete (report) | See Gate A.0.2 report | Many BLOCKED/PARTIAL by production dependencies |
+| GA-A1 | Six visual/interaction requirements | Reserved | Not started | Awaiting Gate A.1 authorization |
+
+### Outstanding after Gate A.0.2
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-MEDIA-INSTALL | Install connector on the Media PC | Owner action | ZIP + manual delivered |
+| OUT-TRANSPORT | Choose compliant remote video transport | Owner decision | Cloudflare Free/Pro/Business CDN video is not compliant |
+| OUT-ENDPOINT | Set public HTTPS hostname in `connector-config.js` and redeploy | Blocked by transport | PLEXLA shows "Media connector not configured" meanwhile |
+| OUT-REMOTE | Verify remote library/artwork/playback from a second device | Blocked | Requires endpoint |
+| OUT-IMS | Real Supabase RLS and cross-device media-state verification | Partial | Structural screenshots verified; no production user JWT here |
+| OUT-IMPORT | Owner-history dry run and import | Owner action | Dry-run wrapper included |
+| OUT-PHYSICAL | Physical Tesla/touch verification | Owner-dependent | Emulated viewports only |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |

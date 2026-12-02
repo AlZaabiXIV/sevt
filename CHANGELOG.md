@@ -2,6 +2,16 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.2 — Dedicated Media Server Connector & Production Cutover
+
+- Contained the insecure Bridge v1: stopped the Plexer quick tunnel and the unauthenticated bridge process on the Main PC; port 4000 is closed. A protected local backup was preserved and is not distributed.
+- Rebuilt the connector runtime: config loader (`%ProgramData%\PLEXLA\config.json` + env overrides), loopback bind, SHA-256 auth cache, UUID allowlist, narrow read-only Plex allowlist (removed the broad colon-path rule and `/identity` proxy), browser-header filtering, redirect token stripping, local management endpoint, version and graceful shutdown.
+- Added the complete `PLEXLA_Media_Server_Connector_v2` Windows package: guided installer with inspection/elevation/Node detection/port checks, protected config and token ACLs, scheduled task at boot, start/stop/restart/status/diagnostics/update/uninstall, transport decision and Caddy template, owner-history dry-run wrapper, checksums.
+- PLEXLA frontend: identity initializes before media; HTTP 400/transient library failures enter a bounded retry state and recover automatically; retired Quick Tunnel overrides are refused; deployment endpoint moved to `connector-config.js`; cache v45/v25.
+- Cloudflare restriction reviewed: current Service-Specific Terms disallow serving video through the CDN on Free/Pro/Business without paid video services. The named tunnel is prepared but compliance-gated; remote video activation is blocked pending the owner's transport decision.
+- Verification: launch flow 13/13; Gate A 59 checks 0 FAIL; Gate A.0.2 recovery 27 checks 0 FAIL including 11 viewports; connector security 18/18; Windows scripts parser-validated and inspection mode executed; ZIP checksum-valid.
+- Not performed: Media PC installation, domain/tunnel activation, remote production verification, owner-history import, real Supabase RLS/cross-device verification.
+
 ## Revision 01.9 — Gate A.0.1 — Production Activation & Authentication Correction
 
 - **Fixed `REG-SEVT-PLEXLA-LAUNCH`.** The SEVT Media tile launched PLEXLA with a bare `location.href`, bypassing `openApp()` — the only code writing the PLEXLA launch marker. A signed-in user therefore reached PLEXLA with no launch context and saw the "Exclusive to SEVT" popup. The tile, `openApp()` and the legacy app map now use one `launchPlexla(url)` path; `markPlexlaLaunch()` writes a one-time `{from:'sevt',at,uid}` marker to both `localStorage` and `sessionStorage`.
