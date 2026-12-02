@@ -256,7 +256,7 @@ async function main() {
   log('MI23 Multiple media versions', (tech.n === 2 && /Version 1/.test(tech.all) && /Version 2/.test(tech.all)) ? 'PASS' : 'FAIL', 'versions=' + tech.n);
   await scrollTo('#detailOverlay .tech-card');
   await shot('mi-technical-1180x919');
-  await ev(`(function(){var es=document.querySelectorAll('#detailOverlay .tech-card'); if(es[1])es[1].scrollIntoView({block:'start'}); return 'ok';})()`); await sleep(350);
+  await ev(`(function(){var ov=document.querySelector('#detailOverlay'); var cs=document.querySelectorAll('#detailOverlay .tech-card'); if(ov&&cs[1]){var r=cs[1].getBoundingClientRect(); ov.scrollTop += (r.top - 70);} return 'ok';})()`); await sleep(400);
   await shot('mi-versions-audio-subs-1180x919');
   // read more
   const rm = await ev(`(function(){var b=document.querySelector('#detailOverlay [data-rm]'); if(b){b.click();return document.querySelector('#detailOverlay [data-ov]').classList.contains('open');}return null;})()`);
@@ -287,6 +287,7 @@ async function main() {
   await waitFor(`!!document.querySelector('#detailOverlay .mp-poster .ph')`, 4000);
   const longT = await ev(`(function(){var t=document.querySelector('#detailOverlay .mp-title');var ph=document.querySelector('#detailOverlay .mp-poster .ph');var ov=document.documentElement.scrollWidth<=window.innerWidth+1;return {t:t?t.textContent:null,ph:!!ph,ov:ov};})()`);
   log('MI25 Long title + missing artwork', (longT.t === LONG_TITLE && longT.ph && longT.ov) ? 'PASS' : 'FAIL', JSON.stringify(longT));
+  await shot('mi-missing-artwork-1180x919');
 
   // ---- MI28 delayed movie detail doesn't overwrite newer ----
   await backDetail(); await sleep(300);
