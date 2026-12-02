@@ -43,3 +43,7 @@ The Assistant works with the AI of your choice (OpenAI, Anthropic, DeepSeek, Gem
 ---
 
 Open it now: **https://alzaabixiv.github.io/sevt/**
+
+## Reporting and delivery
+
+Every SEVT assignment ends with a downloadable PDF report and any required supporting files, placed in `DONE`. The report states what was actually verified, what remains owner-side, and stops for owner review. See `AGENTS.md`.
