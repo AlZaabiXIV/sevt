@@ -2,6 +2,20 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.8B.1 — Unified Media Experience
+
+- PLEXLA reuses the existing SEVT Supabase session — no second routine login. Signed-in users restore their linked media profile automatically.
+- Added a premium profile selector with Plex Home profile cards, PIN-protected selection, invalid-PIN feedback, switching and unlinking. PINs are never stored.
+- PLEXLA preferences now sync through the existing `user_settings` architecture (`data.plexla`) with revision-based conflict handling, non-destructive migration and profile isolation.
+- Sidebar pinning now moves items into the pinned group, shows a full golden outline, supports drag-and-drop plus Move Up/Down, and persists/syncs the order.
+- Continue Watching posters enlarged from 120/104/96/84 to 144/124/114/100 px while keeping 2:3 contained artwork.
+- Removed the separate Next Episodes homepage row and its customization entry; next-up episodes and completed-item removal are integrated into one deduplicated Continue Watching row.
+- Added small circled golden watched ticks to movie, series, season and episode cards; partial viewing keeps its progress bar and no tick.
+- Added PLEXLA Motion Preview: a 600 ms hover inside Continue Watching plays a muted, randomly selected 6-second looping segment of the exact movie/episode, with fixed card dimensions and immediate poster restoration. Settings cover enable, delay, duration and random/previously-watched scene selection.
+- Preview playback is fully separate from normal playback reporting: no timeline updates, no watch-state or Resume changes.
+- Cache versions: `main.js?v=40`, `apps/plexla.html?v=20`.
+- Verification: 76 checks across UA01–UA20, HP01–HP22, MP01–MP22 and eleven viewports — 0 FAIL on the development mock. Real Plex Home token isolation, production Supabase round-trip and physical Tesla testing remain owner-side.
+
 ## Revision 01.8B — Comprehensive Media Information
 
 - Added an on-demand detailed metadata engine (MDM) with a 5-minute cache, in-flight request de-duplication, a per-view sequence guard, structured request states, and a children cache. Detail metadata is no longer fetched for entire libraries.

@@ -93,3 +93,17 @@ Previous SQL attempts did not fix the experience because the client also needed 
 - **Pending durability:** pending patches persist in `sevt.pendingSync.<userId>` (account-scoped), survive refresh/close, restore on hydration and upload automatically; never uploaded under a different account.
 - **Realtime:** drop is detected, diagnostics show it, reconnect is scheduled, and missed updates reconcile on SUBSCRIBED. Partial: verified with a simulated drop (the mock cannot cut the real websocket).
 - **Indicator interaction:** failed/offline → retry; synced → opens Account sync settings. Sync Now stays in the profile menu.
+
+## 11. PLEXLA preference synchronization (Revision 01.8B.1)
+
+PLEXLA now participates in the same account architecture without creating a second account database.
+
+- **Session reuse.** PLEXLA reads the existing Supabase session from the shared origin's auth storage (`sb-<project-ref>-auth-token`). It never asks for the SEVT email/password again. Signing out of SEVT (session key removed) clears the in-memory media profile, caches, preview and linked context.
+- **Storage shape.** PLEXLA data lives in `user_settings.data.plexla`:
+  - `account` — account-wide: homepage arrangement, custom rows, Spotlight, poster size, density, sidebar, Motion Preview settings, default profile link.
+  - `profiles[<profileId>]` — profile-specific: pinned libraries/order, per-library browsing preferences, grid/list view.
+- **Saving.** Any PLEXLA preference setter calls the existing debounced save path (700 ms). Writes are read-merge-write with the current `rev` (CAS), so a stale device cannot overwrite a newer PLEXLA change. Other `data.*` keys written by SEVT are preserved.
+- **Loading.** On authenticated startup, cloud data is merged into local preferences. If the cloud has no PLEXLA data, the owner's current local preferences are kept (non-destructive first-run migration). A profile with no saved entry starts isolated rather than inheriting another profile's pins.
+- **Isolation.** Switching media profiles captures the current profile's `pinned`/`libPrefs`, clears detail caches and previews, applies the target profile's saved preferences, and reloads the target profile's libraries and On Deck.
+- **Guest mode.** With no SEVT session, PLEXLA remains local-only. This is intentional and is not described as synchronized.
+- **Dependency.** Genuine Plex Home watch-history isolation requires the bridge to support per-user Plex tokens. Until then the client exposes one server profile in production; the multi-profile UI is mock-verified and must not be presented as real server isolation.

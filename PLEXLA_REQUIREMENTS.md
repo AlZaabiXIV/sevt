@@ -176,3 +176,39 @@ Implementation and verification are tracked separately. "Verified" means an exec
 | OUT-COLL | Collection filtering | Deferred | 01.10 |
 
 Status legend: Complete / Implemented / Partial / Not started. Verification is distinct from implementation.
+
+## Revision 01.8B.1 — Unified Media Experience
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| B1-SEVT-AUTH | PLEXLA reads the existing SEVT Supabase session; no second routine login | 01.8B.1 | Complete | Mock-verified (UA01/UA02) | real Supabase session = owner |
+| B1-HOME | Plex Home profile discovery via bridge `/home/users`, profile cards, switching | 01.8B.1 | Complete (client) | Mock-verified (UA03/UA05/UA09) | real bridge per-user tokens = blocked |
+| B1-PIN | Four-digit PIN modal, masked entry, keypad + keyboard, invalid feedback; PIN never stored | 01.8B.1 | Complete | Mock-verified (UA06/UA07/UA19) | genuine Plex PIN = bridge |
+| B1-ISO | Per-profile watch history, Resume, libraries and preferences; cache clearing on switch | 01.8B.1 | Complete | Mock-verified (UA10–UA12, UA15) | real Plex profiles = bridge |
+| B1-SYNC | PLEXLA prefs sync through `user_settings.data.plexla` with rev CAS, debounce and pending recovery | 01.8B.1 | Complete | Mock Supabase (UA13/UA14) | real Supabase = owner |
+| B1-MIGRATE | Non-destructive local→account preference migration; new profile starts isolated | 01.8B.1 | Complete | Mock-verified (UA16) | — |
+| B1-SIGNOUT | SEVT sign-out / account change invalidates the linked media context | 01.8B.1 | Complete | Verified (UA17) | — |
+| B1-PINSIDE | Pinning appends after existing pins; pinned items move into the pinned group | 01.8B.1 | Complete | Verified (HP01/HP02) | — |
+| B1-PINFRAME | Full golden outline on pinned sidebar buttons | 01.8B.1 | Complete | Verified (HP03) | — |
+| B1-PINORDER | Manual reorder by drag-and-drop and Move Up/Down; persists and syncs | 01.8B.1 | Complete | Verified (HP04–HP07) | — |
+| B1-CW-SIZE | Continue Watching enlarged to 144/124/114/100 px (desktop/compact/tablet/phone), 2:3 contained artwork | 01.8B.1 | Complete | Verified (HP08/HP09) | — |
+| B1-NEXT | Separate Next Episodes row and customization entry removed; next-up integrated into Continue Watching | 01.8B.1 | Complete | Verified (HP10/HP11/HP22) | — |
+| B1-DEDUPE | One current card per series; completed items removed; in-progress preferred | 01.8B.1 | Complete | Verified (HP12–HP16) | server On Deck authoritative |
+| B1-TICK | Golden circled watched ticks on movie/series/season/episode cards; partial shows progress only | 01.8B.1 | Complete | Verified (HP17–HP21) | — |
+| B1-MP | PLEXLA Motion Preview: hover-only in Continue Watching, 600 ms delay, random segment, muted 6 s loop, fixed card size, immediate restore | 01.8B.1 | Complete | Mock video verified (MP01–MP22) | direct-play media only |
+| B1-MP-SAFE | Preview never reports timeline/progress or alters watch state | 01.8B.1 | Complete | Verified (MP13/MP14) | real Plex = owner |
+| B1-MP-SET | Motion Preview settings (enable, delay, duration, scene mode) sync through PLEXLA preferences | 01.8B.1 | Complete | Verified (MP19; settings screenshot) | — |
+| B1-TEST | UA01–UA20, HP01–HP22, MP01–MP22 plus eleven viewports | 01.8B.1 | Complete | 76 checks, 0 FAIL (mock) | real server/Tesla = owner |
+
+### Outstanding after 01.8B.1
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-HOME | Real Plex Home per-user profile switching | **Blocked** | The bridge forwards a single administrator token. Genuine isolation needs bridge support for per-user Plex tokens (or Plex OAuth) and must not be faked. |
+| OUT-SB | Production Supabase verification of `data.plexla` | Owner-dependent | Mock Supabase verified; owner should confirm RLS and round-trip once signed in. |
+| OUT-PREVIEW | Real-server Motion Preview watch-state check | Owner-dependent | Direct-play only; verify a real preview does not create progress history. |
+| OUT-STREAM | Real Plex playback/transcode | Owner-dependent | UI path only. |
+| OUT-PREF | PLEXLA preferences are now account-synced when signed in; guest mode remains local | Complete (account) | Guest local-only is intentional. |
+| OUT-CAP | 20,000-item local retrieval cap | Documented | Scalable retrieval = 01.9. |
+| OUT-COLL | Collection filtering | Deferred | 01.10. |
+| OUT-TESLA | Physical Tesla verification | Owner-dependent | Browser-emulated only. |
