@@ -1,0 +1,4 @@
+PLEXLA Media Server Connector v2.0.0
+Build: 2026-12-02
+Runtime: Node.js 18 or newer
+Package: PLEXLA_Media_Server_Connector_v2.zip

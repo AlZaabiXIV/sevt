@@ -132,6 +132,21 @@ async function main() {
   const cfg2 = await bodyHas('Media connector not configured');
   log('RC12 Retired Quick Tunnel override refused', cfg2 ? 'PASS' : 'FAIL', 'refused=' + cfg2);
 
+
+  // Fresh responsive sweep on the corrected build.
+  M.plexUp = true; M.sectionsFail = 0;
+  await nav(SITE + '/index.html', 700);
+  const vps = [[1920,1140],[1920,1079],[1180,980],[1180,919],[1366,768],[1024,768],[773,601],[768,1024],[390,844],[844,390],[320,568]];
+  for (const [w, h] of vps) {
+    await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)});localStorage.setItem('plexla.connector.dev','http://127.0.0.1:${MOCK}');sessionStorage.removeItem('plexla.session');localStorage.setItem('plexla.launch', JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await nav(PLEXLA, 2200);
+    const m = await ev(`(function(){var d=document.documentElement;var n=document.querySelector('#accountName');var c=document.querySelector('#connInd');return {ov:Math.max(0,d.scrollWidth-window.innerWidth),name:n?n.textContent:null,conn:c?c.offsetWidth:0,rows:document.querySelectorAll('#homeRows .section').length};})()`);
+    const ok = m && m.ov <= 1 && m.name === 'Sinistero' && m.conn > 0;
+    log('RVP ' + w + 'x' + h, ok ? 'PASS' : 'FAIL', JSON.stringify(m));
+    if ((w === 1180 && h === 919) || (w === 390) || (w === 844)) await shot('ga02-rvp-' + w + 'x' + h);
+  }
+
   fs.writeFileSync(path.join(SHOTS, '_ga02_results.json'), JSON.stringify(R, null, 1));
   chrome.kill(); server.close();
   console.log('\nSUMMARY', R.length, 'checks,', R.filter(x => x.s === 'FAIL').length, 'FAIL');
