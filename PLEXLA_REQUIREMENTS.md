@@ -130,20 +130,49 @@ Implementation and verification are tracked separately. "Verified" means an exec
 
 | ID | Feature | Revision | Implementation | Verification | Dependency |
 |----|---------|----------|----------------|--------------|------------|
-| GATEC | Advanced library browsing (sort/filter/list/search/pagination) | 01.8A | Not started | — | — |
-| ADV-SORT | Advanced sorting + filtering | Gate C | Not started | — | — |
-| MEDIA-INFO | Comprehensive media-information interfaces | 01.8B | Not started | — | — |
-| SMART-DISC | Smart Discovery | 01.8B | Not started | — | — |
-| CTX-MENU | Universal contextual menus (desktop right-click + touchscreen three-dot) | 01.8B | Not started | — | — |
+| GATEC | Advanced library browsing (sort/filter/list/search/pagination) | 01.8A | Complete | Verified (C01–C30) | — |
+| ADV-SORT | Advanced sorting + filtering (decade, rating, resolution, director, actor) | 01.8A/C.1 | Complete | Verified | — |
+| MEDIA-INFO | Comprehensive media-information interfaces | 01.8B | Complete | Verified (MI01–MI35) | real server streaming = owner |
+| SMART-DISC | Smart Discovery / universal contextual menus | 01.8C | Not started | — | scheduled |
+| CTX-MENU | Universal contextual menus (desktop right-click + touchscreen three-dot) | 01.8C | Basic preserved | Partially verified (MI31) | full redesign 01.8C |
 | RECO-SRV | Server recommendation integration | 01.8C | Not started | — | real server /hubs |
-| NEXT | Next Episodes correctness/duplication | 01.8 | Implemented (basic) | Not verified | — |
+| NEXT | Next Episodes correctness/duplication | 01.8 | Implemented (basic + Play next) | Partially verified | — |
 | PLAYER | Advanced playback, quality/audio/subtitle selection | 01.9 | Not started | — | — |
 | REMOTE | Remote connectivity investigation + Connection Manager | 01.9 | Not started | — | — |
 | COLLECT | Media collections, playlists, metadata management, server management | 01.10 | Not started | — | — |
 | AI-CONCIERGE | Optional Plexla AI Concierge | 01.10 | Not started | — | — |
 | 01.11 | Final parity, premium visual refinement | 01.11 | Not started | — | — |
 | MANUAL | Manual Spotlight multi-item picker verify | 01.7.2 | Implemented | Partially verified | — |
-| SEARCHTITLE | Search results heading replaced by grid on arrival (pre-existing cosmetic) | later | Not started | — | out of scope |
+| SEARCHTITLE | Search results heading replaced by grid on arrival | later | Not started | — | cosmetic |
 | REAL | Actual Plex server + Tesla device testing | — | — | Owner-dependent | owner hardware/account |
+
+## Revision 01.8B — Comprehensive Media Information
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| B-ENGINE | On-demand detailed metadata engine (MDM): 5-min cache, in-flight dedup, per-view seq guard, structured states, children cache | 01.8B | Complete | Verified (MI01/MI26–MI29) | — |
+| B-MOVIE | Movie page: hero (poster/art/org title/tagline/year/rating/genres/progress), Play·Resume·Restart, overview Read more, facts, cast, crew, technical | 01.8B | Complete | Verified (MI01–MI07, MI17–MI23) | real streaming = owner |
+| B-TV | Series page: overview, seasons grid with progress, Play next episode, cast/crew, facts | 01.8B | Complete | Verified (MI08–MI11) | — |
+| B-SEASON | Season page: series context, season switcher, ordered episode list with thumbs/progress, back to series | 01.8B | Complete | Verified (MI12–MI13, MI16) | — |
+| B-EPISODE | Episode page: exact episode, wide artwork, overview, guest cast, crew, technical, previous/next, breadcrumbs | 01.8B | Complete | Verified (MI14–MI16) | — |
+| B-PEOPLE | Cast/crew presentation + person page listing related media from the user's library | 01.8B | Complete | Verified (MI17–MI19) | server search coverage |
+| B-TECH | Technical panel: container, size, bitrate, resolution, dimensions, codecs, fps, bit depth, HDR; video/audio/subtitle streams; multiple versions | 01.8B | Complete | Verified (MI20–MI23) | stream metadata from server |
+| B-MUSIC | Artist / album / track pages: square artwork, album grid, track list, playback | 01.8B | Complete | Verified (MI24) | music library required |
+| B-FILTER | Country, audio-language, subtitle-availability filters from listing metadata (when the server exposes it), alongside all existing filters | 01.8B | Complete | Verified (ADV checks) | real Plex `/all` may omit fields |
+| B-STATE | Detail overlay preserves library context (library, sort, filters, view, scroll); breadcrumb + back stack for series→season→episode | 01.8B | Complete | Verified (MI16, MI30) | — |
+| B-RESP | Responsive media pages at all eleven viewports; no horizontal overflow; touchscreen controls | 01.8B | Complete | Verified (RVP sweep) | physical Tesla = owner |
+| B-OUTDATED | Delayed detail responses cannot overwrite a newer detail view (movie and series) | 01.8B | Complete | Verified (MI28–MI29) | — |
+| B-TEST | MI01–MI35 plus eleven-viewport sweep: 52 checks, 0 FAIL (development mock) | 01.8B | Complete | Verified | real server = owner |
+
+### Outstanding after 01.8B
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-SYNC | SEVT AutoSync AS04/AS05/AS07/AS19 + production Supabase verification | Outstanding | owner-side confirmation |
+| OUT-STREAM | Real Plex-server streaming/transcoding verification | Owner-dependent | mock playback path only |
+| OUT-PREF | PLEXLA per-library preferences remain browser-local | By design | account-wide sync deferred |
+| OUT-CAP | Retrieval cap 20,000 items | Documented | larger local operations capped; scalable retrieval = 01.9 |
+| OUT-META | Country/audio/subtitle filter values depend on server listing metadata | Server-dependent | request a detail index if absent |
+| OUT-COLL | Collection filtering | Deferred | 01.10 |
 
 Status legend: Complete / Implemented / Partial / Not started. Verification is distinct from implementation.

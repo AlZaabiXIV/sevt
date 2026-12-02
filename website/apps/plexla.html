@@ -271,6 +271,142 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 @media (max-width:900px){.spot{height:300px}.spot-info{padding:28px}}
 @media (max-width:600px){.spot{height:280px}.spot-info{padding:20px}.spot-title{font-size:1.4rem}.spot-summary{-webkit-line-clamp:2}}
 
+/* ---- Revision 01.8B: Comprehensive Media Information ---- */
+.poster-img.sq{aspect-ratio:1/1}
+.poster-img.sq img{object-fit:cover}
+.overlay#detailOverlay{background:var(--bg)}
+.mp{position:relative;min-height:100%;display:flex;flex-direction:column}
+.mp-hero{position:relative;min-height:340px;display:flex;align-items:flex-end;padding:0 28px 54px;overflow:hidden}
+.mp-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
+.mp-grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,17,19,.1) 0%,rgba(15,17,19,.55) 46%,var(--bg) 97%)}
+.mp-hero-in{position:relative;z-index:2;display:flex;gap:26px;align-items:flex-end;width:100%;max-width:1400px;margin:0 auto}
+.mp-poster{width:196px;flex:none;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--border);box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.mp-poster img{width:100%;height:100%;object-fit:contain;display:block;background:#0c0e10}
+.mp-poster.wide{width:300px;aspect-ratio:16/9}
+.mp-poster.wide img{object-fit:cover}
+.mp-poster.sq{aspect-ratio:1/1}
+.mp-poster.sq img{object-fit:cover}
+.mp-poster .ph{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:2rem;font-weight:700}
+.mp-head{flex:1;min-width:0;padding-bottom:4px}
+.mp-bc{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.76rem;color:var(--muted);margin-bottom:10px}
+.mp-bc button{background:transparent;border:0;color:var(--accent);cursor:pointer;font:inherit;padding:0}
+.mp-bc button:hover{text-decoration:underline}
+.mp-bc .sep{opacity:.5}
+.mp-title{font-size:2.2rem;font-weight:800;line-height:1.08;letter-spacing:-.01em}
+.mp-orig{color:var(--muted);font-size:.95rem;margin-top:4px}
+.mp-tagline{color:var(--accent);font-style:italic;margin-top:8px;font-size:.95rem}
+.mp-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mp-chip{font-size:.72rem;border:1px solid var(--border);border-radius:20px;padding:3px 10px;color:#cfd4da;background:rgba(255,255,255,.03);white-space:nowrap}
+.mp-chip.gold{border-color:var(--accent);color:var(--accent)}
+.mp-ratings{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+.mp-rating{display:flex;align-items:baseline;gap:6px}
+.mp-rating b{font-size:1.15rem;color:var(--accent)}
+.mp-rating span{font-size:.72rem;color:var(--muted)}
+.mp-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.mp-actions .btn{min-height:44px}
+.mp-actions .play-btn{min-height:44px;padding:10px 26px;margin:0}
+.mp-progress{max-width:420px;margin-top:14px}
+.mp-progress .bar{height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
+.mp-progress .bar i{display:block;height:100%;background:var(--accent)}
+.mp-progress .lbl{font-size:.76rem;color:var(--muted);margin-top:5px}
+.mp-body{width:100%;max-width:1400px;margin:0 auto;padding:8px 28px 70px}
+.mp-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;align-items:start}
+.mp-block{margin-top:26px}
+.mp-main>.mp-block:first-child{margin-top:0}
+.mp-block h3{font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.mp-overview{color:#d8dce0;line-height:1.65;font-size:.95rem;max-width:82ch}
+.mp-overview .more-txt{display:none}
+.mp-overview.open .more-txt{display:inline}
+.mp-overview .rm{border:0;background:transparent;color:var(--accent);font-weight:700;cursor:pointer;padding:0 0 0 4px;font-size:.85rem}
+.mp-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px}
+.mp-fact{font-size:.86rem;min-width:0}
+.mp-fact .k{color:var(--muted);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:2px}
+.mp-fact .v{color:#e7eaee;overflow-wrap:anywhere}
+.cast-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px}
+.cast{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;text-align:left;color:var(--text);padding:0}
+.cast:hover{background:var(--card-hover)}
+.cast .ph-img{aspect-ratio:1/1;background:var(--bg2);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.4rem}
+.cast .ph-img img{width:100%;height:100%;object-fit:cover;display:block}
+.cast .who{padding:8px 9px}
+.cast .n{font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cast .r{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.crew{display:flex;flex-direction:column;gap:7px}
+.crew .row{display:flex;gap:12px;font-size:.86rem}
+.crew .role{color:var(--muted);min-width:96px;flex:none}
+.tech-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.tech-card + .tech-card{margin-top:10px}
+.tech-card h4{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+.tech-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px 16px}
+.tech-item .k{font-size:.66rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.tech-item .v{font-size:.85rem;color:#e7eaee;margin-top:1px;overflow-wrap:anywhere}
+.track{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid rgba(255,255,255,.05);font-size:.84rem;flex-wrap:wrap}
+.track:first-child{border-top:0}
+.track .badge2{font-size:.62rem;border:1px solid var(--border);border-radius:5px;padding:1px 5px;color:var(--muted)}
+.track .badge2.on{border-color:var(--accent);color:var(--accent)}
+.season-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px}
+.season-card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;color:var(--text);text-align:left;padding:0}
+.season-card:hover{background:var(--card-hover)}
+.season-card .art{position:relative;aspect-ratio:2/3;background:var(--bg2)}
+.season-card .art img{width:100%;height:100%;object-fit:contain;display:block}
+.season-card .art .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.5rem}
+.season-card .art .pbar{position:absolute;left:0;right:0;bottom:0;height:4px}
+.season-card .cap{padding:9px 10px}
+.season-card .cap .t{font-weight:600;font-size:.88rem}
+.season-card .cap .s{color:var(--muted);font-size:.74rem;margin-top:2px}
+.epi{display:flex;gap:14px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer;color:var(--text);text-align:left;width:100%}
+.epi:hover{background:var(--card-hover)}
+.epi .th{position:relative;width:150px;flex:none;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--bg2)}
+.epi .th img{width:100%;height:100%;object-fit:cover;display:block}
+.epi .th .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.epi .th .pbar{position:absolute;left:0;right:0;bottom:0;height:4px}
+.epi .meta{flex:1;min-width:0}
+.epi .meta .n{color:var(--muted);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase}
+.epi .meta .t{font-weight:700;margin-top:2px}
+.epi .meta .d{color:var(--muted);font-size:.76rem;margin-top:3px}
+.epi .meta .sum{color:#c9ced4;font-size:.8rem;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.epi .go{align-self:center;flex:none}
+.ep-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.person-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:14px}
+.album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px}
+.album{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;color:var(--text);text-align:left;padding:0}
+.album:hover{background:var(--card-hover)}
+.album .art{aspect-ratio:1/1;background:var(--bg2)}
+.album .art img{width:100%;height:100%;object-fit:cover;display:block}
+.album .cap{padding:9px 10px}
+.album .cap .t{font-weight:600;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.album .cap .s{color:var(--muted);font-size:.74rem;margin-top:2px}
+.music-track{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--border);margin-bottom:6px}
+.music-track .no{color:var(--muted);width:24px;text-align:right;flex:none;font-size:.82rem}
+.music-track .t{flex:1;min-width:0;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.music-track .dur{color:var(--muted);font-size:.8rem;flex:none}
+.music-track .pb{flex:none}
+.mp-empty{color:var(--muted);font-size:.86rem}
+.mp-error{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:26px;text-align:center;max-width:520px;margin:60px auto}
+.mp-error h2{margin-bottom:8px}
+.mp-skel{height:16px;background:linear-gradient(90deg,var(--card),var(--card-hover),var(--card));background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:6px;margin-bottom:10px}
+@keyframes shimmer{to{background-position:-200% 0}}
+@media(max-width:1000px){.mp-grid{grid-template-columns:1fr}.mp-poster{width:160px}.mp-title{font-size:1.8rem}}
+@media(max-width:760px){
+  .mp-hero{padding:0 16px 46px;min-height:280px}
+  .mp-hero-in{gap:16px}
+  .mp-poster{width:124px}
+  .mp-poster.wide{width:210px}
+  .mp-title{font-size:1.5rem}
+  .mp-body{padding:6px 16px 50px}
+  .mp-facts{grid-template-columns:1fr}
+  .epi .th{width:110px}
+}
+@media(max-width:520px){
+  .mp-hero-in{flex-direction:column;align-items:flex-start;gap:12px}
+  .mp-poster{width:108px}
+  .mp-poster.wide{width:100%}
+  .mp-title{font-size:1.32rem}
+  .cast-row{grid-template-columns:repeat(auto-fill,minmax(94px,1fr))}
+  .epi{flex-wrap:wrap}
+  .epi .th{width:100%;aspect-ratio:16/9}
+  .mp-chip{font-size:.66rem}
+}
+
 [hidden]{display:none!important}
 @media (max-width:900px){
   .topbar{padding:12px 16px}
@@ -465,6 +601,123 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
   function fmtDur(ms) { if (!ms) return ""; var m = Math.round(ms / 60000); var h = Math.floor(m / 60); m = m % 60; return h ? h + "h " + m + "m" : m + "m"; }
 
+  // ---- Revision 01.8B: on-demand detailed metadata engine (MDM) ----
+  // A single layer for detail metadata with: per-item caching (TTL), in-flight
+  // request de-duplication, structured request states, and no token storage.
+  // Cached records are scoped to this page/connection context only.
+  var MDM_TTL = 5 * 60 * 1000;
+  var mdmCache = {}, mdmInflight = {}, mdmChildCache = {};
+  function mdm(key, opts) {
+    opts = opts || {};
+    var k = String(key), now = Date.now();
+    if (!opts.fresh && mdmCache[k] && (now - mdmCache[k].at) < MDM_TTL) {
+      return Promise.resolve({ status: "ok", item: mdmCache[k].item, error: null, cached: true });
+    }
+    if (mdmInflight[k]) return mdmInflight[k];
+    var p = pmde("/library/metadata/" + encodeURIComponent(k)).then(function (res) {
+      if (res.status !== "ok") return { status: res.status, item: null, error: res.error };
+      var mc = (res.data && res.data.MediaContainer) || {};
+      var it = (mc.Metadata && mc.Metadata[0]) || null;
+      if (!it) return { status: "missing", item: null, error: "Not found on this server" };
+      mdmCache[k] = { at: Date.now(), item: it };
+      return { status: "ok", item: it, error: null };
+    }).catch(function (e) {
+      return { status: "network", item: null, error: (e && e.message) || "Network error" };
+    });
+    mdmInflight[k] = p;
+    var clear = function () { delete mdmInflight[k]; };
+    p.then(clear, clear);
+    return p;
+  }
+  function mdmChildren(key, opts) {
+    opts = opts || {};
+    var k = String(key);
+    if (!opts.fresh && mdmChildCache[k] && (Date.now() - mdmChildCache[k].at) < MDM_TTL) {
+      return Promise.resolve({ status: "ok", items: mdmChildCache[k].items, dirs: mdmChildCache[k].dirs, container: mdmChildCache[k].container, error: null, cached: true });
+    }
+    return pmde("/library/metadata/" + encodeURIComponent(k) + "/children").then(function (res) {
+      if (res.status !== "ok") return { status: res.status, items: [], dirs: [], error: res.error };
+      var mc = (res.data && res.data.MediaContainer) || {};
+      var out = { status: "ok", items: mc.Metadata || [], dirs: mc.Directory || [], container: mc, error: null };
+      mdmChildCache[k] = { at: Date.now(), items: out.items, dirs: out.dirs, container: mc };
+      return out;
+    }).catch(function (e) {
+      return { status: "network", items: [], dirs: [], error: (e && e.message) || "Network error" };
+    });
+  }
+  function mdmInvalidate(prefix) {
+    prefix = String(prefix || "");
+    Object.keys(mdmCache).forEach(function (k) { if (!prefix || k === prefix) delete mdmCache[k]; });
+    Object.keys(mdmChildCache).forEach(function (k) { if (!prefix || k === prefix) delete mdmChildCache[k]; });
+  }
+  // ---- Metadata interpretation helpers ----
+  var LANG_NAMES = { en: "English", ar: "Arabic", fr: "French", es: "Spanish", de: "German", it: "Italian", ja: "Japanese", ko: "Korean", zh: "Chinese", hi: "Hindi", ru: "Russian", tr: "Turkish", pt: "Portuguese", nl: "Dutch", sv: "Swedish", pl: "Polish", fa: "Persian", ur: "Urdu", he: "Hebrew", th: "Thai", id: "Indonesian", ms: "Malay", no: "Norwegian", da: "Danish", fi: "Finnish", cs: "Czech", el: "Greek", hu: "Hungarian", ro: "Romanian", uk: "Ukrainian", vi: "Vietnamese" };
+  function langName(code) { if (!code) return ""; return LANG_NAMES[String(code).toLowerCase()] || String(code).toUpperCase(); }
+  function tagsOf(it, field) {
+    var a = it[field];
+    if (!a) return [];
+    if (!Array.isArray(a)) a = [a];
+    return a.map(function (x) { return (x && (x.tag || x.title || x.name)) || (typeof x === "string" ? x : ""); }).filter(Boolean);
+  }
+  function peopleOf(it, field) {
+    var a = it[field];
+    if (!a) return [];
+    if (!Array.isArray(a)) a = [a];
+    return a.map(function (x) {
+      if (typeof x === "string") return { name: x };
+      return { name: x.tag || x.name || "", role: x.role || "", thumb: x.thumb || "", id: x.id || "" };
+    }).filter(function (x) { return x.name; });
+  }
+  function mediaStreams(it) {
+    var out = { video: [], audio: [], subs: [] }, media = it.Media || [];
+    media.forEach(function (m) {
+      (m.Part || []).forEach(function (p) {
+        (p.Stream || []).forEach(function (s) {
+          var t = Number(s.streamType);
+          if (t === 1) out.video.push(s);
+          else if (t === 2) out.audio.push(s);
+          else if (t === 3) out.subs.push(s);
+        });
+      });
+    });
+    return out;
+  }
+  function audioLangs(it) {
+    var out = {}, st = mediaStreams(it);
+    st.audio.forEach(function (s) { if (s.language) out[s.language] = 1; });
+    (it.Media || []).forEach(function (m) { if (m.audioLanguage) out[m.audioLanguage] = 1; });
+    return Object.keys(out);
+  }
+  function subLangs(it) {
+    var out = {}, st = mediaStreams(it);
+    st.subs.forEach(function (s) { if (s.language) out[s.language] = 1; });
+    (it.Media || []).forEach(function (m) { if (m.subtitleLanguage) out[m.subtitleLanguage] = 1; });
+    return Object.keys(out);
+  }
+  function countriesOf(it) { var c = tagsOf(it, "Country"); return c.length ? c : (it.country ? [it.country] : []); }
+  function ratingList(it) {
+    var out = [];
+    function src(imgv) {
+      var s = String(imgv || "").toLowerCase();
+      if (s.indexOf("imdb") > -1) return "IMDb";
+      if (s.indexOf("rottentomatoes") > -1) return "Rotten Tomatoes";
+      if (s.indexOf("themoviedb") > -1 || s.indexOf("tmdb") > -1) return "TMDb";
+      return "";
+    }
+    if (it.rating != null && it.rating !== "") { var s1 = src(it.ratingImage); out.push({ v: Number(it.rating).toFixed(1), l: s1 ? s1 + " rating" : "Rating" }); }
+    if (it.audienceRating != null && it.audienceRating !== "") { var s2 = src(it.audienceRatingImage); out.push({ v: Number(it.audienceRating).toFixed(1), l: s2 ? s2 + " audience" : "Audience rating" }); }
+    if (it.criticRating != null && it.criticRating !== "") out.push({ v: Number(it.criticRating).toFixed(0) + "%", l: "Critic rating" });
+    return out;
+  }
+  function techBadges(it) {
+    var m = (it.Media && it.Media[0]) || {}, b = [];
+    if (m.videoResolution) b.push(String(m.videoResolution).toUpperCase() === "4K" ? "4K" : m.videoResolution + "p");
+    if (m.videoDynamicRange) b.push(String(m.videoDynamicRange).toUpperCase());
+    if (m.videoCodec) b.push(String(m.videoCodec).toUpperCase());
+    if (m.audioCodec) b.push(String(m.audioCodec).toUpperCase());
+    return b;
+  }
+
   // ---- UI helpers ----
   function setActive(sel) { $$(".nav-item").forEach(function (n) { n.classList.remove("active"); }); if (sel) sel.classList.add("active"); }
   function spinner() { return '<div class="state"><div class="spinner"></div>Loading…</div>'; }
@@ -476,11 +729,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     return p;
   }
 
-  function posterTile(item, sm) {
+  function posterTile(item, sm, square) {
     var title = item.title || item.grandparentTitle || "Untitled";
-    var year = item.year ? " · " + item.year : "";
+    var year = item.year ? " \u00b7 " + item.year : "";
     var imgSrc = img(item.thumb || item.grandparentThumb);
-    var inner = '<div class="poster-img">' +
+    var inner = '<div class="poster-img' + (square ? ' sq' : '') + '">' +
       (imgSrc ? '<img loading="lazy" src="' + esc(imgSrc) + '" alt="">' : '<div class="ph">' + esc(title.charAt(0)) + '</div>') +
       (item.type === "episode" ? '<span class="badge">EP</span>' : "") +
       '<button class="more" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" aria-label="More">⋯</button>' +
@@ -724,6 +977,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (lp.resolution == null) lp.resolution = "";
     if (lp.director == null) lp.director = "";
     if (lp.actor == null) lp.actor = "";
+    if (lp.country == null) lp.country = "";
+    if (lp.audioLang == null) lp.audioLang = "";
+    if (lp.subLang == null) lp.subLang = "";
     prefs.libPrefs[pk] = lp; return lp;
   }
   function genresOf(it) { var g = it.Genre || it.genres || []; return g.map(function (x) { return x.tag || x.title || x; }).filter(Boolean); }
@@ -790,15 +1046,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var prefKey = keys.length === 1 ? keys[0] : ("type:" + lib.type);
     var lp = libPrefs(prefKey);
     var viewSeq = ++reqSeq;
-    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, q: "", shown: 60, loading: true, error: null, seq: 0 };
+    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, country: lp.country, audioLang: lp.audioLang, subLang: lp.subLang, q: "", shown: 60, loading: true, error: null, seq: 0 };
     var typeLabel = lib.type === "show" ? "TV Shows" : (lib.type === "movie" ? "Movies" : lib.type);
-    function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; lp.decade = st.decade; lp.contentRating = st.contentRating; lp.resolution = st.resolution; lp.director = st.director; lp.actor = st.actor; savePrefs(); }
-    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" }); if (st.contentRating) a.push({ k: "contentRating", l: "Rated " + st.contentRating }); if (st.resolution) a.push({ k: "resolution", l: "Resolution: " + st.resolution }); if (st.director) a.push({ k: "director", l: "Director: " + st.director }); if (st.actor) a.push({ k: "actor", l: "Actor: " + st.actor }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
+    function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; lp.decade = st.decade; lp.contentRating = st.contentRating; lp.resolution = st.resolution; lp.director = st.director; lp.actor = st.actor; lp.country = st.country; lp.audioLang = st.audioLang; lp.subLang = st.subLang; savePrefs(); }
+    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" }); if (st.contentRating) a.push({ k: "contentRating", l: "Rated " + st.contentRating }); if (st.resolution) a.push({ k: "resolution", l: "Resolution: " + st.resolution }); if (st.director) a.push({ k: "director", l: "Director: " + st.director }); if (st.actor) a.push({ k: "actor", l: "Actor: " + st.actor }); if (st.country) a.push({ k: "country", l: "Country: " + st.country }); if (st.audioLang) a.push({ k: "audioLang", l: "Audio: " + langName(st.audioLang) }); if (st.subLang) a.push({ k: "subLang", l: "Subtitles: " + langName(st.subLang) }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
     function renderActive() {
       var el = $("#libActive"); if (!el) return; var af = activeFilters();
       el.innerHTML = af.length ? af.map(function (a) { return '<button class="chip" data-rm="' + a.k + '">' + esc(a.l) + ' <span aria-hidden="true">\u00d7</span></button>'; }).join("") + '<button class="chip clear" data-clear="1">Clear all</button>' : "";
       el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else st[k] = ""; persist(); render(); }); });
-      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
+      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
     }
     function matched() {
       var arr = st.items.slice();
@@ -811,6 +1067,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       if (st.resolution) arr = arr.filter(function (it) { var m = (it.Media && it.Media[0]) || {}; return String(m.videoResolution || "") === String(st.resolution); });
       if (st.director) arr = arr.filter(function (it) { return (it.Director || []).some(function (x) { return (x.tag || x) === st.director; }); });
       if (st.actor) arr = arr.filter(function (it) { return (it.Role || it.Actor || []).some(function (x) { return (x.tag || x) === st.actor; }); });
+      if (st.country) arr = arr.filter(function (it) { return countriesOf(it).some(function (c) { return String(c) === String(st.country); }); });
+      if (st.audioLang) arr = arr.filter(function (it) { return audioLangs(it).some(function (c) { return String(c) === String(st.audioLang); }); });
+      if (st.subLang) arr = arr.filter(function (it) { return subLangs(it).some(function (c) { return String(c) === String(st.subLang); }); });
       if (st.q) { var q = st.q.toLowerCase(); arr = arr.filter(function (it) { return String(it.title || it.grandparentTitle || "").toLowerCase().indexOf(q) !== -1; }); }
       return arr;
     }
@@ -826,7 +1085,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var cnt = $("#libCount"); if (cnt) cnt.textContent = " \u00b7 " + arr.length + (st.items.length !== arr.length ? " of " + st.items.length : "") + " items";
       if (!arr.length) { body.innerHTML = errBox("No media match. Try clearing filters."); $("#libMore").innerHTML = ""; renderActive(); return; }
       if (st.view === "list") body.innerHTML = '<div class="lib-list">' + shown.map(listRow).join("") + '</div>';
-      else body.innerHTML = '<div class="grid lib-grid" style="grid-template-columns:repeat(auto-fill,minmax(' + LIB_SIZEMIN[st.size] + 'px,1fr))">' + shown.map(function (it) { return posterTile(it); }).join("") + '</div>';
+      else body.innerHTML = '<div class="grid lib-grid" style="grid-template-columns:repeat(auto-fill,minmax(' + LIB_SIZEMIN[st.size] + 'px,1fr))">' + shown.map(function (it) { return posterTile(it, false, lib.type === "artist"); }).join("") + '</div>';
       $("#libMore").innerHTML = (arr.length > shown.length) ? '<div style="margin-top:20px;text-align:center"><button class="btn" id="libMoreBtn">Load more (' + (arr.length - shown.length) + ' remaining)</button></div>' : "";
       var mb = $("#libMoreBtn"); if (mb) mb.addEventListener("click", function () { st.shown += 60; render(); });
       renderActive();
@@ -852,7 +1111,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var fb = $("#libFilterBtn"); if (fb) fb.addEventListener("click", openFilters);
     }
     function openFilters() {
-      var gen = {}, years = {}, decades = {}, ratings = {}, resols = {}, dirs = {}, actors = {};
+      var gen = {}, years = {}, decades = {}, ratings = {}, resols = {}, dirs = {}, actors = {}, countries = {}, audioL = {}, subL = {};
       st.items.forEach(function (it) {
         genresOf(it).forEach(function (g) { gen[g] = 1; });
         if (it.year) { years[it.year] = 1; decades[Math.floor(parseInt(it.year, 10) / 10) * 10] = 1; }
@@ -860,6 +1119,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         var m = (it.Media && it.Media[0]) || {}; if (m.videoResolution) resols[m.videoResolution] = 1;
         (it.Director || []).forEach(function (x) { var t = x.tag || x; if (t) dirs[t] = 1; });
         (it.Role || it.Actor || []).forEach(function (x) { var t = x.tag || x; if (t) actors[t] = 1; });
+        countriesOf(it).forEach(function (c) { countries[c] = 1; });
+        audioLangs(it).forEach(function (c) { audioL[c] = 1; });
+        subLangs(it).forEach(function (c) { subL[c] = 1; });
       });
       function opts(map, cur, anyLabel, fmt) { return '<option value="">' + anyLabel + '</option>' + Object.keys(map).sort(fmt).map(function (k) { return '<option value="' + esc(k) + '"' + (String(k) === String(cur) ? ' selected' : '') + '>' + esc(k) + (map[k] ? '' : '') + '</option>'; }).join(""); }
       var m = document.createElement("div"); m.className = "modal"; m.id = "libFilterModal";
@@ -872,12 +1134,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         '<div class="lib-fgroup"><div class="lbl">Resolution</div><select class="input" id="flRes">' + opts(resols, st.resolution, "Any resolution") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Director</div><select class="input" id="flDirector">' + opts(dirs, st.director, "Any director") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Actor</div><select class="input" id="flActor">' + opts(actors, st.actor, "Any actor") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Country</div><select class="input" id="flCountry">' + opts(countries, st.country, "Any country") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Audio language</div><select class="input" id="flAudio"><option value="">Any language</option>' + Object.keys(audioL).sort(function (a, b) { return langName(a).localeCompare(langName(b)); }).map(function (k) { return '<option value="' + esc(k) + '"' + (k === st.audioLang ? ' selected' : '') + '>' + esc(langName(k)) + '</option>'; }).join("") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Subtitles</div><select class="input" id="flSub"><option value="">Any subtitles</option>' + Object.keys(subL).sort(function (a, b) { return langName(a).localeCompare(langName(b)); }).map(function (k) { return '<option value="' + esc(k) + '"' + (k === st.subLang ? ' selected' : '') + '>' + esc(langName(k)) + '</option>'; }).join("") + '</select></div>' +
         '<div class="modal-actions"><button class="btn" id="flClear">Clear all</button><button class="btn" id="flClose">Cancel</button><button class="btn primary" id="flApply">Apply</button></div></div>';
       document.body.appendChild(m);
       $("#flClose").addEventListener("click", function () { m.remove(); });
       m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
-      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.watched = ""; persist(); m.remove(); render(); });
-      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
+      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; persist(); m.remove(); render(); });
+      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.country = $("#flCountry").value; st.audioLang = $("#flAudio").value; st.subLang = $("#flSub").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
     }
     c.innerHTML =
       '<div class="lib-head"><div><span class="page-title" style="margin:0">' + esc(lib.title) + '</span><span class="lib-type">' + esc(typeLabel) + '</span><span class="lib-count" id="libCount"></span></div>' +
@@ -908,109 +1173,523 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     }).catch(function (e) { var body = $("#searchBody"); if (body) body.innerHTML = errBox("Search failed: " + e.message); });
   }
 
-  // ---- Detail ----
-  function openDetail(key, type) {
-    var c = $("#detailOverlay");
-    var mySeq = ++reqSeq;
-    c.hidden = false;
-    c.innerHTML = spinner();
-    api("/library/metadata/" + key).then(function (d) {
-      if (mySeq !== reqSeq) return;
-      var it = (d.MediaContainer && d.MediaContainer.Metadata && d.MediaContainer.Metadata[0]) || null;
-      if (!it) { c.innerHTML = errBox("Item not found."); return; }
-      renderDetail(it);
-    }).catch(function (e) { c.innerHTML = errBox("Could not load item: " + e.message); });
+  // ---- Revision 01.8B: comprehensive media-information pages ----
+  var detailSeq = 0, detailTrail = [];
+
+  function openDetail(key, type, ctx) {
+    detailTrail = [];
+    pushDetail(key, type, ctx);
+  }
+  function pushDetail(key, type, ctx) {
+    var ov = $("#detailOverlay");
+    if (detailTrail.length && !ov.hidden) detailTrail[detailTrail.length - 1].scroll = ov.scrollTop;
+    var clean = {};
+    if (ctx) { Object.keys(ctx).forEach(function (k) { if (k !== "scroll") clean[k] = ctx[k]; }); }
+    detailTrail.push({ key: String(key || ""), type: type || "", ctx: clean, scroll: 0, title: (ctx && ctx.title) || "" });
+    renderDetailEntry(detailTrail[detailTrail.length - 1]);
+  }
+  function detailGo(key, type) {
+    for (var i = detailTrail.length - 1; i >= 0; i--) {
+      if (detailTrail[i].key === String(key)) { detailTrail = detailTrail.slice(0, i + 1); renderDetailEntry(detailTrail[i], true); return; }
+    }
+    pushDetail(key, type, {});
+  }
+  function detailBack() {
+    var ov = $("#detailOverlay");
+    detailTrail.pop();
+    if (!detailTrail.length) { closeDetail(); return; }
+    renderDetailEntry(detailTrail[detailTrail.length - 1], true);
+  }
+  function closeDetail() { detailSeq++; detailTrail = []; var ov = $("#detailOverlay"); ov.hidden = true; ov.innerHTML = ""; }
+
+  function detailLoadBox() {
+    return '<div class="mp"><div class="mp-body" style="padding-top:70px"><div class="mp-skel" style="width:38%"></div><div class="mp-skel" style="width:66%"></div><div class="mp-skel" style="width:54%"></div><div style="height:18px"></div><div class="mp-skel" style="width:92%"></div><div class="mp-skel" style="width:84%"></div><div class="mp-skel" style="width:70%"></div></div></div>';
+  }
+  function detailError(entry, res) {
+    var msg = errMsg(res && res.status, res && res.error);
+    if (res && res.status === "error" && res.error) msg += " (" + res.error + ")";
+    return '<div class="mp"><button class="back-btn" id="detailBack" style="position:fixed"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>' +
+      '<div class="mp-error"><h2>Couldn\u2019t load this item</h2><p style="color:var(--muted)">' + esc(msg) + '</p>' +
+      '<div style="margin-top:16px"><button class="btn primary" id="detailRetry">Retry</button></div></div></div>';
+  }
+  function renderDetailEntry(entry, restore) {
+    var ov = $("#detailOverlay"), seq = ++detailSeq;
+    ov.hidden = false; ov.innerHTML = detailLoadBox(); ov.scrollTop = 0;
+    if (entry.type === "person") { renderPersonPage(entry); if (restore && entry.scroll) ov.scrollTop = entry.scroll; return; }
+    mdm(entry.key).then(function (res) {
+      if (seq !== detailSeq) return;
+      if (res.status !== "ok" || !res.item) {
+        ov.innerHTML = detailError(entry, res);
+        var b = $("#detailBack"); if (b) b.addEventListener("click", detailBack);
+        var r = $("#detailRetry"); if (r) r.addEventListener("click", function () { renderDetailEntry(entry); });
+        return;
+      }
+      entry.type = res.item.type || entry.type;
+      entry.title = res.item.title || entry.title;
+      renderItemPage(entry, res.item);
+      if (restore && entry.scroll) ov.scrollTop = entry.scroll;
+    });
+  }
+  function renderItemPage(entry, it) {
+    var t = it.type;
+    if (t === "show") return renderShowPage(entry, it);
+    if (t === "season") return renderSeasonPage(entry, it);
+    if (t === "episode") return renderEpisodePage(entry, it);
+    if (t === "artist") return renderArtistPage(entry, it);
+    if (t === "album") return renderAlbumPage(entry, it);
+    if (t === "track") return renderTrackPage(entry, it);
+    return renderMoviePage(entry, it);
   }
 
-  function renderDetail(it) {
-    var c = $("#detailOverlay");
-    var isShow = it.type === "show";
-    var isEp = it.type === "episode";
-    var art = img(it.art || it.grandparentArt);
-    var poster = img(it.thumb || it.grandparentThumb);
-    var title = it.title || "Untitled";
-    var subParts = [];
-    if (it.year) subParts.push(it.year);
-    if (it.contentRating) subParts.push(it.contentRating);
-    if (it.videoResolution) subParts.push(it.videoResolution);
-    if (it.rating) subParts.push("★ " + it.rating.toFixed(1));
-    var sub = subParts.join(" · ");
-    var part = firstPart(it);
-    var watched = it.viewCount > 0 && !(it.viewOffset > 0);
-    var watchLabel = watched ? "Mark as unwatched" : "Mark as watched";
-
-    var html =
-      '<div class="backdrop">' + (art ? '<img src="' + esc(art) + '" alt="">' : "") + '<div class="grad"></div>' +
-      '<button class="back-btn" id="detailBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button></div>' +
-      '<div class="detail-body">' +
-      '<div class="detail-head">' +
-      '<div class="detail-poster">' + (poster ? '<img src="' + esc(poster) + '" alt="">' : "") + '</div>' +
-      '<div class="detail-info">' +
-      '<h1>' + esc(title) + '</h1>' +
-      '<div class="sub">' + esc(sub) + '</div>' +
-      (it.summary ? '<div class="summary">' + esc(it.summary) + '</div>' : "") +
-      '<div class="actions">' +
-      (part ? '<button class="play-btn" id="playBtn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Play</button>' : (isShow ? "" : '<div class="sub" style="margin-top:14px">No playable file found.</div>')) +
-      '<button class="btn watch-btn" id="watchBtn">' + esc(watchLabel) + '</button>' +
-      '</div>' +
-      '</div></div>';
-
-    if (isShow) {
-      html += '<div class="seasons"><h3>Seasons</h3><div class="ep-list" id="seasonList">' + spinner() + '</div></div>';
-    }
-    c.innerHTML = html;
-    $("#detailBack").addEventListener("click", closeDetail);
-    if (part) {
-      var pb = $("#playBtn");
-      if (pb) pb.addEventListener("click", function () { openPlayer(it); });
-    }
-    var wb = $("#watchBtn");
-    if (wb) wb.addEventListener("click", function () { toggleWatched(it); });
-    if (isShow) {
-      api("/library/metadata/" + it.ratingKey + "/children").then(function (d) {
-        var seasons = (d.MediaContainer && d.MediaContainer.Directory) || [];
-        var sl = $("#seasonList");
-        sl.innerHTML = "";
-        seasons.forEach(function (s) {
-          var b = document.createElement("button");
-          b.className = "ep";
-          b.innerHTML = '<span class="num">' + esc(s.index ? "S" + s.index : "—") + '</span><span class="title">' + esc(s.title || "Season") + '</span><span class="dur">' + (s.leafCount ? s.leafCount + " episodes" : "") + '</span>';
-          b.addEventListener("click", function () { openSeason(s.ratingKey, title); });
-          sl.appendChild(b);
-        });
-        if (!seasons.length) sl.innerHTML = '<div class="state">No seasons found.</div>';
-      }).catch(function (e) { $("#seasonList").innerHTML = errBox("Could not load seasons: " + e.message); });
-    }
-    if (isEp && it.grandparentKey) {
-      // offer "back to show" via art/backdrop only; keep simple
-    }
+  // ---- Shared page pieces ----
+  function backBtn() { return '<button class="back-btn" id="detailBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>'; }
+  function breadcrumb(items) {
+    return '<div class="mp-bc">' + items.map(function (x, i) {
+      var inner;
+      if (x.close) inner = '<button data-crumb-close="1">' + esc(x.label) + '</button>';
+      else if (x.key != null && x.key !== "") inner = '<button data-crumb="' + esc(x.key) + '" data-crumb-type="' + esc(x.type || "") + '">' + esc(x.label) + '</button>';
+      else inner = '<span>' + esc(x.label) + '</span>';
+      return (i ? '<span class="sep">\u203a</span>' : '') + inner;
+    }).join("") + '</div>';
   }
-
-  function openSeason(seasonKey, showTitle) {
-    var c = $("#detailOverlay");
-    c.innerHTML = '<div class="overlay-inner" style="padding:24px 28px"><button class="back-btn" id="seasonBack" style="position:static;margin-bottom:16px"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button><div class="page-title">' + esc(showTitle) + '</div><div class="ep-list">' + spinner() + '</div></div>';
-    $("#seasonBack").addEventListener("click", function () { openDetail(seasonKey, "show"); });
-    // note: back reopens by season key as metadata; better: fetch the parent show. Simplify by going home.
-    $("#seasonBack").addEventListener("click", function () { closeDetail(); });
-    api("/library/metadata/" + seasonKey + "/children").then(function (d) {
-      var eps = (d.MediaContainer && d.MediaContainer.Metadata) || [];
-      eps.sort(function (a, b) { return (a.index || 0) - (b.index || 0); });
-      var list = document.createElement("div");
-      list.className = "ep-list";
-      eps.forEach(function (ep) {
-        var part = firstPart(ep);
-        var b = document.createElement("button");
-        b.className = "ep";
-        b.innerHTML = '<span class="num">' + esc(ep.index || "—") + '</span><span class="title">' + esc(ep.title || "Episode") + '</span><span class="dur">' + fmtDur(ep.duration) + '</span>';
-        b.addEventListener("click", function () { openPlayer(ep); });
-        list.appendChild(b);
+  function posterHtml(it, mode) {
+    var p = img(it.thumb || it.grandparentThumb || it.parentThumb);
+    var cls = mode === "wide" ? " wide" : (mode === "square" ? " sq" : "");
+    return '<div class="mp-poster' + cls + '">' + (p ? '<img src="' + esc(p) + '" alt="">' : '<div class="ph">' + esc((it.title || "?").charAt(0)) + '</div>') + '</div>';
+  }
+  function bgHtml(it) { var a = img(it.art || it.grandparentArt || it.thumb); return a ? '<img class="mp-bg" src="' + esc(a) + '" alt="">' : ''; }
+  function heroHtml(o) {
+    return '<div class="mp-hero">' + (o.bg || '') + '<div class="mp-grad"></div>' + backBtn() +
+      '<div class="mp-hero-in">' + (o.poster || '') + '<div class="mp-head">' +
+      (o.crumb || '') +
+      '<div class="mp-title">' + esc(o.title || "Untitled") + '</div>' +
+      (o.orig ? '<div class="mp-orig">' + esc(o.orig) + '</div>' : '') +
+      (o.tagline ? '<div class="mp-tagline">' + esc(o.tagline) + '</div>' : '') +
+      (o.chips && o.chips.length ? '<div class="mp-chips">' + o.chips.map(function (c) { return '<span class="mp-chip' + (c.gold ? ' gold' : '') + '">' + esc(c.t) + '</span>'; }).join("") + '</div>' : '') +
+      (o.ratings && o.ratings.length ? '<div class="mp-ratings">' + o.ratings.map(function (r) { return '<div class="mp-rating"><b>' + esc(r.v) + '</b><span>' + esc(r.l) + '</span></div>'; }).join("") + '</div>' : '') +
+      (o.progress || '') +
+      (o.actions ? '<div class="mp-actions">' + o.actions + '</div>' : '') +
+      '</div></div></div>';
+  }
+  function baseChips(it) {
+    var c = [];
+    if (it.year) c.push({ t: String(it.year) });
+    if (it.contentRating) c.push({ t: it.contentRating });
+    if (it.duration) c.push({ t: fmtDur(it.duration) });
+    techBadges(it).forEach(function (b) { c.push({ t: b, gold: true }); });
+    genresOf(it).slice(0, 4).forEach(function (g) { c.push({ t: g }); });
+    return c;
+  }
+  function progressHtml(it) {
+    if (!(it.viewOffset > 0) || !it.duration) return '';
+    var pct = Math.min(100, Math.round(it.viewOffset / it.duration * 100));
+    return '<div class="mp-progress"><div class="bar"><i style="width:' + pct + '%"></i></div><div class="lbl">' + pct + '% watched' + (it.duration - it.viewOffset > 0 ? " \u00b7 " + fmtDur(it.duration - it.viewOffset) + " left" : '') + '</div></div>';
+  }
+  function overviewHtml(summary) {
+    if (!summary) return '';
+    if (summary.length <= 420) return '<div class="mp-block"><h3>Overview</h3><div class="mp-overview">' + esc(summary) + '</div></div>';
+    var cut = summary.indexOf(". ", 330); if (cut < 0 || cut > 560) cut = 380;
+    return '<div class="mp-block"><h3>Overview</h3><div class="mp-overview" data-ov><span>' + esc(summary.slice(0, cut + 1)) + '</span><span class="more-txt">' + esc(summary.slice(cut + 1)) + '</span><button class="rm" data-rm>Read more</button></div></div>';
+  }
+  function factsHtml(pairs) {
+    var out = pairs.filter(function (p) { return p && p.v; });
+    if (!out.length) return '';
+    return '<div class="mp-block"><h3>Details</h3><div class="mp-facts">' + out.map(function (p) { return '<div class="mp-fact"><div class="k">' + esc(p.k) + '</div><div class="v">' + esc(p.v) + '</div></div>'; }).join("") + '</div></div>';
+  }
+  function castHtml(it) {
+    var roles = peopleOf(it, "Role");
+    if (!roles.length) return '';
+    return '<div class="mp-block"><h3>Cast</h3><div class="cast-row">' + roles.map(function (r) {
+      var ph = r.thumb ? '<img src="' + esc(img(r.thumb)) + '" alt="">' : esc((r.name || "?").charAt(0));
+      return '<button class="cast" data-person="' + esc(r.name) + '" data-role="' + esc(r.role) + '" data-pthumb="' + esc(r.thumb ? img(r.thumb) : '') + '"><div class="ph-img">' + ph + '</div><div class="who"><div class="n">' + esc(r.name) + '</div><div class="r">' + esc(r.role) + '</div></div></button>';
+    }).join("") + '</div></div>';
+  }
+  function crewHtml(it) {
+    var groups = [["Director", "Directors"], ["Writer", "Writers"], ["Producer", "Producers"]];
+    var rows = [];
+    groups.forEach(function (g) { var n = peopleOf(it, g[0]); if (n.length) rows.push({ role: g[1], names: n.map(function (x) { return x.name; }) }); });
+    if (!rows.length) return '';
+    return '<div class="mp-block"><h3>Crew</h3><div class="crew">' + rows.map(function (r) { return '<div class="row"><span class="role">' + esc(r.role) + '</span><span>' + esc(r.names.join(", ")) + '</span></div>'; }).join("") + '</div></div>';
+  }
+  function fmtBytes(n) { n = Number(n) || 0; if (!n) return ""; var u = ["B", "KB", "MB", "GB", "TB"], i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return n.toFixed(n >= 10 || i === 0 ? 0 : 1) + " " + u[i]; }
+  function fmtBitrate(n) { n = Number(n) || 0; if (!n) return ""; return n >= 1000 ? (n / 1000).toFixed(1) + " Mbps" : n + " kbps"; }
+  function streamRows(label, arr, kind) {
+    if (!arr.length) return '';
+    return '<div style="margin-top:10px"><div class="k" style="font-size:.66rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px">' + esc(label) + '</div>' + arr.map(function (s) {
+      var bits = ['<span class="badge2">' + esc(String(s.codec || "").toUpperCase() || "?") + '</span>'];
+      if (kind === "video") { if (s.width && s.height) bits.push('<span>' + s.width + '\u00d7' + s.height + '</span>'); if (s.frameRate) bits.push('<span class="badge2">' + s.frameRate + ' fps</span>'); if (s.bitDepth) bits.push('<span class="badge2">' + s.bitDepth + '-bit</span>'); if (s.colorSpace) bits.push('<span class="badge2">' + esc(s.colorSpace) + '</span>'); if (s.DOVIPresent) bits.push('<span class="badge2 on">Dolby Vision</span>'); if (s.dynamicRange) bits.push('<span class="badge2">' + esc(s.dynamicRange) + '</span>'); }
+      else { if (s.language) bits.push('<span>' + esc(langName(s.language)) + '</span>'); if (s.channels) bits.push('<span class="badge2">' + esc(s.channels) + '</span>'); if (s.bitrate) bits.push('<span class="badge2">' + fmtBitrate(s.bitrate) + '</span>'); if (s.title) bits.push('<span>' + esc(s.title) + '</span>'); if (s.forced) bits.push('<span class="badge2 on">Forced</span>'); if (s.selected) bits.push('<span class="badge2 on">Default</span>'); }
+      return '<div class="track">' + bits.join("") + '</div>';
+    }).join("") + '</div>';
+  }
+  function techHtml(it) {
+    var media = it.Media || [];
+    if (!media.length) return '';
+    var html = '<div class="mp-block"><h3>Technical details</h3>';
+    media.forEach(function (m, i) {
+      var part = (m.Part || [])[0] || {};
+      var st = { video: [], audio: [], subs: [] };
+      (m.Part || []).forEach(function (p) {
+        (p.Stream || []).forEach(function (s) { var t = Number(s.streamType); if (t === 1) st.video.push(s); else if (t === 2) st.audio.push(s); else if (t === 3) st.subs.push(s); });
       });
-      c.querySelector(".ep-list").replaceWith(list);
-      if (!eps.length) list.innerHTML = '<div class="state">No episodes found.</div>';
-    }).catch(function (e) { c.innerHTML = errBox("Could not load episodes: " + e.message); });
+      var heading = media.length > 1 ? ("Version " + (i + 1) + (m.videoResolution ? " \u2014 " + String(m.videoResolution).toUpperCase() + (m.videoDynamicRange ? " " + String(m.videoDynamicRange).toUpperCase() : "") : "")) : "Media file";
+      var gen = [];
+      if (m.container || part.container) gen.push(["Container", String(m.container || part.container).toUpperCase()]);
+      if (it.duration) gen.push(["Runtime", fmtDur(it.duration)]);
+      if (part.size) gen.push(["File size", fmtBytes(part.size)]);
+      if (m.bitrate || part.bitrate) gen.push(["Bitrate", fmtBitrate(m.bitrate || part.bitrate)]);
+      if (m.videoResolution) gen.push(["Resolution", String(m.videoResolution).toUpperCase()]);
+      if (m.width && m.height) gen.push(["Dimensions", m.width + " \u00d7 " + m.height]);
+      if (m.videoCodec) gen.push(["Video codec", String(m.videoCodec).toUpperCase() + (m.videoProfile ? " " + m.videoProfile : "")]);
+      if (m.videoFrameRate) gen.push(["Frame rate", m.videoFrameRate + " fps"]);
+      if (m.videoBitDepth) gen.push(["Bit depth", m.videoBitDepth + "-bit"]);
+      if (m.videoDynamicRange) gen.push(["Dynamic range", String(m.videoDynamicRange).toUpperCase()]);
+      if (m.videoColorSpace) gen.push(["Colour space", m.videoColorSpace]);
+      if (m.audioCodec) gen.push(["Audio codec", String(m.audioCodec).toUpperCase()]);
+      if (m.audioChannels) gen.push(["Audio channels", m.audioChannels]);
+      html += '<div class="tech-card"><h4>' + esc(heading) + '</h4><div class="tech-grid">' +
+        gen.map(function (p) { return '<div class="tech-item"><div class="k">' + esc(p[0]) + '</div><div class="v">' + esc(p[1]) + '</div></div>'; }).join("") +
+        '</div>' + streamRows("Video stream", st.video, "video") + streamRows("Audio tracks", st.audio, "audio") + streamRows("Subtitles", st.subs, "sub") + '</div>';
+    });
+    return html + '</div>';
+  }
+  function playActions(it, extra) {
+    var part = firstPart(it), hasOffset = (it.viewOffset || 0) > 0, out = '';
+    if (part) {
+      out += '<button class="play-btn" id="playBtn" data-mode="' + (hasOffset ? 'resume' : 'play') + '">' + (hasOffset ? '\u25b6 Resume' : '\u25b6 Play') + '</button>';
+      if (hasOffset) out += '<button class="btn" id="restartBtn">Restart</button>';
+    } else if (it.type !== "show" && it.type !== "season" && it.type !== "artist" && it.type !== "album") {
+      out += '<span class="mp-empty">No playable file on this server.</span>';
+    }
+    out += '<button class="btn" id="watchBtn">' + (it.viewCount > 0 && !hasOffset ? "Mark as unwatched" : "Mark as watched") + '</button>';
+    out += '<button class="btn" id="moreInfoBtn">More</button>';
+    return out + (extra || '');
+  }
+  function skeletonCards(n) {
+    var h = '';
+    for (var i = 0; i < n; i++) h += '<div class="mp-skel" style="height:180px;border-radius:10px;margin:0"></div>';
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px">' + h + '</div>';
+  }
+  function errorInline(res) {
+    return '<div class="mp-error" style="margin:18px 0;max-width:none">' + esc(errMsg(res.status, res.error)) + '<div style="margin-top:12px"><button class="btn" data-inline-retry>Retry</button></div></div>';
+  }
+  function episodeCard(ep, i) {
+    var thumb = img(ep.thumb);
+    var pct = (ep.viewOffset && ep.duration) ? Math.min(100, Math.round(ep.viewOffset / ep.duration * 100)) : 0;
+    var num = (ep.parentIndex != null ? "S" + ep.parentIndex : "") + (ep.index != null ? " E" + ep.index : "");
+    var meta = [ep.originallyAvailableAt, ep.duration ? fmtDur(ep.duration) : "", ep.viewCount > 0 && !pct ? "Watched" : (pct ? pct + "% watched" : "")].filter(Boolean).join(" \u00b7 ");
+    return '<div class="epi" data-ep-index="' + i + '" role="button" tabindex="0">' +
+      '<div class="th">' + (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">\u25a3</div>') + (pct ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + pct + '%"></i></div></div>' : '') + '</div>' +
+      '<div class="meta"><div class="n">' + esc(num || ("Episode " + (i + 1))) + '</div><div class="t">' + esc(ep.title || ("Episode " + (i + 1))) + '</div><div class="d">' + esc(meta) + '</div>' + (ep.summary ? '<div class="sum">' + esc(ep.summary) + '</div>' : '') + '</div>' +
+      '<div class="go"><button class="btn primary" data-ep-play="' + i + '">' + (pct ? 'Resume' : 'Play') + '</button></div></div>';
   }
 
-  function closeDetail() { $("#detailOverlay").hidden = true; $("#detailOverlay").innerHTML = ""; }
+  // ---- Movie ----
+  function movieFacts(it) {
+    return [
+      { k: "Release date", v: it.originallyAvailableAt || (it.year ? String(it.year) : "") },
+      { k: "Genres", v: genresOf(it).join(", ") },
+      { k: "Countries", v: countriesOf(it).join(", ") },
+      { k: "Studios", v: tagsOf(it, "Studio").join(", ") },
+      { k: "Directors", v: peopleOf(it, "Director").map(function (x) { return x.name; }).join(", ") },
+      { k: "Writers", v: peopleOf(it, "Writer").map(function (x) { return x.name; }).join(", ") },
+      { k: "Content rating", v: it.contentRating || "" },
+      { k: "Original language", v: langName(it.originalLanguage) || it.originalLanguage || "" },
+      { k: "Audience", v: it.audienceRating != null ? Number(it.audienceRating).toFixed(1) : "" }
+    ];
+  }
+  function renderMoviePage(entry, it) {
+    var ov = $("#detailOverlay");
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it), crumb: breadcrumb([{ label: "Library", close: true }, { label: it.title || "Movie" }]), title: it.title, orig: (it.originalTitle && it.originalTitle !== it.title) ? it.originalTitle : "", tagline: it.tagline, chips: baseChips(it), ratings: ratingList(it), progress: progressHtml(it), actions: playActions(it) }) +
+      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
+      overviewHtml(it.summary) + castHtml(it) + crewHtml(it) + techHtml(it) +
+      '</div><div class="mp-side">' + factsHtml(movieFacts(it)) + '</div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+  }
+
+  // ---- Television series ----
+  function showFacts(it) {
+    return [
+      { k: "First aired", v: it.originallyAvailableAt || (it.year ? String(it.year) : "") },
+      { k: "Genres", v: genresOf(it).join(", ") },
+      { k: "Countries", v: countriesOf(it).join(", ") },
+      { k: "Network", v: tagsOf(it, "Studio").join(", ") },
+      { k: "Seasons", v: it.childCount != null ? String(it.childCount) : "" },
+      { k: "Episodes", v: it.leafCount != null ? String(it.leafCount) : "" },
+      { k: "Content rating", v: it.contentRating || "" }
+    ];
+  }
+  function renderShowPage(entry, it) {
+    var ov = $("#detailOverlay"), mySeq = detailSeq;
+    var chips = baseChips(it);
+    if (it.leafCount) chips.splice(1, 0, { t: it.leafCount + " episodes" });
+    var pct = (it.viewedLeafCount && it.leafCount) ? Math.round(it.viewedLeafCount / it.leafCount * 100) : 0;
+    var prog = pct ? '<div class="mp-progress"><div class="bar"><i style="width:' + pct + '%"></i></div><div class="lbl">' + pct + '% of episodes watched</div></div>' : '';
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it), crumb: breadcrumb([{ label: "Library", close: true }, { label: it.title || "TV Show" }]), title: it.title, orig: (it.originalTitle && it.originalTitle !== it.title) ? it.originalTitle : "", tagline: it.tagline, chips: chips, ratings: ratingList(it), progress: prog, actions: '<button class="play-btn" id="showPlayBtn">\u25b6 Play next episode</button><button class="btn" id="showSeasonsBtn">Browse seasons</button>' }) +
+      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
+      overviewHtml(it.summary) +
+      '<div class="mp-block"><h3>Seasons</h3><div class="season-grid" id="seasonGrid">' + skeletonCards(4) + '</div></div>' +
+      castHtml(it) + crewHtml(it) +
+      '</div><div class="mp-side">' + factsHtml(showFacts(it)) + '</div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+    var spb = $("#showPlayBtn"); if (spb) spb.addEventListener("click", function () { playNextEpisode(it, spb); });
+    var sb = $("#showSeasonsBtn"); if (sb) sb.addEventListener("click", function () { var g = $("#seasonGrid"); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); });
+    mdmChildren(it.ratingKey).then(function (res) {
+      if (mySeq !== detailSeq) return;
+      var grid = $("#seasonGrid"); if (!grid) return;
+      if (res.status !== "ok") { grid.innerHTML = errorInline(res); return; }
+      var seasons = (res.dirs || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+      if (!seasons.length) { grid.innerHTML = '<div class="mp-empty">No seasons listed on this server.</div>'; return; }
+      grid.innerHTML = seasons.map(function (s) {
+        var art = img(s.thumb || s.art || it.thumb);
+        var p = (s.leafCount && s.viewedLeafCount) ? Math.round(s.viewedLeafCount / s.leafCount * 100) : 0;
+        var label = (Number(s.index) === 0 ? "Specials" : (s.title || ("Season " + s.index)));
+        return '<button class="season-card" data-season-key="' + esc(s.ratingKey) + '" data-season-index="' + esc(s.index) + '">' +
+          '<div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph">' + esc(label.charAt(0)) + '</div>') + (p ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + p + '%"></i></div></div>' : '') + '</div>' +
+          '<div class="cap"><div class="t">' + esc(label) + '</div><div class="s">' + (s.leafCount != null ? s.leafCount + " episodes" : "") + (p ? ' \u00b7 ' + p + '% watched' : '') + '</div></div></button>';
+      }).join("");
+      grid.querySelectorAll("[data-season-key]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          pushDetail(b.getAttribute("data-season-key"), "season", { showKey: it.ratingKey, showTitle: it.title, seasonIndex: b.getAttribute("data-season-index"), seasons: seasons, showPoster: it.thumb, showArt: it.art });
+        });
+      });
+    });
+  }
+  function seqOfCurrent(entry) { return detailSeq; }
+  function playNextEpisode(show, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = "Finding episode\u2026"; }
+    function done() { if (btn) { btn.disabled = false; btn.textContent = "\u25b6 Play next episode"; } }
+    pmde("/library/onDeck").then(function (res) {
+      if (res.status === "ok") {
+        var md = (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [];
+        var match = md.filter(function (x) { return String(x.grandparentRatingKey) === String(show.ratingKey); })[0];
+        if (match) { openPlayer(match); done(); return; }
+      }
+      mdmChildren(show.ratingKey).then(function (r1) {
+        var seasons = (r1.dirs || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+        var s = seasons.filter(function (x) { return Number(x.index) !== 0; })[0] || seasons[0];
+        if (!s) { done(); alert("No episodes available."); return; }
+        mdmChildren(s.ratingKey).then(function (r2) {
+          var eps = (r2.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+          var ep = eps.filter(function (x) { return x.viewOffset > 0; })[0] || eps.filter(function (x) { return !(x.viewCount > 0); })[0] || eps[0];
+          if (ep) openPlayer(ep); else alert("No episodes available.");
+          done();
+        });
+      });
+    }).catch(function () { done(); });
+  }
+
+  // ---- Season ----
+  function seasonFacts(it, showTitle) {
+    return [
+      { k: "Series", v: showTitle },
+      { k: "Season", v: it.index != null ? (Number(it.index) === 0 ? "Specials" : String(it.index)) : "" },
+      { k: "Episodes", v: it.leafCount != null ? String(it.leafCount) : "" },
+      { k: "Watched", v: it.viewedLeafCount != null ? String(it.viewedLeafCount) : "" },
+      { k: "Released", v: it.originallyAvailableAt || (it.year ? String(it.year) : "") }
+    ];
+  }
+  function renderSeasonPage(entry, it) {
+    var ov = $("#detailOverlay"), ctx = entry.ctx || {};
+    var showKey = ctx.showKey || it.parentRatingKey;
+    var showTitle = ctx.showTitle || it.parentTitle || "TV Show";
+    var poster = it.thumb || ctx.showPoster;
+    var chips = [];
+    if (it.index != null) chips.push({ t: Number(it.index) === 0 ? "Specials" : "Season " + it.index });
+    if (it.leafCount != null) chips.push({ t: it.leafCount + " episodes" });
+    if (it.year) chips.push({ t: String(it.year) });
+    var pct = (it.leafCount && it.viewedLeafCount) ? Math.round(it.viewedLeafCount / it.leafCount * 100) : 0;
+    var prog = pct ? '<div class="mp-progress"><div class="bar"><i style="width:' + pct + '%"></i></div><div class="lbl">' + pct + '% watched</div></div>' : '';
+    var crumb = breadcrumb([{ label: "Library", close: true }, { label: showTitle, key: showKey, type: "show" }, { label: Number(it.index) === 0 ? "Specials" : "Season " + it.index }]);
+    var switcher = (ctx.seasons && ctx.seasons.length) ? '<select class="input" id="seasonSwitch" aria-label="Switch season">' + ctx.seasons.map(function (s) {
+      var lab = Number(s.index) === 0 ? "Specials" : (s.title || ("Season " + s.index));
+      return '<option value="' + esc(s.ratingKey) + '"' + (String(s.ratingKey) === String(it.ratingKey) ? ' selected' : '') + '>' + esc(lab) + '</option>';
+    }).join("") + '</select>' : '';
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml({ art: it.art || ctx.showArt || poster }), poster: posterHtml({ thumb: poster, title: showTitle }), crumb: crumb, title: it.title || (Number(it.index) === 0 ? "Specials" : "Season " + it.index), orig: showTitle, chips: chips, progress: prog, actions: '<button class="play-btn" id="seasonPlayBtn">\u25b6 Play first episode</button>' + switcher }) +
+      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
+      overviewHtml(it.summary) +
+      '<div class="mp-block"><h3>Episodes</h3><div id="epList">' + skeletonCards(3) + '</div></div>' +
+      '</div><div class="mp-side">' + factsHtml(seasonFacts(it, showTitle)) + '</div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+    var sw = $("#seasonSwitch"); if (sw) sw.addEventListener("change", function () { pushDetail(sw.value, "season", { showKey: showKey, showTitle: showTitle, seasons: ctx.seasons, showPoster: ctx.showPoster, showArt: ctx.showArt }); });
+    mdmChildren(it.ratingKey).then(function (res) {
+      var box = $("#epList"); if (!box) return;
+      if (res.status !== "ok") { box.innerHTML = errorInline(res); return; }
+      var eps = (res.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+      if (!eps.length) { box.innerHTML = '<div class="mp-empty">No episodes listed for this season.</div>'; return; }
+      box.innerHTML = eps.map(function (ep, i) { return episodeCard(ep, i); }).join("");
+      box.querySelectorAll("[data-ep-index]").forEach(function (card) {
+        card.addEventListener("click", function (e) {
+          if (e.target.closest && e.target.closest("[data-ep-play]")) return;
+          var i = Number(card.getAttribute("data-ep-index"));
+          pushDetail(eps[i].ratingKey, "episode", { showKey: showKey, showTitle: showTitle, seasonKey: it.ratingKey, seasonIndex: it.index, episodes: eps, index: i });
+        });
+      });
+      box.querySelectorAll("[data-ep-play]").forEach(function (b) {
+        b.addEventListener("click", function (e) { e.stopPropagation(); var i = Number(b.getAttribute("data-ep-play")); if (eps[i]) openPlayer(eps[i]); });
+      });
+    });
+    var spb = $("#seasonPlayBtn"); if (spb) spb.addEventListener("click", function () {
+      mdmChildren(it.ratingKey).then(function (res) {
+        var eps = (res.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+        var ep = eps.filter(function (x) { return x.viewOffset > 0; })[0] || eps.filter(function (x) { return !(x.viewCount > 0); })[0] || eps[0];
+        if (ep) openPlayer(ep); else alert("No episodes available.");
+      });
+    });
+  }
+
+  // ---- Episode ----
+  function episodeFacts(it, showTitle, seasonNum) {
+    return [
+      { k: "Series", v: showTitle },
+      { k: "Season", v: seasonNum != null ? String(seasonNum) : "" },
+      { k: "Episode", v: it.index != null ? String(it.index) : "" },
+      { k: "Released", v: it.originallyAvailableAt || "" },
+      { k: "Runtime", v: it.duration ? fmtDur(it.duration) : "" },
+      { k: "Content rating", v: it.contentRating || "" }
+    ];
+  }
+  function renderEpisodePage(entry, it) {
+    var ov = $("#detailOverlay"), ctx = entry.ctx || {};
+    var showTitle = ctx.showTitle || it.grandparentTitle || "TV Show";
+    var seasonNum = (it.parentIndex != null ? it.parentIndex : ctx.seasonIndex);
+    var num = (seasonNum != null ? "S" + seasonNum : "") + (it.index != null ? " E" + it.index : "");
+    var crumb = breadcrumb([{ label: "Library", close: true }, { label: showTitle, key: it.grandparentRatingKey || ctx.showKey, type: "show" }, { label: (Number(seasonNum) === 0 ? "Specials" : "Season " + seasonNum), key: it.parentRatingKey || ctx.seasonKey, type: "season" }, { label: it.title || "Episode" }]);
+    var chips = [];
+    if (num) chips.push({ t: num });
+    if (it.originallyAvailableAt) chips.push({ t: it.originallyAvailableAt });
+    if (it.duration) chips.push({ t: fmtDur(it.duration) });
+    if (it.contentRating) chips.push({ t: it.contentRating });
+    techBadges(it).forEach(function (b) { chips.push({ t: b, gold: true }); });
+    var prev = null, next = null;
+    if (ctx.episodes && ctx.index != null) { prev = ctx.episodes[ctx.index - 1] || null; next = ctx.episodes[ctx.index + 1] || null; }
+    var nav = (prev || next) ? '<div class="ep-nav">' + (prev ? '<button class="btn" id="prevEpBtn">\u2039 Previous episode</button>' : '') + (next ? '<button class="btn" id="nextEpBtn">Next episode \u203a</button>' : '') + '</div>' : '';
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it, "wide"), crumb: crumb, title: it.title || "Episode", orig: showTitle + (num ? " \u00b7 " + num : ""), chips: chips, ratings: ratingList(it), progress: progressHtml(it), actions: playActions(it) + nav }) +
+      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
+      overviewHtml(it.summary) + castHtml(it) + crewHtml(it) + techHtml(it) +
+      '</div><div class="mp-side">' + factsHtml(episodeFacts(it, showTitle, seasonNum)) + '</div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+    var pv = $("#prevEpBtn"); if (pv) pv.addEventListener("click", function () { pushDetail(prev.ratingKey, "episode", { showKey: ctx.showKey, showTitle: showTitle, seasonKey: ctx.seasonKey, seasonIndex: seasonNum, episodes: ctx.episodes, index: ctx.index - 1 }); });
+    var nx = $("#nextEpBtn"); if (nx) nx.addEventListener("click", function () { pushDetail(next.ratingKey, "episode", { showKey: ctx.showKey, showTitle: showTitle, seasonKey: ctx.seasonKey, seasonIndex: seasonNum, episodes: ctx.episodes, index: ctx.index + 1 }); });
+  }
+
+  // ---- Music ----
+  function renderArtistPage(entry, it) {
+    var ov = $("#detailOverlay");
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it, "square"), crumb: breadcrumb([{ label: "Library", close: true }, { label: it.title || "Artist" }]), title: it.title, chips: [{ t: "Artist" }] }) +
+      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' + overviewHtml(it.summary) +
+      '<div class="mp-block"><h3>Albums</h3><div class="album-grid" id="albumGrid">' + skeletonCards(4) + '</div></div>' +
+      '</div><div class="mp-side">' + factsHtml([{ k: "Country", v: countriesOf(it).join(", ") }, { k: "Genres", v: genresOf(it).join(", ") }]) + '</div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+    mdmChildren(it.ratingKey).then(function (res) {
+      var g = $("#albumGrid"); if (!g) return;
+      if (res.status !== "ok") { g.innerHTML = errorInline(res); return; }
+      var albums = (res.items || res.dirs || []).filter(function (x) { return !x.type || x.type === "album"; });
+      if (!albums.length) { g.innerHTML = '<div class="mp-empty">No albums listed.</div>'; return; }
+      g.innerHTML = albums.map(function (a) {
+        var art = img(a.thumb);
+        return '<button class="album" data-album-key="' + esc(a.ratingKey) + '"><div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph" style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">\u266a</div>') + '</div><div class="cap"><div class="t">' + esc(a.title || "Album") + '</div><div class="s">' + esc([a.year, a.leafCount ? a.leafCount + " tracks" : ""].filter(Boolean).join(" \u00b7 ")) + '</div></div></button>';
+      }).join("");
+      g.querySelectorAll("[data-album-key]").forEach(function (b) { b.addEventListener("click", function () { pushDetail(b.getAttribute("data-album-key"), "album", { artist: it.title, artistKey: it.ratingKey }); }); });
+    });
+  }
+  function renderAlbumPage(entry, it) {
+    var ov = $("#detailOverlay"), ctx = entry.ctx || {};
+    var artist = it.parentTitle || ctx.artist || "";
+    var chips = []; if (it.year) chips.push({ t: String(it.year) }); if (it.leafCount) chips.push({ t: it.leafCount + " tracks" }); if (it.duration) chips.push({ t: fmtDur(it.duration) });
+    var crumbs = [{ label: "Library", close: true }];
+    if (ctx.artistKey) crumbs.push({ label: artist, key: ctx.artistKey, type: "artist" });
+    crumbs.push({ label: it.title || "Album" });
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it, "square"), crumb: breadcrumb(crumbs), title: it.title, orig: artist, chips: chips, actions: '<button class="play-btn" id="albumPlayBtn">\u25b6 Play album</button>' }) +
+      '<div class="mp-body"><div class="mp-main"><div class="mp-block"><h3>Tracks</h3><div id="trackList">' + skeletonCards(5) + '</div></div></div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+    mdmChildren(it.ratingKey).then(function (res) {
+      var box = $("#trackList"); if (!box) return;
+      if (res.status !== "ok") { box.innerHTML = errorInline(res); return; }
+      var tracks = (res.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+      if (!tracks.length) { box.innerHTML = '<div class="mp-empty">No tracks listed.</div>'; return; }
+      box.innerHTML = tracks.map(function (t, i) {
+        return '<div class="music-track"><span class="no">' + esc(t.index || (i + 1)) + '</span><span class="t">' + esc(t.title || "Track") + '</span><span class="dur">' + (t.duration ? fmtDur(t.duration) : "") + '</span><button class="btn primary pb" data-track-play="' + i + '">Play</button></div>';
+      }).join("");
+      box.querySelectorAll("[data-track-play]").forEach(function (b) { b.addEventListener("click", function () { var t = tracks[Number(b.getAttribute("data-track-play"))]; if (t) openPlayer(t); }); });
+      var ap = $("#albumPlayBtn"); if (ap) ap.addEventListener("click", function () { if (tracks[0]) openPlayer(tracks[0]); });
+    });
+  }
+  function renderTrackPage(entry, it) {
+    var ov = $("#detailOverlay");
+    var html = '<div class="mp">' +
+      heroHtml({ bg: bgHtml(it), poster: posterHtml(it, "square"), crumb: breadcrumb([{ label: "Library", close: true }, { label: it.title || "Track" }]), title: it.title, orig: [it.grandparentTitle, it.parentTitle].filter(Boolean).join(" \u00b7 "), chips: [{ t: "Track" }].concat(it.duration ? [{ t: fmtDur(it.duration) }] : []), actions: playActions(it) }) +
+      '<div class="mp-body"><div class="mp-main">' + techHtml(it) + '</div></div></div>';
+    ov.innerHTML = html; wireCommon(entry, it);
+  }
+
+  // ---- Person-related media ----
+  function openPerson(name, role, thumb) {
+    pushDetail("person:" + name, "person", { personName: name, role: role, personThumb: thumb });
+  }
+  function renderPersonPage(entry) {
+    var ov = $("#detailOverlay"), ctx = entry.ctx || {}, name = ctx.personName || "Person", mySeq = detailSeq;
+    var poster = ctx.personThumb ? '<div class="mp-poster sq"><img src="' + esc(ctx.personThumb) + '" alt=""></div>' : '<div class="mp-poster sq"><div class="ph">' + esc(name.charAt(0)) + '</div></div>';
+    var html = '<div class="mp">' + heroHtml({ poster: poster, crumb: '', title: name, chips: ctx.role ? [{ t: "as " + ctx.role }] : [], actions: '' }) +
+      '<div class="mp-body"><div class="mp-block"><h3>In your library</h3><div id="personMedia">' + skeletonCards(4) + '</div></div></div></div>';
+    ov.innerHTML = html;
+    var b = $("#detailBack"); if (b) b.addEventListener("click", detailBack);
+    pmde("/hubs/search?query=" + encodeURIComponent(name) + "&limit=50").then(function (res) {
+      if (mySeq !== detailSeq) return;
+      var box = $("#personMedia"); if (!box) return;
+      if (res.status !== "ok") { box.innerHTML = errorInline(res); return; }
+      var hubs = (res.data && res.data.MediaContainer && res.data.MediaContainer.Hub) || [];
+      var all = []; hubs.forEach(function (h) { (h.Metadata || []).forEach(function (x) { all.push(x); }); });
+      var seen = {}; all = all.filter(function (x) { if (seen[x.ratingKey]) return false; seen[x.ratingKey] = true; return true; });
+      var related = all.filter(function (x) {
+        return peopleOf(x, "Role").some(function (p) { return p.name === name; }) || peopleOf(x, "Director").some(function (p) { return p.name === name; });
+      });
+      if (!related.length) related = all.slice(0, 12);
+      if (!related.length) { box.innerHTML = '<div class="mp-empty">No related media found on this server.</div>'; return; }
+      box.innerHTML = '<div class="person-grid">' + related.map(function (x) { return posterTile(x); }).join("") + '</div>';
+      box.querySelectorAll(".poster").forEach(function (p) {
+        p.addEventListener("click", function () { pushDetail(p.getAttribute("data-key"), p.getAttribute("data-type"), {}); });
+      });
+      var rb = box.querySelector("[data-inline-retry]"); if (rb) rb.addEventListener("click", function () { renderPersonPage(entry); });
+    });
+  }
+
+  // ---- Detail wiring ----
+  function wireCommon(entry, it) {
+    var b = $("#detailBack"); if (b) b.addEventListener("click", detailBack);
+    wireActions(it);
+    $$("#detailOverlay [data-rm]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var box = btn.closest("[data-ov]"); if (!box) return;
+        box.classList.toggle("open");
+        btn.textContent = box.classList.contains("open") ? "Read less" : "Read more";
+      });
+    });
+    $$("#detailOverlay [data-crumb]").forEach(function (c) {
+      c.addEventListener("click", function () { detailGo(c.getAttribute("data-crumb"), c.getAttribute("data-crumb-type")); });
+    });
+    $$("#detailOverlay [data-crumb-close]").forEach(function (c) { c.addEventListener("click", function () { closeDetail(); }); });
+    $$("#detailOverlay [data-person]").forEach(function (c) {
+      c.addEventListener("click", function () { openPerson(c.getAttribute("data-person"), c.getAttribute("data-role"), c.getAttribute("data-pthumb")); });
+    });
+    $$("#detailOverlay [data-inline-retry]").forEach(function (r) {
+      r.addEventListener("click", function () { if (detailTrail.length) renderDetailEntry(detailTrail[detailTrail.length - 1]); });
+    });
+  }
+  function wireActions(it) {
+    var pb = $("#playBtn"); if (pb) pb.addEventListener("click", function () { openPlayer(it, { mode: pb.getAttribute("data-mode") }); });
+    var rb = $("#restartBtn"); if (rb) rb.addEventListener("click", function () { openPlayer(it, { restart: true }); });
+    var wb = $("#watchBtn"); if (wb) wb.addEventListener("click", function () { toggleWatched(it); });
+    var mb = $("#moreInfoBtn"); if (mb) mb.addEventListener("click", function () {
+      var r = mb.getBoundingClientRect(); openContextMenu(r.left, Math.min(window.innerHeight - 10, r.bottom + 6), it.ratingKey, it.type);
+    });
+  }
 
   // ---- Playback helpers ----
   function uuid() {
@@ -1067,7 +1746,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var watched = it.viewCount > 0 && !(it.viewOffset > 0);
     var ep = watched ? "/:/unscrobble" : "/:/scrobble";
     api(ep + "?key=" + it.ratingKey + "&identifier=com.plexapp.plugins.library").then(function () {
-      openDetail(it.ratingKey, it.type);
+      mdmInvalidate(it.ratingKey);
+      if (detailTrail.length) renderDetailEntry(detailTrail[detailTrail.length - 1]);
+      else openDetail(it.ratingKey, it.type);
     }).catch(function (e) { alert("Could not update watch status: " + e.message); });
   }
   function sortItems(items, mode) {
@@ -1081,15 +1762,19 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
   // ---- Player ----
   var current = null, progressTimer = null;
-  function openPlayer(it) {
+  function openPlayer(it, opts) {
+    opts = opts || {};
     var media = it.Media && it.Media[0];
     var part = media && media.Part && media.Part[0];
     if (!media || !part || !part.key) { alert("No playable file found for this item."); return; }
     var title = it.grandparentTitle ? it.grandparentTitle + " · " + (it.title || "") : (it.title || "Now Playing");
     $("#playerTitle").textContent = title;
     var v = $("#video");
-    var offset = (it.viewOffset || 0) / 1000;
-    current = { key: it.ratingKey };
+    var offset = opts.restart ? 0 : ((it.viewOffset || 0) / 1000);
+    v.setAttribute("data-key", String(it.ratingKey || ""));
+    v.setAttribute("data-offset", String(Math.round(offset)));
+    v.setAttribute("data-title", title);
+    current = { key: it.ratingKey, offset: Math.round(offset) };
 
     if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
     v.removeAttribute("src");
@@ -1299,7 +1984,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   document.addEventListener("error", function (e) {
     var t = e.target;
     if (!t || t.tagName !== "IMG") return;
-    if (!(t.closest && t.closest(".poster, .deck-card, .lib-row"))) return;
+    if (t.classList && t.classList.contains("mp-bg")) { t.style.display = "none"; return; }
+    if (!(t.closest && t.closest(".poster, .deck-card, .lib-row, .season-card, .mp-poster, .cast, .epi, .album"))) return;
     t.style.display = "none";
     var p = t.parentNode;
     if (p && !p.querySelector(".ph")) { var d = document.createElement("div"); d.className = "ph"; d.textContent = "□"; p.appendChild(d); }
