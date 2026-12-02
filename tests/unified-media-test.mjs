@@ -501,6 +501,24 @@ async function main() {
   await ev(`(function(){var p=JSON.parse(localStorage.getItem('plexla.prefs')||'{}'); p.motion={enabled:true,delay:600,duration:6,scene:'random'}; localStorage.setItem('plexla.prefs',JSON.stringify(p)); return 'ok';})()`);
   setCloudMotion({ enabled: true, delay: 600, duration: 4, scene: 'random' });
 
+  // ===== UA16 migration + UA17 sign-out =====
+  await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, JSON.stringify({access_token:'u2-token',user:{id:'u2',email:'second@example.com'}}))`);
+  await ev(`localStorage.setItem('plexla.prefs', JSON.stringify({pinned:['1'],arrangement:[{id:'b:nextEpisodes',kind:'builtin',key:'nextEpisodes',hidden:false},{id:'b:continue',kind:'builtin',key:'continue',hidden:false}]}))`);
+  await nav(PLEXLA, 3200); await sleep(800);
+  const migPinned = await pinnedTitles();
+  log('UA16 Non-destructive preference migration', (migPinned.indexOf('Movies') > -1) ? 'PASS' : 'FAIL', JSON.stringify(migPinned));
+  await ev(`(function(){var b=document.querySelector('#profileClose'); if(b)b.click(); return 'ok';})()`); await sleep(300);
+  await pinLib('TV Shows'); await sleep(1600);
+  const migCloud = DB.u2 && DB.u2.data && DB.u2.data.plexla && DB.u2.data.plexla.profiles && DB.u2.data.plexla.profiles['default'] && DB.u2.data.plexla.profiles['default'].pinned;
+  log('UA16b Migrated preferences reach cloud', (migCloud && migCloud.indexOf('1') > -1 && migCloud.indexOf('2') > -1) ? 'PASS' : 'FAIL', JSON.stringify(migCloud));
+  await ev(`localStorage.removeItem(${JSON.stringify(SBKEY)})`);
+  await ev(`window.dispatchEvent(new StorageEvent('storage',{key:${JSON.stringify(SBKEY)}}))`);
+  await sleep(900);
+  const nameAfterSignout = await activeName();
+  log('UA17 SEVT sign-out invalidates context', (nameAfterSignout === 'Guest') ? 'PASS' : 'FAIL', 'name=' + nameAfterSignout);
+  await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)})`);
+  await nav(PLEXLA, 3200); await sleep(800);
+
   // ===== responsive + touch =====
   const VPS = [[1920, 1140], [1920, 1079], [1180, 980], [1180, 919], [1366, 768], [1024, 768], [773, 601], [768, 1024], [390, 844], [844, 390], [320, 568]];
   for (const [w, h] of VPS) {
