@@ -110,6 +110,7 @@ async function main() {
   // CM02 three-dot
   await ev(`(function(){var b=document.querySelector('.deck-card .more');if(b)b.click();return 'ok';})()`); await waitFor(`document.querySelectorAll('#ctxMenu button').length>0`, 5000);
   log('CM02 Three-dot equivalent', (await menuOpen()) ? 'PASS' : 'FAIL', (await labels()).join(' | '));
+  await shot('ct-three-dot-menu-1180x919');
   await closeMenu();
 
   // CM09 resume targets
