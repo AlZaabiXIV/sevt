@@ -735,15 +735,39 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   </div>
 </div>
 
+<script src="../connector-config.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  var LS_BRIDGE = "plexla.bridge";
-  // Non-destructive storage migration: prefer the Plexla key, but fall back to the
-  // legacy "plexer.*" key once and copy it forward. Idempotent; legacy data is kept.
+  // Deployment endpoint. The public connector hostname is authoritative and is
+  // deployed in connector-config.js. Browser storage is never allowed to redirect
+  // production traffic to an arbitrary server (that would expose SEVT tokens).
+  var CONNECTOR_CFG = window.SEVT_CONNECTOR_CONFIG || {};
+  var IS_LOCAL_DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  function normEndpoint(u) {
+    u = String(u || "").trim().replace(/\/+$/, "");
+    if (!u) return "";
+    if (/^https:\/\//i.test(u)) return u;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(u)) return u;
+    return "";
+  }
+  var BRIDGE = (function () {
+    var deployed = normEndpoint(CONNECTOR_CFG.endpoint);
+    if (!IS_LOCAL_DEV) return deployed;
+    // Local development/tests only. Production ignores browser overrides.
+    // Retired Quick Tunnel addresses are refused so stale storage cannot redirect
+    // a signed-in session to the old unauthenticated proxy.
+    try {
+      var dev = normEndpoint(localStorage.getItem("plexla.connector.dev")) || normEndpoint(localStorage.getItem("plexla.bridge"));
+      if (dev && /trycloudflare\.com/i.test(dev)) dev = "";
+      return dev || deployed;
+    } catch (e) { return deployed; }
+  })();
+  var CONNECTOR_VERSION = CONNECTOR_CFG.version || "2.0.0";
+  // Non-destructive preference migration only. Never used for connection endpoints.
   function readLSMigrated(newKey, oldKey) {
     try {
       var v = localStorage.getItem(newKey);
@@ -752,7 +776,6 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     } catch (e) {}
     return null;
   }
-  var BRIDGE = readLSMigrated(LS_BRIDGE, "plexer.bridge") || "https://implies-promises-calculate-rider.trycloudflare.com";
 
   var state = { libs: [], view: "home", param: null, homeScroll: 0, carScroll: {}, restoreHome: false, homePool: [] };
   // R01.8B.1 unified media account state (in-memory; no tokens persisted here)
@@ -3507,8 +3530,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   function resolveActiveProfile() { MEDIA.active = MEDIA.profiles[0] || null; return MEDIA.active ? "restored" : "guest"; }
   function initMediaAccount() {
-    MEDIA.sevtUser = readSevtSession();
+    if (!MEDIA.sevtUser) MEDIA.sevtUser = readSevtSession();
     if (!MEDIA.sevtUser) { cloudReady = false; updateProfileUI(); return Promise.resolve("guest"); }
+    // Identity is independent of media availability: render it before any network work.
+    updateProfileUI();
     migrateLegacyPrefs();
     return loadMediaProfiles().then(function (profiles) {
       MEDIA.profiles = profiles;
@@ -3830,7 +3855,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   function healthCheck(manual) {
     if (MON.busy) return Promise.resolve();
-    if (!MEDIA.sevtUser || $("#restrictedOverlay").hidden === false) return Promise.resolve();
+    if (!BRIDGE || !MEDIA.sevtUser || $("#restrictedOverlay").hidden === false) return Promise.resolve();
     MON.busy = true; MON.checking = true;
     var seq = ++MON.seq;
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -3893,7 +3918,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   function startMonitor(immediate) {
     stopMonitor();
-    if (!MEDIA.sevtUser) return;
+    if (!BRIDGE || !MEDIA.sevtUser) return;
     if (immediate) healthCheck(true); else scheduleMonitor(1500);
   }
   function showConnDiag() {
@@ -4275,48 +4300,126 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       });
     });
   }
-  function connectionError(e) {
-    var name = (prefs.lastGood && prefs.lastGood.name) || hostOf(BRIDGE);
-    var last = prefs.lastGood ? ("Last connected: " + prefs.lastGood.name + " · " + prefs.lastGood.at) : "No previous successful connection.";
-    $("#content").innerHTML =
-      '<div class="state" style="max-width:480px;margin:0 auto">' +
-      '<h2 style="margin-bottom:8px">Can\u2019t reach Plex</h2>' +
-      '<p style="color:var(--muted);margin-bottom:6px">' + esc(e.message) + '</p>' +
-      '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">' + esc(last) + '</p>' +
-      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryConn">Retry connection</button><a class="btn" href="https://alzaabixiv.github.io/sevt/">Back to SEVT</a></div></div>';
-    $("#retryConn").addEventListener("click", boot);
+  // Revision 01.9 Gate A.0.2: recoverable library initialization.
+  // Identity is initialized independently; a failed media request never replaces
+  // the authenticated account with the static Guest label.
+  var LIBRETRY = { attempts: 0, timer: null, busy: false, MAX: 4, DELAYS: [2000, 4000, 8000, 15000] };
+
+  function libraryErrorText(res) {
+    var err = (res && res.error) || "";
+    var code = (err.match(/HTTP\s+(\d+)/) || [])[1];
+    if (code === "400") return "The connector reached Plex, but Plex rejected the library request (HTTP 400). This can happen during a Plex restart or after an upstream connection reset.";
+    if (code === "401" || code === "403") return "The connector rejected this account's media authorization.";
+    if (code === "404") return "The library endpoint is not available on the connected Plex server.";
+    if (code === "502" || code === "503" || code === "504") return "The connector could not reach Plex (HTTP " + code + ").";
+    if ((res && res.status) === "timeout") return "The connector or Plex did not respond in time.";
+    if ((res && res.status) === "network") return "The browser could not reach the media connector.";
+    return err || "The media server is temporarily unavailable.";
   }
-  function boot() {
-    MEDIA.sevtUser = readSevtSession();
-    if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
-    if (!consumeLaunch()) { showRestricted("launch"); return; }
-    hideRestricted();
-    setConn("busy", "Checking connection…");
-    pmde("/library/sections").then(function (res) {
-      if (res.status !== "ok" || !res.data) throw new Error(res.error || "Media server unavailable");
-      var d = res.data;
-      state.libs = (d.MediaContainer && d.MediaContainer.Directory) || [];
-      var name = (d.MediaContainer && (d.MediaContainer.friendlyName || d.MediaContainer.title1)) || "";
-      prefs.lastGood = { name: name || hostOf(BRIDGE), at: new Date().toLocaleString() };
-      savePrefsLocal();
-      return initMediaAccount().then(function () {
-        return loadMediaState();
-      }).then(function () {
-        return pmde("/library/sections");
-      }).then(function (r2) {
-        if (r2 && r2.status === "ok" && r2.data) state.libs = (r2.data.MediaContainer && r2.data.MediaContainer.Directory) || [];
+
+  function connectorNotConfigured() {
+    stopMonitor();
+    setConn("err", "Connector not configured");
+    $("#content").innerHTML = '<div class="state" style="max-width:520px;margin:0 auto">' +
+      '<h2 style="margin-bottom:8px">Media connector not configured</h2>' +
+      '<p style="color:var(--muted);margin-bottom:10px">This PLEXLA deployment does not yet have a PLEXLA Media Server Connector hostname. Install the connector, configure its permanent Cloudflare hostname, then update the deployment endpoint.</p>' +
+      '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">Your SEVT account remains signed in as ' + esc(displayName()) + '.</p>' +
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryConn">Retry</button><a class="btn" href="https://alzaabixiv.github.io/sevt/">Back to SEVT</a></div></div>';
+    var b = $("#retryConn"); if (b) b.addEventListener("click", boot);
+  }
+
+  function renderLibraryRecovery(res) {
+    var h = $("#content"); if (!h) return;
+    var auto = LIBRETRY.attempts < LIBRETRY.MAX
+      ? "Automatic retry " + (LIBRETRY.attempts + 1) + " of " + LIBRETRY.MAX + " will start shortly."
+      : "Automatic retries are paused. The connection monitor will still recover automatically when Plex returns.";
+    h.innerHTML = '<div class="state" style="max-width:560px;margin:0 auto">' +
+      '<h2 style="margin-bottom:8px">Media server temporarily unavailable</h2>' +
+      '<p style="color:var(--muted);margin-bottom:8px">' + esc(libraryErrorText(res)) + '</p>' +
+      '<p style="color:var(--muted);margin-bottom:6px">' + esc(auto) + '</p>' +
+      '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">Signed in as ' + esc(displayName()) + '. Your account and preferences are unchanged.</p>' +
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryLib">Retry now</button><a class="btn" href="https://alzaabixiv.github.io/sevt/">Back to SEVT</a></div></div>';
+    var b = $("#retryLib");
+    if (b) b.addEventListener("click", function () { LIBRETRY.attempts = 0; clearTimeout(LIBRETRY.timer); loadLibraries(true); });
+  }
+
+  function scheduleLibraryRetry() {
+    clearTimeout(LIBRETRY.timer);
+    if (LIBRETRY.attempts >= LIBRETRY.MAX) return;
+    var delay = LIBRETRY.DELAYS[Math.min(LIBRETRY.attempts, LIBRETRY.DELAYS.length - 1)];
+    LIBRETRY.attempts++;
+    LIBRETRY.timer = setTimeout(function () { loadLibraries(false); }, delay);
+  }
+
+  function loadLibraries(manual) {
+    if (!MEDIA.sevtUser) return Promise.resolve(false);
+    if (!BRIDGE) { connectorNotConfigured(); return Promise.resolve(false); }
+    if (LIBRETRY.busy) return Promise.resolve(false);
+    LIBRETRY.busy = true;
+    if (manual) setConn("busy", "Checking connection…");
+    return pmde("/library/sections").then(function (res) {
+      LIBRETRY.busy = false;
+      if (res && res.status === "ok" && res.data) {
+        LIBRETRY.attempts = 0; clearTimeout(LIBRETRY.timer);
+        var d = res.data;
+        state.libs = (d.MediaContainer && d.MediaContainer.Directory) || [];
+        var name = (d.MediaContainer && (d.MediaContainer.friendlyName || d.MediaContainer.title1)) || "";
+        prefs.lastGood = { name: name || hostOf(BRIDGE), at: new Date().toLocaleString() };
+        savePrefsLocal();
         renderSidebar();
         applyPrefs();
         if (prefs.sidebar === "collapsed") document.body.classList.add("sidebar-collapsed");
         renderHome();
         startMonitor(true);
-      });
+        return true;
+      }
+      if (res && (res.status === "auth" || res.status === "forbidden")) {
+        setConn("err", "Authorization unavailable");
+        renderLibraryRecovery(res);
+        return false;
+      }
+      if (res && res.status === "unsupported") {
+        setConn("err", "Connector configuration error");
+        renderLibraryRecovery(res);
+        return false;
+      }
+      setConn("warn", "Reconnecting…");
+      renderLibraryRecovery(res || { status: "error", error: "Media server unavailable" });
+      if (!MON.timer) startMonitor(false);
+      scheduleLibraryRetry();
+      return false;
     }).catch(function (e) {
-      setConn("err", "Plex Library disconnected");
-      offlineBanner(true);
-      connectionError(e);
-      startMonitor(true);
+      LIBRETRY.busy = false;
+      setConn("warn", "Reconnecting…");
+      renderLibraryRecovery({ status: "error", error: e.message || "Media server unavailable" });
+      if (!MON.timer) startMonitor(false);
+      scheduleLibraryRetry();
+      return false;
     });
+  }
+
+  function refreshAfterReconnect() {
+    if (!MEDIA.sevtUser || !BRIDGE) return;
+    LIBRETRY.attempts = 0;
+    loadMediaState().then(function () { return loadLibraries(true); }).then(function (ok) {
+      if (ok) showToast("Plex Library reconnected.", "ok");
+    });
+  }
+
+  function boot() {
+    MEDIA.sevtUser = readSevtSession();
+    if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
+    if (!consumeLaunch()) { showRestricted("launch"); return; }
+    hideRestricted();
+    updateProfileUI();
+    setConn("busy", "Checking connection…");
+    // Identity and preferences initialize independently of media availability.
+    initMediaAccount().catch(function () { updateProfileUI(); });
+    loadMediaState().then(function () {
+      if (state.view === "home" && state.libs.length) renderHome();
+    });
+    if (!BRIDGE) { connectorNotConfigured(); return; }
+    loadLibraries(true);
   }
   boot();
 })();

@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9488, SITE = 'http://127.0.0.1:8899', SEVT = SITE + '/index.html#media', PLEXLA = SITE + '/apps/plexla.html?v=24';
+const MOCK = 9488, SITE = 'http://127.0.0.1:8899', SEVT = SITE + '/index.html#media', PLEXLA = SITE + '/apps/plexla.html?v=25';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const A = (f) => 'http://127.0.0.1:' + MOCK + '/art/' + f;
 const IMG = { m1: A('movie1.png'), s1: A('series1.png'), season: A('season1.png'), land: A('landscape1.png') };
@@ -67,7 +67,7 @@ async function main() {
   // Seed the real SEVT origin with an authenticated session and bridge config.
   await nav(SITE + '/index.html', 1200);
   await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)})`);
-  await ev(`localStorage.setItem('plexla.bridge','http://127.0.0.1:${MOCK}')`);
+  await ev(`localStorage.setItem('plexla.connector.dev','http://127.0.0.1:${MOCK}')`);
   await ev(`localStorage.setItem('plexla.cloud.endpoint','http://127.0.0.1:${MOCK}')`);
   await ev(`localStorage.setItem('plexla.prefs', JSON.stringify({spotlight:false,pinned:[],motion:{enabled:false},legacyMigrated:true}))`);
   await ev(`sessionStorage.removeItem('plexla.launch');sessionStorage.removeItem('plexla.session');localStorage.removeItem('plexla.launch')`);

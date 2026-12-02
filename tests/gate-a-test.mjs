@@ -121,7 +121,7 @@ async function waitFor(expr, ms = 9000) { const t = Date.now(); while (Date.now(
 async function seed(user, opts) {
   opts = opts || {};
   await nav(PLEXLA, 300);
-  await ev(`localStorage.setItem('plexla.bridge','http://127.0.0.1:${MOCK}')`);
+  await ev(`localStorage.setItem('plexla.connector.dev','http://127.0.0.1:${MOCK}')`);
   await ev(`localStorage.setItem('plexla.cloud.endpoint','http://127.0.0.1:${MOCK}')`);
   if (user) await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(user === 'u2' ? S2 : S1)})`);
   else await ev(`localStorage.removeItem(${JSON.stringify(SBKEY)})`);
