@@ -2,6 +2,19 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.8B.2 — Cinematic Homepage Experience
+
+- Motion Preview is now a large cinematic overlay: a three-second hover (desktop) or three-second stationary long-press (touch) expands the preview upward from the selected Continue Watching poster over Featured Spotlight, with a poster-preserving "Loading preview…" state and expansion only after a decodable frame.
+- Desktop pointer exit collapses back to the poster; touch previews stay open after finger release and dismiss via a 40 px Close button, Escape or navigation. Spotlight rotation pauses and resumes.
+- Continue Watching enlarged to 160/140/128/112 px, with a circled unique-item count and device-aware "hover/hold 3 seconds" instruction.
+- Recently Added Episodes now uses the television-series portrait poster, with the series title and separate S/E labels that open the exact series, season and episode.
+- Replaced visible horizontal scrollbars with premium overlay arrows, smooth animated scrolling, boundary-aware visibility, touch scrolling and an end-of-row More tile only when additional media exists.
+- More opens a dedicated in-app complete-section view with search, sort, progressive retrieval, deduplication and restored home scroll/carousel positions.
+- Preview remains muted, loops the exact selected segment, uses one video element and never reports timeline progress or changes watch state.
+- Settings: enable, desktop/touch activation toggles, 3/4/5-second desktop and touch delays, 4/6/8/10-second duration, random/previously-watched scenes. Legacy 600 ms defaults migrate to 3 seconds.
+- Cache versions: `main.js?v=41`, `apps/plexla.html?v=21`.
+- Verification: 80 checks across CP01–CP30, HC01–HC15, MC01–MC20 and eleven viewports — 0 FAIL on the development mock plus a real 24-second H.264/AAC video. Real Plex Home token isolation, real-server watch-state and physical touch hardware remain owner-side.
+
 ## Revision 01.8B.1 — Unified Media Experience
 
 - PLEXLA reuses the existing SEVT Supabase session — no second routine login. Signed-in users restore their linked media profile automatically.

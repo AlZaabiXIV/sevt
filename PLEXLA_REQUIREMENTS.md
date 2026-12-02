@@ -212,3 +212,34 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-CAP | 20,000-item local retrieval cap | Documented | Scalable retrieval = 01.9. |
 | OUT-COLL | Collection filtering | Deferred | 01.10. |
 | OUT-TESLA | Physical Tesla verification | Owner-dependent | Browser-emulated only. |
+
+## Revision 01.8B.2 — Cinematic Homepage Experience
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| B2-CINEMA | Motion Preview moved from the portrait card into a large cinematic overlay that expands upward from the poster over Featured Spotlight | 01.8B.2 | Complete | Verified with real video (CP01–CP11, CP20–CP22) | direct-play media |
+| B2-ACTIVATE | 3-second desktop hover and 3-second touchscreen stationary long-press; short taps and swipes unchanged | 01.8B.2 | Complete | Verified (CP01–CP05, CP12–CP17) | touch hardware = owner |
+| B2-LOADING | Poster-preserving "Loading preview…" indicator; expansion only after first decodable frame | 01.8B.2 | Complete | Verified (CP04/CP05) | — |
+| B2-CLOSE | Desktop pointer-exit collapse, touch-persistent preview, Close button, Escape, manual-dismiss lockout | 01.8B.2 | Complete | Verified (CP11, CP13–CP14, CP30) | — |
+| B2-SPOTLIGHT | Spotlight rotation pauses during preview and resumes afterwards; works with Spotlight disabled | 01.8B.2 | Complete | Verified (CP19, CP29) | — |
+| B2-SAFE | Preview still never reports timeline/progress and never changes Resume offsets | 01.8B.2 | Complete | Verified (CP23) | real server = owner |
+| B2-CW | Continue Watching enlarged to 160/140/128/112 px with circled unique count and device-aware instruction | 01.8B.2 | Complete | Verified (HC01–HC07) | — |
+| B2-EPISODES | Recently Added Episodes uses series portrait artwork with series title and S/E labels | 01.8B.2 | Complete | Verified (HC08–HC10) | server parent metadata |
+| B2-EPNAV | Series title, season label and episode label independently open the exact series/season/episode | 01.8B.2 | Complete | Verified (HC11–HC15) | — |
+| B2-CAROUSEL | Hidden scrollbars, overlay arrows, smooth scrolling, boundary visibility and touch scrolling | 01.8B.2 | Complete | Verified (MC01–MC08, MC18–MC19) | — |
+| B2-MORE | End-of-row More only when additional media exists; correct collection semantics | 01.8B.2 | Complete | Verified (MC09–MC14) | — |
+| B2-COLLECTION | Dedicated complete-section view with search, sort, progressive retrieval, deduplication and back-state restore | 01.8B.2 | Complete | Verified (MC11–MC17) | 20k local cap remains |
+| B2-STATE | Home vertical scroll and horizontal carousel positions restored after More | 01.8B.2 | Complete | Verified (MC17) | — |
+| B2-TEST | CP01–CP30, HC01–HC15, MC01–MC20 and eleven viewports | 01.8B.2 | Complete | 80 checks, 0 FAIL (mock + real video) | real server/Tesla = owner |
+
+### Outstanding after 01.8B.2
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-HOME | Genuine per-user Plex Home isolation | Blocked | Bridge forwards one administrator token; requires per-user token/OAuth bridge support in 01.9. |
+| OUT-PREVIEW | Real-server preview watch-state verification | Owner-dependent | Mock + real video fixture verified; real Plex server must be checked. |
+| OUT-TOUCH | Physical touchscreen long-press | Owner-dependent | Browser-emulated pointer/touch events used. |
+| OUT-SB | Production Supabase PLEXLA sync | Owner-dependent | Mock REST verified. |
+| OUT-STREAM | Real transcoding/streaming | Owner-dependent | Preview is direct-play only. |
+| OUT-CAP | 20,000-item local retrieval cap | Documented | Scalable retrieval remains 01.9. |
+| OUT-COLL | Collection management/filtering | Deferred | 01.10. |

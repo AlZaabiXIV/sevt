@@ -196,7 +196,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .row-scroll{gap:var(--row-gap)}
 .poster.sm{width:calc(var(--poster-min) * 0.95)}
 /* Continue Watching: compact portrait 2:3 cards, complete artwork (object-fit:contain) */
-:root{--deck-w:144px}
+:root{--deck-w:160px}
 .deck-card{position:relative;width:var(--deck-w);flex:none;background:transparent;border:0;border-radius:10px;cursor:pointer}
 .deck-img{position:relative;aspect-ratio:2/3;background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .deck-img img{width:100%;height:100%;object-fit:contain;display:block}
@@ -207,9 +207,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .deck-meta .t{font-weight:600;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck-meta .s{color:var(--muted);font-size:.72rem;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck-card .more{position:absolute;top:4px;right:4px}
-@media (max-width:1300px){:root{--deck-w:124px}}
-@media (max-width:900px){:root{--deck-w:114px}}
-@media (max-width:600px){:root{--deck-w:100px}}
+@media (max-width:1300px){:root{--deck-w:140px}}
+@media (max-width:900px){:root{--deck-w:128px}}
+@media (max-width:600px){:root{--deck-w:112px}}
 /* R01.8B.1: account/profile UI, pinned frames, watched ticks, motion preview */
 .profile-btn{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:0 10px;height:40px;cursor:pointer;flex:none;max-width:220px}
 .profile-btn:hover{background:var(--card-hover)}
@@ -449,6 +449,48 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   .mp-chip{font-size:.66rem}
 }
 
+/* R01.8B.2: cinematic preview, carousels, episode cards */
+.mp-overlay{position:fixed;inset:0;z-index:48;pointer-events:none}
+.mp-overlay[hidden]{display:none!important}
+.mp-cinema{position:fixed;background:#000;border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.72);pointer-events:auto;transform-origin:0 0}
+.mp-cinema video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.mp-close{position:absolute;top:8px;right:8px;z-index:4;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.4);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.mp-close:hover{background:rgba(0,0,0,.92);color:var(--accent)}
+.mp-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:30px 16px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.82));display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;pointer-events:none}
+.mp-live{font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:800}
+.mp-title2{color:#fff;font-weight:700;font-size:.95rem}
+.mp-sub2{color:#cfd4da;font-size:.8rem}
+.mp-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;background:rgba(10,12,14,.88);border:1px solid var(--border);border-radius:20px;padding:6px 12px;font-size:.72rem;color:#fff;white-space:nowrap;pointer-events:none}
+.carousel{position:relative}
+.row-scroll{scrollbar-width:none;-ms-overflow-style:none;scroll-behavior:smooth}
+.row-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+.car-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:38px;height:64px;border:0;border-radius:10px;background:linear-gradient(90deg,rgba(10,12,14,.88),rgba(10,12,14,.3));color:#fff;font-size:1.5rem;cursor:pointer;display:none;align-items:center;justify-content:center}
+.car-arrow.right{right:0;background:linear-gradient(270deg,rgba(10,12,14,.88),rgba(10,12,14,.3))}
+.car-arrow.left{left:0}
+.carousel.can-left .car-arrow.left,.carousel.can-right .car-arrow.right{display:flex}
+.car-arrow:hover{color:var(--accent)}
+@media(max-width:600px){.car-arrow{width:30px;height:52px;font-size:1.15rem}}
+.car-more{flex:none;width:var(--deck-w,140px);min-height:120px;background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px}
+.car-more b{font-size:.9rem}
+.car-more span{font-size:.72rem;color:var(--muted)}
+.cw-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border:1px solid var(--accent);border-radius:50%;color:var(--accent);font-size:.76rem;font-weight:800;margin-left:8px;flex:none}
+.cw-hint{margin-left:auto;color:var(--muted);font-size:.74rem;text-align:right}
+@media(max-width:760px){.cw-hint{flex-basis:100%;margin-left:0;text-align:left;white-space:normal}}
+.ep-card{position:relative;width:var(--deck-w,140px);flex:none}
+.ep-card .ep-art{position:relative;aspect-ratio:2/3;background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer}
+.ep-card .ep-art img{width:100%;height:100%;object-fit:contain;display:block}
+.ep-card .ep-art .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:1.4rem}
+.ep-card .ep-art .progress{position:absolute;left:0;right:0;bottom:0;height:4px}
+.ep-card .ep-labels{padding:6px 2px 0;display:flex;flex-direction:column;gap:2px}
+.ep-card .ep-series{background:transparent;border:0;color:var(--text);text-align:left;font-weight:600;font-size:.8rem;cursor:pointer;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:24px}
+.ep-card .ep-series:hover{color:var(--accent)}
+.ep-card .ep-se{display:flex;gap:6px}
+.ep-card .ep-se button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:.7rem;padding:3px 7px;cursor:pointer;min-height:24px}
+.ep-card .ep-se button:hover{border-color:var(--accent);color:var(--accent)}
+.ep-card .more{top:4px;right:4px}
+.ep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.ep-grid .ep-card{width:auto}
+
 [hidden]{display:none!important}
 @media (max-width:900px){
   .topbar{padding:12px 16px}
@@ -541,6 +583,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
 <div class="overlay" id="detailOverlay" hidden></div>
 
+<div class="mp-overlay" id="previewOverlay" hidden>
+  <div class="mp-cinema" id="previewCinema">
+    <video id="previewVideo" muted playsinline preload="auto"></video>
+    <button class="mp-close" id="previewClose" aria-label="Close Motion Preview">✕</button>
+    <div class="mp-cap"><span class="mp-live">Motion Preview</span><span class="mp-title2" id="previewTitle"></span><span class="mp-sub2" id="previewSub"></span></div>
+  </div>
+</div>
+
 <div class="player" id="player" hidden>
   <div class="player-top">
     <button class="back-btn" id="playerBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
@@ -560,10 +610,13 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     <div class="field">
       <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Motion Preview</label>
       <div class="motion-row"><span class="lbl">Enable Motion Preview</span><select class="input" id="motionEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Hover delay</span><select class="input" id="motionDelay"><option value="300">300 ms</option><option value="600">600 ms</option><option value="1000">1 s</option><option value="1500">1.5 s</option></select></div>
+      <div class="motion-row"><span class="lbl">Desktop hover activation</span><select class="input" id="motionHover"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Touchscreen long-press</span><select class="input" id="motionTouch"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Desktop activation delay</span><select class="input" id="motionHoverDelay"><option value="3000">3 seconds</option><option value="4000">4 seconds</option><option value="5000">5 seconds</option></select></div>
+      <div class="motion-row"><span class="lbl">Touch activation delay</span><select class="input" id="motionTouchDelay"><option value="3000">3 seconds</option><option value="4000">4 seconds</option><option value="5000">5 seconds</option></select></div>
       <div class="motion-row"><span class="lbl">Preview duration</span><select class="input" id="motionDuration"><option value="4">4 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></div>
       <div class="motion-row"><span class="lbl">Scene selection</span><select class="input" id="motionScene"><option value="random">Random scene</option><option value="watched">Previously watched only</option></select></div>
-      <div class="motion-note">Motion Preview plays a short muted loop from the actual movie or episode inside Continue Watching. It never changes your watch history or Resume position.</div>
+      <div class="motion-note">Motion Preview expands a large muted loop above Featured Spotlight. It uses the actual movie or episode and never changes your watch history or Resume position.</div>
     </div>
     <div class="modal-actions">
       <button class="btn" id="bridgeTestBtn">Test</button>
@@ -639,7 +692,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   }
   var BRIDGE = readLSMigrated(LS_BRIDGE, "plexer.bridge") || "https://implies-promises-calculate-rider.trycloudflare.com";
 
-  var state = { libs: [], view: "home", param: null };
+  var state = { libs: [], view: "home", param: null, homeScroll: 0, carScroll: {}, restoreHome: false };
   // R01.8B.1 unified media account state (in-memory; no tokens persisted here)
   var MEDIA = { sevtUser: null, profiles: [], active: null, provider: "none", switchSeq: 0, homeSupported: false };
   var reqSeq = 0;
@@ -837,11 +890,49 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     return '<div class="poster' + (sm ? " sm" : "") + '" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' + inner + bar + '</div>';
   }
 
-  function row(title, count, items, sm) {
+  var moreDefs = {}, rowSeq = 0;
+  function moreTile(def) {
+    moreDefs[def.id] = def;
+    return '<button class="car-more" data-more="' + esc(def.id) + '"><b>More</b><span>' + esc(def.label || "View all") + '</span></button>';
+  }
+  function carousel(id, inner, more) {
+    return '<div class="carousel" data-car="' + esc(id) + '">' +
+      '<button class="car-arrow left" data-car-dir="-1" aria-label="Scroll left">\u2039</button>' +
+      '<div class="row-scroll" id="' + esc(id) + '">' + inner + (more ? moreTile(more) : '') + '</div>' +
+      '<button class="car-arrow right" data-car-dir="1" aria-label="Scroll right">\u203a</button></div>';
+  }
+  function updateCarousels() {
+    $$("#content .carousel").forEach(function (c) {
+      var t = c.querySelector(".row-scroll"); if (!t) return;
+      c.classList.toggle("can-left", t.scrollLeft > 4);
+      c.classList.toggle("can-right", t.scrollLeft + t.clientWidth < t.scrollWidth - 4);
+    });
+  }
+  function row(title, count, items, sm, more) {
     if (!items.length) return "";
-    var html = '<div class="section"><div class="section-head"><h2>' + esc(title) + '</h2><span class="count">' + count + '</span></div><div class="row-scroll">';
-    items.forEach(function (it) { html += posterTile(it, true); });
-    return html + "</div></div>";
+    var id = "car-" + String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    var inner = items.map(function (it) { return posterTile(it, true); }).join("");
+    return '<div class="section"><div class="section-head"><h2>' + esc(title) + '</h2><span class="count">' + count + '</span></div>' + carousel(id, inner, more) + '</div>';
+  }
+  function homeEpisodeCard(it) {
+    var series = it.grandparentTitle || "TV Show";
+    var thumb = img(it.grandparentThumb || it.parentThumb || it.thumb);
+    var s = it.parentIndex, e = it.index;
+    var sKey = it.parentRatingKey || "", gKey = it.grandparentRatingKey || "";
+    var pct = (it.viewOffset && it.duration) ? Math.min(100, Math.round(it.viewOffset / it.duration * 100)) : 0;
+    var se = (s != null ? "S" + s : "") + (e != null ? " \u00b7 E" + e : "");
+    return '<div class="ep-card" data-key="' + esc(it.ratingKey) + '" data-type="episode" data-show-key="' + esc(gKey) + '" data-season-key="' + esc(sKey) + '" data-season-index="' + esc(s != null ? s : "") + '">' +
+      '<div class="ep-art" role="button" tabindex="0" data-ep-open="' + esc(it.ratingKey) + '">' +
+      (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">' + esc(series.charAt(0)) + '</div>') +
+      watchedTick(it) + (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : '') +
+      '<button class="more" data-key="' + esc(it.ratingKey) + '" data-type="episode" aria-label="More">\u22ef</button></div>' +
+      '<div class="ep-labels"><button class="ep-series" data-ep-series="' + esc(gKey) + '" title="' + esc(series) + '">' + esc(series) + '</button>' +
+      '<div class="ep-se">' + (s != null ? '<button data-ep-season="' + esc(sKey) + '" data-show-key="' + esc(gKey) + '" data-season-index="' + esc(s) + '" title="Open season ' + esc(s) + '">S' + esc(s) + '</button>' : '') +
+      (e != null ? '<button data-ep-episode="' + esc(it.ratingKey) + '" data-show-key="' + esc(gKey) + '" data-season-key="' + esc(sKey) + '" data-season-index="' + esc(s != null ? s : "") + '" title="Open episode ' + esc(e) + '">E' + esc(e) + '</button>' : '') + '</div></div></div>';
+  }
+  function episodeRow(items, more) {
+    if (!items.length) return "";
+    return '<div class="section"><div class="section-head"><h2>Recently Added Episodes</h2><span class="count">' + items.length + '</span></div>' + carousel("car-recently-added-episodes", items.map(homeEpisodeCard).join(""), more) + '</div>';
   }
 
   function gridHtml(items, sm) {
@@ -859,26 +950,26 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     return Promise.all(libs.map(function (l) {
       var url = "/library/sections/" + l.key + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40) + (opts.type ? "&type=" + opts.type : "");
       return pmde(url).then(function (res) {
-        if (res.status === "ok") return { status: "ok", items: (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [], error: null };
-        return { status: res.status, items: [], error: res.error };
+        if (res.status === "ok") { var mc = (res.data && res.data.MediaContainer) || {}; return { status: "ok", items: mc.Metadata || [], total: typeof mc.totalSize === "number" ? mc.totalSize : null, error: null }; }
+        return { status: res.status, items: [], total: null, error: res.error };
       });
     })).then(function (arr) {
-      var items = [], err = null, status = "empty";
+      var items = [], err = null, status = "empty", total = 0, totalKnown = false;
       arr.forEach(function (r) {
-        if (r.status === "ok") { items = items.concat(r.items); if (status === "empty") status = "ok"; }
+        if (r.status === "ok") { items = items.concat(r.items); if (status === "empty") status = "ok"; if (typeof r.total === "number") { total += r.total; totalKnown = true; } }
         else if (r.status !== "empty") { err = r.error; status = r.status; }
       });
-      if (items.length) return { status: "ok", items: items, error: null };
-      if (err) return { status: status, items: [], error: err };
-      return { status: "empty", items: [], error: null };
+      if (items.length) return { status: "ok", items: items, total: totalKnown ? total : null, error: null };
+      if (err) return { status: status, items: [], total: null, error: err };
+      return { status: "empty", items: [], total: totalKnown ? total : null, error: null };
     });
   }
   function fetchLib(libKey, opts) {
     opts = opts || {};
-    var url = "/library/sections/" + libKey + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40);
+    var url = "/library/sections/" + libKey + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40) + (opts.type ? "&type=" + opts.type : "");
     return pmde(url).then(function (res) {
-      if (res.status === "ok") return { status: "ok", items: (res.data && res.data.MediaContainer && res.data.MediaContainer.Metadata) || [], error: null };
-      return { status: res.status, items: [], error: res.error };
+      if (res.status === "ok") { var mc = (res.data && res.data.MediaContainer) || {}; return { status: "ok", items: mc.Metadata || [], total: typeof mc.totalSize === "number" ? mc.totalSize : null, error: null }; }
+      return { status: res.status, items: [], total: null, error: res.error };
     });
   }
   function errMsg(status, error) {
@@ -907,7 +998,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       else if (rowDef.mode === "random") items = items.slice().sort(function () { return Math.random() - 0.5; });
       else if (rowDef.mode === "released") items = items.slice().sort(byStrDesc("originallyAvailableAt"));
       else if (rowDef.mode === "played") items = items.filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt"));
-      return { status: "ok", items: items.slice(0, 40), error: null };
+      return { status: "ok", items: items.slice(0, 40), total: res.total, error: null };
     });
   }
 
@@ -931,7 +1022,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (!items.length) return "";
     deckItems = {};
     items.forEach(function (it) { deckItems[String(it.ratingKey)] = it; });
-    return '<div class="section"><div class="section-head"><h2>Continue Watching</h2><span class="count">' + items.length + '</span></div><div class="row-scroll" id="deckRow">' + items.map(deckTile).join("") + '</div></div>';
+    var id = "car-continue-watching";
+    return '<div class="section"><div class="section-head"><h2>Continue Watching</h2>' +
+      '<span class="cw-count" id="cwCount" title="Continue Watching items">' + items.length + '</span>' +
+      '<span class="cw-hint" id="cwHint">' + esc(motionHintText()) + '</span></div>' +
+      carousel(id, items.map(deckTile).join(""), null) + '</div>';
   }
   function dedupeContinue(items) {
     var out = [], movieSeen = {}, showIdx = {};
@@ -1000,14 +1095,19 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var arr = migrateArrangement();
       var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
       var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
+      var movieKeys = state.libs.filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); });
+      var showKeys = state.libs.filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); });
+      var moreMovies = (moviesRes.total != null && moviesRes.total > 20) ? { id: "more-movies", label: "Recently Added Movies", title: "Recently Added Movies", keys: movieKeys, type: "", sort: "addedAt:desc", mode: "recent" } : null;
+      var moreEpisodes = (episodesRes.total != null && episodesRes.total > 20) ? { id: "more-episodes", label: "Recently Added Episodes", title: "Recently Added Episodes", keys: showKeys, type: "4", sort: "addedAt:desc", mode: "episodes" } : null;
+      var morePlayed = (movieKeys.concat(showKeys).length && ((moviesRes.total || 0) + (showsRes.total || 0) > 40)) ? { id: "more-played", label: "Recently Played", title: "Recently Played", keys: movieKeys.concat(showKeys), type: "", sort: "lastViewedAt:desc", mode: "played" } : null;
       function bld(key, title, fn) { return function () { return isErr(stat[key]) ? sectionError(title, errs[key]) : fn(); }; }
       var builders = {
         "continue": bld("continue", "Continue Watching", function () { return deckRow(deck); }),
-        "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", movies.slice(0, 20)); }),
+        "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", movies.slice(0, 20), false, moreMovies); }),
         "shows": bld("shows", "Recently Added TV Shows", function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); }),
-        "episodes": bld("episodes", "Recently Added Episodes", function () { return row("Recently Added Episodes", "", episodes.slice(0, 20), true); }),
+        "episodes": bld("episodes", "Recently Added Episodes", function () { return episodeRow(episodes.slice(0, 20), moreEpisodes); }),
         "released": bld("released", "Recently Released Movies", function () { return row("Recently Released Movies", "", released); }),
-        "played": bld("played", "Recently Played", function () { return row("Recently Played", "", played); }),
+        "played": bld("played", "Recently Played", function () { return row("Recently Played", "", played, false, morePlayed); }),
         "unwatchedMovies": bld("unwatchedMovies", "Unwatched Movies", function () { return row("Unwatched Movies", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); }),
         "unwatchedShows": bld("unwatchedShows", "Unwatched TV Shows", function () { return row("Unwatched TV Shows", "", shows.filter(function (s) { return !(s.viewCount > 0); }).slice(0, 20)); }),
         "recommendedMovies": bld("recommendedMovies", "Recommended Movies (Local)", function () { return row("Recommended Movies (Local)", "", movies.filter(function (m) { return !(m.viewCount > 0); }).slice(0, 20)); }),
@@ -1022,18 +1122,25 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         } else if (e.kind === "custom") {
           var def = (prefs.customRows || []).find(function (r) { return String(r.id) === String(e.ref); });
           if (!def) return;
-          html += '<div class="section"><div class="section-head"><h2>' + esc(def.title) + '</h2></div><div class="row-scroll" id="crow-' + def.id + '">' + spinner() + '</div></div>';
+          html += '<div class="section"><div class="section-head"><h2>' + esc(def.title) + '</h2></div>' + carousel("crow-" + def.id, spinner(), null) + '</div>';
           customJobs.push(def);
         }
       });
       $("#homeRows").innerHTML = html || errBox("No media found. Check the bridge in Settings.");
+      updateCarousels();
+      if (state.restoreHome) { restoreHomeState(); state.restoreHome = false; }
       $("#homeRows").querySelectorAll("[data-retry-home]").forEach(function (b) { b.addEventListener("click", renderHome); });
       customJobs.forEach(function (rowDef) {
         customRowData(rowDef).then(function (res) {
           var el = $("#crow-" + rowDef.id);
           if (!el) return;
           if (res.status === "ok") {
-            el.innerHTML = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : errBox("No items.");
+            var inner = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : "";
+            if (res.items.length && res.total != null && res.total > res.items.length) {
+              inner += moreTile({ id: "more-custom-" + rowDef.id, label: rowDef.title, title: rowDef.title, keys: [String(rowDef.libKey)], type: "", sort: "addedAt:desc", mode: rowDef.mode });
+            }
+            el.innerHTML = inner || errBox("No items.");
+            updateCarousels();
           } else {
             el.innerHTML = errBox(errMsg(res.status, res.error)) + '<div style="margin-top:8px"><button class="btn" data-retry-home>Retry</button></div>';
             var rb = el.querySelector("[data-retry-home]");
@@ -1122,12 +1229,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       return String(a.title || "").localeCompare(String(b.title || ""));
     });
   }
-  function fetchAllPages(keys, sort) {
+  function fetchAllPages(keys, sort, type) {
     var cap = 20000, pageSize = 200, all = [];
     function one(key) {
       var start = 0;
       function page() {
-        var url = "/library/sections/" + key + "/all?sort=" + encodeURIComponent(sort) + "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize;
+        var url = "/library/sections/" + key + "/all?sort=" + encodeURIComponent(sort) + "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize + (type ? "&type=" + encodeURIComponent(type) : "");
         return pmde(url).then(function (res) {
           if (res.status !== "ok") { if (res.status === "empty") return; throw res; }
           var mc = (res.data && res.data.MediaContainer) || {}, md = mc.Metadata || [];
@@ -1141,7 +1248,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     }
     var chain = Promise.resolve();
     keys.forEach(function (k) { chain = chain.then(function () { return one(k); }); });
-    return chain.then(function () { return { status: all.length ? "ok" : "empty", items: all, error: null }; });
+    return chain.then(function () {
+      var seen = {}, out = [];
+      all.forEach(function (it) { var k = String(it.ratingKey); if (seen[k]) return; seen[k] = 1; out.push(it); });
+      return { status: out.length ? "ok" : "empty", items: out, error: null };
+    });
   }
   function listRow(it) {
     var title = it.title || it.grandparentTitle || "Untitled";
@@ -1279,6 +1390,121 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       '</div></div><div class="lib-active" id="libActive"></div><div id="libBody">' + spinner() + '</div><div id="libMore"></div>';
     wire();
     load();
+  }
+
+  // ---- R01.8B.2 Stage C: complete-section browsing + carousel state ----
+  function saveHomeState() {
+    var c = $("#content");
+    state.homeScroll = c ? c.scrollTop : 0;
+    state.carScroll = {};
+    $$("#content .row-scroll").forEach(function (t) { if (t.id) state.carScroll[t.id] = t.scrollLeft; });
+  }
+  function restoreHomeState() {
+    var c = $("#content");
+    if (c && state.homeScroll) c.scrollTop = state.homeScroll;
+    if (state.carScroll) Object.keys(state.carScroll).forEach(function (id) {
+      var t = document.getElementById(id); if (t) t.scrollLeft = state.carScroll[id] || 0;
+    });
+    setTimeout(updateCarousels, 60);
+  }
+  function openMore(id) {
+    var def = moreDefs[id]; if (!def) return;
+    saveHomeState();
+    renderCollectionView(def);
+  }
+  function fetchCollectionPage(def, offsets, size) {
+    var keys = def.keys || [], type = def.type || "", next = {};
+    return Promise.all(keys.map(function (k) {
+      var start = (offsets && offsets[k]) || 0;
+      var url = "/library/sections/" + k + "/all?sort=" + encodeURIComponent(def.sort || "addedAt:desc") +
+        "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + size + (type ? "&type=" + encodeURIComponent(type) : "");
+      return pmde(url).then(function (res) {
+        if (res.status !== "ok") return { key: k, status: res.status, items: [], total: null, error: res.error, start: start };
+        var mc = (res.data && res.data.MediaContainer) || {};
+        return { key: k, status: "ok", items: mc.Metadata || [], total: typeof mc.totalSize === "number" ? mc.totalSize : null, error: null, start: start };
+      });
+    })).then(function (arr) {
+      var items = [], total = 0, known = false, err = null, status = "empty";
+      arr.forEach(function (r) {
+        next[r.key] = r.start + r.items.length;
+        if (r.status === "ok") { items = items.concat(r.items); status = "ok"; if (typeof r.total === "number") { total += r.total; known = true; } }
+        else if (r.status !== "empty" && !err) { err = r; status = r.status; }
+      });
+      var seen = {}, out = [];
+      items.forEach(function (it) { var k = String(it.ratingKey); if (seen[k]) return; seen[k] = 1; out.push(it); });
+      return { status: out.length ? "ok" : status, items: out, total: known ? total : null, error: err ? err.error : null, next: next };
+    });
+  }
+  function renderCollectionView(def) {
+    cancelPreview(); stopSpotRotation();
+    state.view = "collection";
+    var c = $("#content"), mySeq = ++reqSeq;
+    var size = 120, loaded = [], q = "", sort = def.sort || "addedAt:desc", total = null, loadStatus = "ok", offsets = {};
+    c.innerHTML = '<div class="lib-head"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<button class="btn" id="colBack">\u2039 Back to Home</button><span class="page-title" style="margin:0">' + esc(def.title) + '</span><span class="lib-count" id="libCount"></span></div>' +
+      '<div class="lib-search"><input class="input" id="libSearch" placeholder="Search ' + esc(def.title) + '\u2026"><button class="btn" id="libSearchClear" aria-label="Clear search">\u00d7</button></div></div>' +
+      '<div class="lib-toolbar"><div class="lib-controls"><select id="libSort" class="input" aria-label="Sort">' + SORTS.map(function (s) { return '<option value="' + s.v + '"' + (s.v === sort ? ' selected' : '') + '>' + s.l + '</option>'; }).join("") + '</select></div></div>' +
+      '<div id="libBody">' + spinner() + '</div><div id="libMore"></div>';
+    $("#colBack").addEventListener("click", function () { state.restoreHome = true; go("home"); });
+    $("#libSort").addEventListener("change", function () { sort = this.value; render(); });
+    $("#libSearch").addEventListener("input", function () { q = this.value.trim().toLowerCase(); render(); });
+    $("#libSearchClear").addEventListener("click", function () { q = ""; $("#libSearch").value = ""; render(); });
+    function modeFilter(items) {
+      if (def.mode === "played") return items.filter(function (it) { return it.lastViewedAt; });
+      if (def.mode === "unwatched") return items.filter(function (it) { return !(it.viewCount > 0); });
+      return items;
+    }
+    function sortItems(items) {
+      var p = String(sort).split(":"), f = p[0], dir = p[1] === "asc" ? 1 : -1;
+      function val(it) {
+        if (f === "titleSort") return String(it.title || it.grandparentTitle || "").toLowerCase();
+        if (f === "originallyAvailableAt") return it.originallyAvailableAt || "";
+        if (f === "addedAt") return it.addedAt || 0;
+        if (f === "rating") return it.rating || 0;
+        if (f === "duration") return it.duration || 0;
+        if (f === "lastViewedAt") return it.lastViewedAt || 0;
+        return 0;
+      }
+      return items.slice().sort(function (a, b) { var va = val(a), vb = val(b), r = va < vb ? -1 : (va > vb ? 1 : 0); return r !== 0 ? r * dir : String(a.title || "").localeCompare(String(b.title || "")); });
+    }
+    function render() {
+      var body = $("#libBody"); if (!body) return;
+      if (loadStatus !== "ok" && !loaded.length) {
+        body.innerHTML = '<div class="state" style="padding:20px;text-align:left">' + esc(errMsg(loadStatus, "")) + '<div style="margin-top:10px"><button class="btn" id="colRetry">Retry</button></div></div>';
+        $("#colRetry").addEventListener("click", function () { load(false); });
+        return;
+      }
+      var items = modeFilter(loaded);
+      if (q) items = items.filter(function (it) { return String(it.title || it.grandparentTitle || "").toLowerCase().indexOf(q) !== -1; });
+      items = sortItems(items);
+      var cnt = $("#libCount"); if (cnt) cnt.textContent = " \u00b7 " + items.length + (total != null ? " of " + total : "") + " items";
+      if (!items.length) { body.innerHTML = errBox("No media match."); $("#libMore").innerHTML = ""; return; }
+      if (def.mode === "episodes") {
+        body.innerHTML = '<div class="ep-grid">' + items.map(function (it) { return homeEpisodeCard(it); }).join("") + '</div>';
+      } else {
+        body.innerHTML = '<div class="grid">' + items.map(function (it) { return posterTile(it); }).join("") + '</div>';
+      }
+      var more = (total == null || loaded.length < total);
+      $("#libMore").innerHTML = more ? '<div style="margin-top:20px;text-align:center"><button class="btn" id="colMore">Load more</button></div>' : "";
+      var mb = $("#colMore"); if (mb) mb.addEventListener("click", function () { load(true); });
+    }
+    function load(append) {
+      if (!append) { loaded = []; offsets = {}; $("#libBody").innerHTML = spinner(); }
+      fetchCollectionPage(def, append ? offsets : {}, size).then(function (res) {
+        if (mySeq !== reqSeq) return;
+        loadStatus = res.status;
+        if (res.next) offsets = res.next;
+        if (res.status === "ok") {
+          loaded = loaded.concat(res.items);
+          var seen = {}, out = [];
+          loaded.forEach(function (it) { var k = String(it.ratingKey); if (seen[k]) return; seen[k] = 1; out.push(it); });
+          loaded = out;
+          if (res.total != null) total = res.total;
+        }
+        render();
+      });
+    }
+    load(false);
   }
 
   function renderSearch(q) {
@@ -1993,8 +2219,13 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     $("#bridgeHint").textContent = "";
     $("#bridgeHint").className = "test-result";
     var m = prefs.motion || {};
+    var hd = m.hoverDelay || (m.delay && m.delay >= 3000 ? m.delay : 3000);
+    var td = m.touchDelay || 3000;
     $("#motionEnabled").value = m.enabled === false ? "off" : "on";
-    $("#motionDelay").value = String(m.delay || 600);
+    $("#motionHover").value = m.hoverEnabled === false ? "off" : "on";
+    $("#motionTouch").value = m.touchEnabled === false ? "off" : "on";
+    $("#motionHoverDelay").value = String(hd);
+    $("#motionTouchDelay").value = String(td);
     $("#motionDuration").value = String(m.duration || 6);
     $("#motionScene").value = m.scene || "random";
     $("#settingsModal").hidden = false;
@@ -2003,11 +2234,15 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function saveMotionSettings() {
     prefs.motion = {
       enabled: $("#motionEnabled").value !== "off",
-      delay: parseInt($("#motionDelay").value, 10) || 600,
+      hoverEnabled: $("#motionHover").value !== "off",
+      touchEnabled: $("#motionTouch").value !== "off",
+      hoverDelay: parseInt($("#motionHoverDelay").value, 10) || 3000,
+      touchDelay: parseInt($("#motionTouchDelay").value, 10) || 3000,
       duration: parseInt($("#motionDuration").value, 10) || 6,
       scene: $("#motionScene").value === "watched" ? "watched" : "random"
     };
     savePrefs();
+    updateMotionHint();
     cancelPreview();
   }
   $("#settingsBtn").addEventListener("click", openSettings);
@@ -2031,13 +2266,34 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     }).catch(function () { hint.textContent = "Could not reach that URL."; hint.className = "test-result err"; });
   });
 
-  // ---- R01.8B.1 Stage C: PLEXLA Motion Preview ----
-  var MP = { timer: null, seq: 0, video: null, key: null, failed: {} };
+  // ---- R01.8B.2 Stage A: cinematic Motion Preview ----
+  var MP = { timer: null, seq: 0, key: null, failed: {}, mode: null, card: null, open: false, suppressClick: false, loading: null, touchTimer: null, touch: null, spotWasRotating: false };
   function motionCfg() {
     var m = prefs.motion || {};
-    return { enabled: m.enabled !== false, delay: parseInt(m.delay || 600, 10), duration: parseInt(m.duration || 6, 10), scene: m.scene === "watched" ? "watched" : "random" };
+    var hd = parseInt(m.hoverDelay, 10); if (!hd || hd < 2000) hd = 3000;
+    var td = parseInt(m.touchDelay, 10); if (!td || td < 2000) td = 3000;
+    return {
+      enabled: m.enabled !== false,
+      hoverEnabled: m.hoverEnabled !== false,
+      touchEnabled: m.touchEnabled !== false,
+      hoverDelay: hd, touchDelay: td,
+      duration: parseInt(m.duration || 6, 10),
+      scene: m.scene === "watched" ? "watched" : "random"
+    };
   }
   function hoverCapable() { return !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches); }
+  function touchCapable() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || (navigator.maxTouchPoints || 0) > 0; }
+  function prefersReduced() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  function motionHintText() {
+    var c = motionCfg(); if (!c.enabled) return "";
+    var h = c.hoverEnabled && hoverCapable(), t = c.touchEnabled && touchCapable();
+    var hs = Math.round(c.hoverDelay / 1000), ts = Math.round(c.touchDelay / 1000);
+    if (h && t) return "Hover or hold for " + (hs === ts ? hs : hs + "/" + ts) + " seconds to preview.";
+    if (t) return "Touch and hold a poster for " + ts + " seconds to preview.";
+    if (h) return "Hover over a poster for " + hs + " seconds to preview.";
+    return "";
+  }
+  function updateMotionHint() { var el = $("#cwHint"); if (el) el.textContent = motionHintText(); }
   function previewTimestamp(item, durSec, seg, mode) {
     if (!(durSec > seg + 3)) return null;
     var lo = Math.max(2, durSec * 0.08);
@@ -2050,68 +2306,201 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (hi <= lo) return null;
     return lo + Math.random() * (hi - lo);
   }
-  function cancelPreview() {
-    MP.seq++; clearTimeout(MP.timer); MP.timer = null; MP.key = null;
-    var v = MP.video; MP.video = null;
-    if (v) { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} if (v.parentNode) v.parentNode.removeChild(v); }
-    $$(".deck-img video.preview").forEach(function (x) { try { x.pause(); x.removeAttribute("src"); x.load(); } catch (e) {} if (x.parentNode) x.parentNode.removeChild(x); });
+  function previewDest(card) {
+    var spot = $("#spotWrap"), sr = spot ? spot.getBoundingClientRect() : null;
+    var content = $("#content").getBoundingClientRect();
+    var pad = 8;
+    var maxW = Math.max(240, Math.min(window.innerWidth - 16, content.width - pad * 2));
+    var maxH = Math.max(180, window.innerHeight - 110);
+    var w = Math.min(maxW, 1180);
+    var h = Math.min(w * 9 / 16, maxH * 0.64);
+    w = Math.min(w, h * 16 / 9);
+    var top = (sr && sr.height > 40) ? (sr.top + 4) : Math.max(70, content.top + 50);
+    if (top + h > window.innerHeight - 12) top = Math.max(68, window.innerHeight - h - 12);
+    if (top < 64) top = 64;
+    if (card) {
+      var cardTop = card.getBoundingClientRect().top;
+      if (cardTop - 10 > top + 180) h = Math.min(h, cardTop - 10 - top);
+      w = Math.min(w, h * 16 / 9);
+    }
+    var left = content.left + Math.max(0, (content.width - w) / 2);
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    return { left: left, top: top, width: w, height: h };
   }
-  function startPreview(card) {
-    var cfg = motionCfg(); if (!cfg.enabled || !hoverCapable()) return;
-    if (!card || !document.body.contains(card)) return;
-    var key = card.getAttribute("data-key"); if (!key) return;
-    if (MP.failed[key]) return;
-    var seq = ++MP.seq; MP.key = key;
+  function showLoading(card) {
+    clearLoading();
+    var img = card && card.querySelector(".deck-img"); if (!img) return;
+    var d = document.createElement("div"); d.className = "mp-loading"; d.textContent = "Loading preview\u2026";
+    img.appendChild(d); MP.loading = d;
+  }
+  function clearLoading() { if (MP.loading && MP.loading.parentNode) MP.loading.parentNode.removeChild(MP.loading); MP.loading = null; }
+  function animateOpen(card, dest) {
+    var cinema = $("#previewCinema");
+    cinema.style.left = dest.left + "px"; cinema.style.top = dest.top + "px";
+    cinema.style.width = dest.width + "px"; cinema.style.height = dest.height + "px";
+    if (!card || prefersReduced()) return;
+    var r = card.getBoundingClientRect();
+    var sx = r.width / dest.width, sy = r.height / dest.height;
+    var dx = r.left - dest.left, dy = r.top - dest.top;
+    try {
+      cinema.animate([{ transform: "translate(" + dx + "px," + dy + "px) scale(" + sx + "," + sy + ")", opacity: .65 },
+                      { transform: "none", opacity: 1 }], { duration: 320, easing: "cubic-bezier(.2,.75,.25,1)" });
+    } catch (e) {}
+  }
+  function animateClose(done) {
+    if (prefersReduced() || !MP.card || !document.body.contains(MP.card)) { done(); return; }
+    var cinema = $("#previewCinema"), dest = previewDest(MP.card), r = MP.card.getBoundingClientRect();
+    var sx = r.width / dest.width, sy = r.height / dest.height;
+    var dx = r.left - dest.left, dy = r.top - dest.top;
+    var finished = false;
+    function fin() { if (finished) return; finished = true; done(); }
+    try {
+      var a = cinema.animate([{ transform: "none", opacity: 1 },
+                              { transform: "translate(" + dx + "px," + dy + "px) scale(" + sx + "," + sy + ")", opacity: .35 }],
+                             { duration: 260, easing: "cubic-bezier(.4,0,.7,.3)" });
+      a.onfinish = fin; a.oncancel = fin;
+      setTimeout(fin, 380);
+    } catch (e) { fin(); }
+  }
+  function cancelPreview() {
+    MP.seq++;
+    var mySeq = MP.seq;
+    clearTimeout(MP.timer); MP.timer = null;
+    if (MP.touchTimer) { clearTimeout(MP.touchTimer); MP.touchTimer = null; }
+    if (MP.touch) MP.touch.active = false;
+    clearLoading();
+    var v = $("#previewVideo");
+    var wasOpen = MP.open;
+    MP.open = false;
+    var finish = function () {
+      if (MP.seq !== mySeq) return;
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+      $("#previewOverlay").hidden = true;
+      MP.key = null; MP.mode = null; MP.card = null;
+      if (wasOpen) resumeSpotlight();
+    };
+    if (wasOpen) { animateClose(finish); } else { finish(); }
+  }
+  function stopSpotlightForPreview() {
+    MP.spotWasRotating = !!spotTimer;
+    stopSpotRotation();
+  }
+  function resumeSpotlight() {
+    if (!MP.spotWasRotating) return;
+    MP.spotWasRotating = false;
+    if (state.view === "home" && spotItems.length && document.querySelector("#spotWrap .spot")) startSpotRotation();
+  }
+  function startPreview(card, mode) {
+    var cfg = motionCfg();
+    if (!cfg.enabled || !card || !document.body.contains(card)) return;
+    if (mode === "hover" && !cfg.hoverEnabled) return;
+    if (mode === "touch" && !cfg.touchEnabled) return;
+    var key = card.getAttribute("data-key"); if (!key || MP.failed[key]) return;
+    cancelPreview();
+    var seq = ++MP.seq; MP.key = key; MP.mode = mode; MP.card = card;
+    showLoading(card);
     function go(item) {
-      if (seq !== MP.seq || !document.body.contains(card)) return;
+      if (seq !== MP.seq || !document.body.contains(card)) { clearLoading(); return; }
       var media = item.Media && item.Media[0], part = media && media.Part && media.Part[0];
-      if (!media || !part || !part.key) return;
-      if (!canDirectPlay(media)) return; // no transcode session for a browsing preview
+      if (!media || !part || !part.key || !canDirectPlay(media)) { clearLoading(); MP.failed[key] = 1; return; }
       var durSec = (item.duration || media.duration || 0) / 1000;
       var start = previewTimestamp(item, durSec, cfg.duration, cfg.scene);
-      if (start == null) return;
-      var img = card.querySelector(".deck-img"); if (!img) return;
-      var v = document.createElement("video");
-      v.className = "preview"; v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = "auto";
-      v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+      if (start == null) { clearLoading(); return; }
+      var v = $("#previewVideo");
+      v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = "auto";
       v.setAttribute("data-start", start.toFixed(2)); v.setAttribute("data-seg", String(cfg.duration)); v.setAttribute("data-preview-key", key);
-      v.src = BRIDGE + "/plex" + part.key + "#t=" + start.toFixed(2);
-      v.style.opacity = "0";
-      img.appendChild(v); MP.video = v;
-      v.addEventListener("loadedmetadata", function () { try { v.currentTime = start; } catch (e) {} });
-      v.addEventListener("canplay", function () {
+      var title = item.grandparentTitle || item.title || "Untitled";
+      var sub = item.type === "episode"
+        ? ((item.parentIndex != null ? "S" + item.parentIndex : "") + (item.index != null ? " \u00b7 E" + item.index : "") + (item.title ? " \u00b7 " + item.title : ""))
+        : (item.year ? String(item.year) : "");
+      $("#previewTitle").textContent = title;
+      $("#previewSub").textContent = sub;
+      v.onloadedmetadata = function () { try { v.currentTime = start; } catch (e) {} };
+      v.oncanplay = function () {
         if (seq !== MP.seq) return;
-        v.style.opacity = "1";
+        clearLoading();
+        if (!MP.open) {
+          MP.open = true;
+          $("#previewOverlay").hidden = false;
+          animateOpen(card, previewDest(card));
+          stopSpotlightForPreview();
+        }
         v.play().catch(function () { if (seq === MP.seq) { MP.failed[key] = 1; cancelPreview(); } });
-      });
-      v.addEventListener("timeupdate", function () {
+      };
+      v.ontimeupdate = function () {
         if (seq !== MP.seq) return;
         if (v.currentTime >= start + cfg.duration || v.currentTime < start - 1) { try { v.currentTime = start; } catch (e) {} }
-      });
-      v.addEventListener("error", function () { if (seq !== MP.seq) return; MP.failed[key] = 1; cancelPreview(); });
+      };
+      v.onerror = function () { if (seq !== MP.seq) return; MP.failed[key] = 1; cancelPreview(); };
+      v.src = BRIDGE + "/plex" + part.key + "#t=" + start.toFixed(2);
       v.load();
     }
     var it = deckItems[key];
     if (it) go(it);
-    else mdm(key).then(function (res) { if (res.status === "ok" && res.item) go(res.item); });
+    else mdm(key).then(function (res) { if (res.status === "ok" && res.item) go(res.item); else { if (seq === MP.seq) { MP.failed[key] = 1; clearLoading(); } } });
   }
+
   $("#content").addEventListener("pointerover", function (e) {
     if (!hoverCapable()) return;
     if (e.pointerType && e.pointerType !== "mouse") return;
     var card = e.target.closest ? e.target.closest(".deck-card") : null;
     if (!card) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
+    if (MP.open && MP.card === card) return;
     cancelPreview();
-    var cfg = motionCfg(); if (!cfg.enabled) return;
-    MP.timer = setTimeout(function () { startPreview(card); }, cfg.delay);
+    var cfg = motionCfg(); if (!cfg.enabled || !cfg.hoverEnabled) return;
+    MP.timer = setTimeout(function () { startPreview(card, "hover"); }, cfg.hoverDelay);
   });
   $("#content").addEventListener("pointerout", function (e) {
     var card = e.target.closest ? e.target.closest(".deck-card") : null;
     if (!card) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
-    cancelPreview();
+    if (MP.mode === "hover" && MP.card && MP.open) {
+      var r = MP.card.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    }
+    if (MP.mode === "hover") cancelPreview();
+    else { clearTimeout(MP.timer); MP.timer = null; clearLoading(); }
   });
-  $("#content").addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".deck-card")) cancelPreview(); }, true);
+  // touchscreen: three-second stationary long-press
+  $("#content").addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "touch") return;
+    var card = e.target.closest ? e.target.closest(".deck-card") : null;
+    if (!card) return;
+    var cfg = motionCfg(); if (!cfg.enabled || !cfg.touchEnabled) return;
+    if (MP.touchTimer) clearTimeout(MP.touchTimer);
+    MP.touch = { x: e.clientX, y: e.clientY, active: true, card: card };
+    MP.touchTimer = setTimeout(function () {
+      if (!MP.touch || !MP.touch.active) return;
+      MP.suppressClick = true;
+      setTimeout(function () { MP.suppressClick = false; }, 900);
+      startPreview(card, "touch");
+    }, cfg.touchDelay);
+  });
+  $("#content").addEventListener("pointermove", function (e) {
+    if (!MP.touch || !MP.touch.active || e.pointerType !== "touch") return;
+    if (Math.abs(e.clientX - MP.touch.x) > 12 || Math.abs(e.clientY - MP.touch.y) > 12) {
+      MP.touch.active = false; clearTimeout(MP.touchTimer); MP.touchTimer = null;
+      if (!MP.open) clearLoading();
+    }
+  });
+  function endTouch(e) {
+    if (!MP.touch) return;
+    MP.touch.active = false;
+    clearTimeout(MP.touchTimer); MP.touchTimer = null;
+    if (!MP.open) clearLoading();
+  }
+  $("#content").addEventListener("pointerup", endTouch, true);
+  $("#content").addEventListener("pointercancel", endTouch, true);
+  $("#content").addEventListener("click", function (e) {
+    if (MP.suppressClick) { MP.suppressClick = false; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  $("#content").addEventListener("contextmenu", function (e) {
+    if (e.target.closest && e.target.closest(".deck-card") && (MP.open || (MP.touch && MP.touch.active))) e.preventDefault();
+  }, true);
+  $("#previewClose").addEventListener("click", function (e) { e.stopPropagation(); cancelPreview(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && MP.open) cancelPreview(); });
+
 
 
   // ---- Navigation ----
@@ -2146,6 +2535,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     m.style.top = y + "px";
   }
   function openContextMenu(x, y, key, type) {
+    cancelPreview();
     var m = $("#ctxMenu");
     m.innerHTML = '<div class="state" style="padding:16px">…</div>';
     m.hidden = false;
@@ -2225,23 +2615,60 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       openContextMenu(r.left, r.bottom, more.getAttribute("data-key"), more.getAttribute("data-type"));
       return;
     }
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
     if (!b) return;
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("contextmenu", function (e) {
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
     if (!b) return;
     e.preventDefault();
     openContextMenu(e.clientX, e.clientY, b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " ") return;
-    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row") : null;
+    var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card") : null;
     if (!b || e.target.closest(".more")) return;
     e.preventDefault();
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
+
+  // R01.8B.2 carousel + episode navigation
+  $("#content").addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("[data-car-dir]") : null;
+    if (a) {
+      e.preventDefault();
+      var car = a.closest(".carousel"), t = car ? car.querySelector(".row-scroll") : null;
+      if (t) {
+        var step = Math.max(180, t.clientWidth * 0.85);
+        t.scrollBy({ left: (Number(a.getAttribute("data-car-dir")) || 1) * step, behavior: prefersReduced() ? "auto" : "smooth" });
+        setTimeout(updateCarousels, 450);
+      }
+      return;
+    }
+    var mo = e.target.closest ? e.target.closest("[data-more]") : null;
+    if (mo) { e.preventDefault(); openMore(mo.getAttribute("data-more")); return; }
+  });
+  $("#content").addEventListener("click", function (e) {
+    if (e.target.closest && e.target.closest(".more")) return;
+    var s = e.target.closest ? e.target.closest("[data-ep-series]") : null;
+    if (s) { e.preventDefault(); e.stopPropagation(); openDetail(s.getAttribute("data-ep-series"), "show"); return; }
+    var se = e.target.closest ? e.target.closest("[data-ep-season]") : null;
+    if (se) { e.preventDefault(); e.stopPropagation(); openDetail(se.getAttribute("data-ep-season"), "season", { showKey: se.getAttribute("data-show-key") || "", seasonIndex: se.getAttribute("data-season-index") }); return; }
+    var ep = e.target.closest ? e.target.closest("[data-ep-episode]") : null;
+    if (ep) { e.preventDefault(); e.stopPropagation(); openDetail(ep.getAttribute("data-ep-episode"), "episode", { showKey: ep.getAttribute("data-show-key") || "", seasonKey: ep.getAttribute("data-season-key") || "", seasonIndex: ep.getAttribute("data-season-index") }); return; }
+    var art = e.target.closest ? e.target.closest("[data-ep-open]") : null;
+    if (art) {
+      e.preventDefault(); e.stopPropagation();
+      var card = art.closest(".ep-card");
+      openDetail(art.getAttribute("data-ep-open"), "episode", card ? { showKey: card.getAttribute("data-show-key") || "", seasonKey: card.getAttribute("data-season-key") || "", seasonIndex: card.getAttribute("data-season-index") } : {});
+      return;
+    }
+  });
+  $("#content").addEventListener("scroll", function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains("row-scroll")) updateCarousels();
+  }, true);
+  window.addEventListener("resize", function () { updateCarousels(); });
 
   // Sidebar library context menu
   $("#libNav").addEventListener("contextmenu", function (e) {
@@ -2821,6 +3248,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (spotItems.length < 2) return;
     spotTimer = setInterval(function () {
+      if (MP.open) return;
       spotIdx = (spotIdx + 1) % spotItems.length;
       var el = $("#spot"); if (el) el.outerHTML = spotlightHtml(spotItems[spotIdx]);
     }, parseInt(prefs.spotlightInterval || 15000, 10) || 15000);
