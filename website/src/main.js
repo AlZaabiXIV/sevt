@@ -933,7 +933,7 @@
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
   function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=22", plexer: "apps/plexla.html?v=22", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=23", plexer: "apps/plexla.html?v=23", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) {
       if (id === "plexla" || id === "plexer") {
         try { sessionStorage.setItem("plexla.launch", JSON.stringify({ from: "sevt", at: Date.now() })); } catch (e) {}
@@ -1000,7 +1000,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=22", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=23", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';

@@ -280,3 +280,43 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-CAP | 20,000-item local retrieval cap | Documented | Discovery uses a bounded 120-item summary pool. |
 | OUT-COLL | Collections/playlists/media management | Deferred | 01.10. |
 | OUT-REAL-PLEX-WL | Genuine Plex Watchlist integration | Not implemented | PLEXLA Watchlist is profile-scoped account storage, not Plex's Watchlist. |
+
+## Revision 01.9 — Gate A: Unified Accounts, Secure Media Connection & Live Monitoring
+
+| ID | Feature | Revision | Implementation | Verification | Dependency |
+|----|---------|----------|----------------|--------------|------------|
+| GA-IDENTITY | SEVT Supabase UUID is the only PLEXLA identity; account chip shows SEVT name/avatar; no separate Plex profile/PIN/linking UI | 01.9A | Complete | Verified (UA01/02/05/06/12) | real Supabase = owner |
+| GA-BRIDGE | Bridge v2 verifies Supabase JWTs, enforces read-only media allowlist, never exposes Plex token, restricted CORS | 01.9A | Complete (code) | Mock-verified (SC03/04/06/09/10/11) | **not deployed** |
+| GA-DB | `media_state` migration (0003) with RLS per user, PK(user,server,key), indexes, grants | 01.9A | Complete (SQL) | SQL reviewed; mock table verified | **owner must apply** |
+| GA-STATE | Per-account playback position, watched state, queued next episode, last played; admin Plex history never used | 01.9A | Complete | Verified (VS01/02/09/10/17) | real Supabase/stream = owner |
+| GA-CW | Continue Watching built from account media_state, dedupe, queued next episode, resume offsets | 01.9A | Complete | Verified (VS01/02/06/07) | next-up = PARTIAL |
+| GA-EXCLUSIVE | SEVT launch marker + session required; direct URL restricted; generic blurred shell; no private media requested | 01.9A | Complete | Verified (EA01–EA09, EA12) | frontend gate; bridge auth authoritative |
+| GA-MONITOR | Live /health upstream verification; green/amber/red/checking; 10 s normal, 5 s recovery, 15–30 s backoff; diagnostics | 01.9A | Complete | Verified (LC01/02/04/06/07/09–13/15/17) | real server = owner |
+| GA-RECONNECT | Automatic recovery refreshes libraries/state without manual refresh, preserves account | 01.9A | Complete | Verified (LC09–12) | — |
+| GA-MIGRATE | Owner history import tool (`import-owner-history.mjs`), non-destructive, one account | 01.9A | Complete (tool) | Not executed | **owner action** |
+| GA-A1 | Larger CW, persistent/replacing preview, no X, audio toggle, universal TV cards | 01.9A.1 | **Reserved — not started** | — | owner authorization |
+
+### Outstanding after 01.9 Gate A
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-BRIDGE-DEPLOY | Deploy bridge v2 and configure SUPABASE_URL/ANON/PLEX_TOKEN/MEDIA_ACCESS | Owner action | Code delivered in `plexla/bridge/server.js`; current production bridge is v1 |
+| OUT-MIGRATION-0003 | Apply `0003_media_state.sql` | Owner action | Required before production media-state persistence |
+| OUT-HISTORY-IMPORT | Run owner history import | Owner action | `DRY_RUN=1` preview first |
+| OUT-HOME | Genuine per-user Plex Home isolation | Superseded | Replaced by SEVT media_state; native Plex watch-state isolation remains unverified |
+| OUT-PROD | Production Supabase/streaming/watch-state verification | Owner-dependent | Mock/browser only |
+| OUT-PROGRESS | VS03–VS05 progress/pause/resume test | Partial | Mechanism implemented; fixture playback seek not exercised |
+| OUT-VS18 | Concurrent media-state updates | Partial | PK/merge policy implemented; not load-tested |
+| OUT-MIGRATE-REAL | Actual owner Plex history import | Not run | Tool + instructions delivered |
+| OUT-A11Y | Physical touchscreen sign-in/restricted controls | Owner-dependent | Browser-emulated |
+
+## Reserved — Revision 01.9 Gate A.1 (approved, not started)
+
+| ID | Requirement | Status |
+|----|-------------|--------|
+| A1-CW01 | CW posters 192×288 / 172×258 / 156×234 / 136×204, 2:3 complete artwork | Reserved |
+| A1-MP01 | Preview persists after mouse leave until dismissal/replacement | Reserved |
+| A1-MP02 | Hover/long-press another poster replaces preview when ready; one active | Reserved |
+| A1-MP03 | Remove X; close on outside click/tap, poster selection, Escape, navigation | Reserved |
+| A1-MP04 | Speaker mute/unmute control, default muted, persisted/synced | Reserved |
+| A1-TV01 | Universal TV card navigation: series title; S·E + episode title as one link; movies unchanged | Reserved |

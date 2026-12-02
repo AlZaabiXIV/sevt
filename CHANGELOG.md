@@ -2,6 +2,18 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A — Unified Accounts, Secure Media Connection & Live Monitoring
+
+- PLEXLA now uses the authenticated SEVT Supabase account as its only identity; the ordinary Plex Home profile linking, switching, unlinking and PIN UI is removed. The header shows the SEVT account chip.
+- Added account-scoped `media_state` (migration 0003) for playback progress, watched state, queued next episodes, Continue Watching and recently played; the shared Plex library's private view state is no longer used for ordinary users.
+- Playback saves progress every ~10 seconds and on pause/stop/end; completion queues the next episode; Resume uses the account offset. Gate A no longer sends Plex progress/scrobble calls.
+- Bridge v2 validates Supabase JWTs, enforces a read-only media allowlist and CORS, and keeps the Plex admin token server-side. SQL migration, bridge env/deploy and owner-history import instructions are included.
+- Added exclusive SEVT launch gating: direct PLEXLA URLs without a valid SEVT launch context show a blurred generic "Exclusive to SEVT" interface; Open SEVT / Register / Sign In links use the existing flows.
+- Added the PLEXLA Live Connection Monitor: authenticated upstream `/health`, green Connected, amber Reconnecting, red Disconnected, checking state, 10 s normal / 5 s recovery / 15–30 s backoff, auto-refresh on recovery, outage banner, cached content and diagnostics (latency, last success/failure, retries, AutoSync independence).
+- Gate A.1 requirements (larger CW, persistent/replacing preview, no X, audio toggle, universal TV cards) are recorded as reserved and not started.
+- Cache versions: `main.js?v=43`, `apps/plexla.html?v=23`.
+- Verification: 58 executed Gate A checks, 0 FAIL (6 PARTIAL); mock bridge/DB/browser. Production bridge deployment, migration 0003, owner-history import and private-server tests remain owner-side.
+
 ## Revision 01.8C — Universal Contextual Menus & Smart Discovery
 
 - One centralized contextual-action registry now powers desktop right-click and touchscreen three-dot menus across posters, Continue Watching, episodes, seasons, lists, collection pages and detail pages.

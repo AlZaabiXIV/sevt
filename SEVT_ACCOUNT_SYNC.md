@@ -113,3 +113,11 @@ PLEXLA now participates in the same account architecture without creating a seco
 - `user_settings.data.plexla.profiles[<profileId>].watchlist` stores the profile-scoped PLEXLA Watchlist (`{ratingKey,type,title,thumb,year,rating,viewCount,viewOffset,leafCount,viewedLeafCount,addedAt}`). It is merged through the same debounced, revision-checked save path; duplicates are prevented by `type:ratingKey`. This is not the native Plex Watchlist.
 - `user_settings.data.plexla.account.discovery` stores discovery enablement, row visibility, watched/unwatched preference, media-type scope and Surprise scope. Discovery results are computed from the bounded homepage summary pool and are not persisted as media records.
 - Profile switching applies the target profile's watchlist after clearing discovery caches; unrelated SEVT/PLEXLA keys are preserved by the field-merge/CAS save.
+
+## 13. Unified media identity and media_state (Revision 01.9 Gate A)
+
+- **Identity**: the Supabase auth user UUID is the only PLEXLA identity. The separate Plex Home profile link/switch/PIN UI is removed from ordinary use; preferences are stored under `data.plexla.profiles[<sevt user uuid>]`, migrating the previous legacy profile block once (`legacyMigrated`).
+- **Media state**: playback progress, watched status, queued next episodes and last-played ordering live in `public.media_state` (migration `0003_media_state.sql`) keyed by `(user_id, server_id, rating_key)`, RLS `auth.uid() = user_id`. The shared Plex library's `viewCount`/`viewOffset` is treated as the server owner's private history and is **not** shown to ordinary SEVT users; account state is authoritative.
+- **Progress**: saved every ~10 s during playback and on pause/stop/end via a merge-upsert; failures remain pending locally and retry. Completion queues the next episode for Continue Watching. No Plex `/:/progress` or `/:/scrobble` calls are sent by PLEXLA Gate A playback.
+- **Preferences**: continue in `data.plexla` (account-wide and per-profile), saved through the existing debounced CAS path.
+- **Bridge**: v2 validates the Supabase bearer token server-side and proxies only a read-only media allowlist; the Plex admin token never reaches the browser. Deployment/migration/import remain owner actions.
