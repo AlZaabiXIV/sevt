@@ -932,13 +932,20 @@
   function openExternal(url, label) {
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
   }
+  function markPlexlaLaunch() {
+    var j = { from: "sevt", at: Date.now(), uid: currentUser ? currentUser.id : null };
+    try { localStorage.setItem("plexla.launch", JSON.stringify(j)); } catch (e) {}
+    try { sessionStorage.setItem("plexla.launch", JSON.stringify(j)); } catch (e) {}
+  }
+  function launchPlexla(url) {
+    markPlexlaLaunch();
+    location.href = url || "apps/plexla.html?v=24";
+  }
   function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=23", plexer: "apps/plexla.html?v=23", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=24", plexer: "apps/plexla.html?v=24", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) {
-      if (id === "plexla" || id === "plexer") {
-        try { sessionStorage.setItem("plexla.launch", JSON.stringify({ from: "sevt", at: Date.now() })); } catch (e) {}
-      }
-      location.href = map[id];
+      if (id === "plexla" || id === "plexer") launchPlexla(map[id]);
+      else location.href = map[id];
     } else toast("App not found: " + id);
   }
 
@@ -1000,7 +1007,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=23", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=24", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -1015,8 +1022,10 @@
       else logo = '<span class="media-logo plus">?</span>';
       b.innerHTML = logo + '<span class="media-name">' + esc(it.name) + '</span>';
       b.addEventListener("click", function () {
-        if (it.internal) location.href = it.internal;
-        else openExternal(it.url, it.name);
+        if (it.internal) {
+          if (/plexla\.html/.test(it.internal)) launchPlexla(it.internal);
+          else location.href = it.internal;
+        } else openExternal(it.url, it.name);
       });
       g.appendChild(b);
     });

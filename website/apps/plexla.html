@@ -3633,11 +3633,32 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var m = $("#profileModal"); if (m) m.hidden = true;
     renderHome();
   }
-  function launchAllowed() {
+  function launchValid(j, uid) {
+    return !!(j && j.from === "sevt" && (Date.now() - Number(j.at || 0)) < 12 * 3600 * 1000 && (!j.uid || !uid || String(j.uid) === String(uid)));
+  }
+  function markLaunchSession(uid) {
+    try { sessionStorage.setItem("plexla.session", JSON.stringify({ uid: String(uid || ""), at: Date.now() })); } catch (e) {}
+  }
+  function clearLaunchState() {
+    try { localStorage.removeItem("plexla.launch"); } catch (e) {}
+    try { sessionStorage.removeItem("plexla.launch"); } catch (e) {}
+    try { sessionStorage.removeItem("plexla.session"); } catch (e) {}
+  }
+  function consumeLaunch() {
+    var uid = MEDIA.sevtUser ? String(MEDIA.sevtUser.id) : "";
     try {
-      var j = JSON.parse(sessionStorage.getItem("plexla.launch") || "null");
-      return !!(j && j.from === "sevt" && (Date.now() - Number(j.at || 0)) < 12 * 3600 * 1000);
-    } catch (e) { return false; }
+      var ls = JSON.parse(localStorage.getItem("plexla.launch") || "null");
+      if (launchValid(ls, uid)) { localStorage.removeItem("plexla.launch"); markLaunchSession(uid); return true; }
+    } catch (e) {}
+    try {
+      var ss = JSON.parse(sessionStorage.getItem("plexla.launch") || "null");
+      if (launchValid(ss, uid)) { sessionStorage.removeItem("plexla.launch"); markLaunchSession(uid); return true; }
+    } catch (e) {}
+    try {
+      var ses = JSON.parse(sessionStorage.getItem("plexla.session") || "null");
+      if (ses && String(ses.uid) === String(uid) && (Date.now() - Number(ses.at || 0)) < 12 * 3600 * 1000) return true;
+    } catch (e) {}
+    return false;
   }
   function showRestricted(reason) {
     try { stopMonitor(); } catch (e) {}
@@ -3663,6 +3684,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     if (!u) {
       MEDIA.active = null; MSTATE.map = {}; MSTATE.loaded = false;
       mdmCache = {}; mdmChildCache = {}; discoveryCache = {}; state.homePool = [];
+      clearLaunchState();
       showRestricted("auth");
       return;
     }
@@ -3670,7 +3692,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       prefs.profileLink = null;
       mdmCache = {}; mdmChildCache = {}; discoveryCache = {}; state.homePool = [];
       MSTATE.map = {}; MSTATE.loaded = false;
-      if (launchAllowed()) boot(); else showRestricted("launch");
+      if (consumeLaunch()) boot(); else showRestricted("launch");
     }
   }
 
@@ -4261,7 +4283,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function boot() {
     MEDIA.sevtUser = readSevtSession();
     if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
-    if (!launchAllowed()) { showRestricted("launch"); return; }
+    if (!consumeLaunch()) { showRestricted("launch"); return; }
     hideRestricted();
     setConn("busy", "Checking connection…");
     pmde("/library/sections").then(function (res) {
