@@ -63,3 +63,46 @@ The quick tunnel URL changes on restart. For a fixed URL, create a free Cloudfla
 
 - `bridge/server.js` — proxy + token holder (run on media PC)
 - `bridge/token.txt` — your Plex token (secret; never share)
+
+---
+
+## Bridge v2 — authenticated multi-user deployment (Revision 01.9 Gate A)
+
+Bridge v1 forwarded a single administrator token to every caller. Bridge v2 keeps the token server-side but **requires a valid Supabase access token** on every media/health request, verifies it with the project anon key, optionally enforces a user allowlist, and proxies only a read-only media allowlist.
+
+### Required environment (PowerShell example)
+
+```powershell
+$env:PLEX_URL="http://192.168.0.165:32400"
+$env:PLEX_TOKEN="<plex admin token — never commit>"
+$env:SUPABASE_URL="https://hambdrilihbarknynxic.supabase.co"
+$env:SUPABASE_ANON="<public anon key>"
+$env:SEVT_ORIGIN="https://alzaabixiv.github.io"
+# Optional: comma-separated SEVT user UUIDs; default "all" = any registered SEVT user
+$env:MEDIA_ACCESS="all"
+node server.js
+```
+
+`token.txt` may still hold the Plex token instead of `PLEX_TOKEN`. Never place the token, service-role key or `.env` in `website/` or any GitHub Pages asset.
+
+### Health endpoint
+
+`GET /health` requires `Authorization: Bearer <supabase access token>` and returns:
+
+```json
+{ "ok": true, "upstream": "online", "latencyMs": 42, "auth": "ok", "bridge": "ok" }
+```
+
+`upstream` is `offline` when Plex itself is down even if the bridge process is running. No token is returned.
+
+### Database
+
+Apply `supabase/migrations/0003_media_state.sql` after `0002_account_sync.sql`. It adds `public.media_state` with RLS restricted to `auth.uid() = user_id`, a composite primary key `(user_id, server_id, rating_key)`, recent-play and watched indexes, and grants for authenticated users.
+
+### Owner history import (one-time, non-destructive)
+
+Run `plexla/scripts/import-owner-history.mjs` locally with `PLEX_URL`, `PLEX_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SEVT_USER_ID` and optionally `DRY_RUN=1`. It imports only the owner's viewCount/viewOffset into that one SEVT account and never deletes Plex data. Subsequent activity in the original Plex app does not automatically synchronize back (no bidirectional claim).
+
+### Cloudflare Tunnel
+
+Keep the existing tunnel pointing at the bridge port. The tunnel URL is public, but unauthenticated requests now receive 401 and non-allowlisted paths 403.
