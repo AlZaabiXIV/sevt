@@ -563,6 +563,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     <button class="nav-item" data-nav="shows">
       <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14"/></svg>TV Shows
     </button>
+    <button class="nav-item" data-nav="watchlist">
+      <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Watchlist
+    </button>
     <div class="side-head">Your Media</div>
     <div id="libNav"></div>
     <div class="side-foot">
@@ -2303,6 +2306,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var host = $("#detailOverlay .mp-actions");
       if (host) { var ml = document.createElement("button"); ml.className = "btn"; ml.id = "moreLikeBtn"; ml.textContent = "More Like This"; ml.addEventListener("click", function (e) { e.stopPropagation(); openMoreLikeThis(it); }); host.appendChild(ml); }
     }
+    if (it.type === "movie" || it.type === "show") {
+      var whost = $("#detailOverlay .mp-actions");
+      if (whost) { var wb = document.createElement("button"); wb.className = "btn wl-btn"; wb.id = "wlDetailBtn"; wb.textContent = inWatchlist(it) ? "Remove from Watchlist" : "Add to Watchlist"; wb.addEventListener("click", function (e) { e.stopPropagation(); toggleWatchlist(it); }); whost.appendChild(wb); }
+    }
     $$("#detailOverlay [data-rm]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var box = btn.closest("[data-ov]"); if (!box) return;
@@ -2924,6 +2931,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     { id: "watch", group: 3, types: ["movie", "episode", "show", "season"], icon: "\u2713", label: function (it) { return isFullyWatched(it) ? "Mark as unwatched" : "Mark as watched"; }, run: function (it) { return toggleWatched(it); } },
     { id: "cast", group: 4, types: ["movie", "show", "episode"], icon: "\u263a", silent: true, label: "Browse cast", avail: function (it) { return peopleOf(it, "Role").length > 0; }, run: function (it) { var p = peopleOf(it, "Role")[0]; openPerson(p.name, p.role, p.thumb); } },
     { id: "director", group: 4, types: ["movie", "show", "episode"], icon: "\u25ce", silent: true, label: "More from director", avail: function (it) { return peopleOf(it, "Director").length > 0; }, run: function (it) { var p = peopleOf(it, "Director")[0]; openPerson(p.name, "Director", p.thumb); } },
+    { id: "watchlist", group: 3, types: ["movie", "show"], icon: "+", label: function (it) { return inWatchlist(it) ? "Remove from Watchlist" : "Add to Watchlist"; }, run: function (it) { return toggleWatchlist(it); } },
     { id: "morelike", group: 4, types: ["movie", "show"], icon: "~", silent: true, label: "More Like This", avail: function () { return discoveryOn() && discoveryCfg().moreLike; }, run: function (it) { openMoreLikeThis(it); } },
     { id: "edit", group: 5, types: ["movie", "show"], icon: "\u270e", silent: true, label: "Edit metadata\u2026", run: function (it) { openEditModal(it); } }
   ];
