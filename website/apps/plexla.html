@@ -174,6 +174,27 @@ select.input option{background:var(--bg2);color:var(--text)}
 .test-result.ok{color:#3ecf8e}
 .test-result.err{color:#e85d5d}
 
+
+.account-chip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:0 10px;height:40px;flex:none;max-width:220px}
+.account-chip .pav{width:26px;height:26px;border-radius:50%;overflow:hidden;background:#2d3237;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;color:var(--accent);flex:none}
+.account-chip .pname{font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.account-chip .pname{display:none}}
+.conn.warn{color:#e0b33a}.conn.warn::before{background:#e0b33a}
+.offline-banner{display:flex;align-items:center;gap:10px;background:#3a2a12;border-bottom:1px solid #5a431a;color:#f0c66a;font-size:.82rem;padding:8px 24px}
+.offline-banner button{background:transparent;border:1px solid #8a6a2a;border-radius:6px;color:#f0c66a;padding:4px 10px;cursor:pointer}
+.restricted{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.restricted[hidden]{display:none!important}
+.restricted-bg{position:absolute;inset:0;background:radial-gradient(1200px 600px at 20% 10%,#2a210f 0%,transparent 60%),radial-gradient(900px 500px at 90% 80%,#16202a 0%,transparent 55%),#0c0e10;filter:blur(3px);transform:scale(1.04)}
+.restricted-bg::before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:64px 64px;opacity:.5}
+.restricted-card{position:relative;z-index:2;width:100%;max-width:460px;background:#14171b;border:1px solid var(--border);border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 30px 90px rgba(0,0,0,.7)}
+.restricted-card img{height:46px;width:auto;margin:0 auto 14px;display:block}
+.restricted-card .lock{width:54px;height:54px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:1.4rem}
+.restricted-card h2{font-size:1.35rem;margin-bottom:8px}
+.restricted-card p{color:var(--muted);font-size:.9rem;line-height:1.55;margin-bottom:18px}
+.restricted-card .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.restricted-card .acts a{text-decoration:none}
+.restricted-card .powered{margin-top:16px;font-size:.7rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+
 /* R01.8C: universal contextual menu */
 .ctx-menu{position:fixed;z-index:80;background:#1e2227;border:1px solid var(--border);border-radius:10px;min-width:236px;max-width:280px;max-height:calc(100vh - 16px);overflow-y:auto;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 .ctx-menu .ctx-title{padding:8px 10px 6px;border-bottom:1px solid var(--border);margin-bottom:5px}
@@ -588,13 +609,29 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
       <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
-      <button class="profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false" title="Media profile">
-        <span class="pav" id="profileAvatar">?</span>
-        <span class="pname" id="profileName">Profile</span>
-        <span class="pchev">▾</span>
-      </button>
+      <div class="account-chip" id="accountChip" title="Signed in to SEVT">
+        <span class="pav" id="accountAvatar">?</span>
+        <span class="pname" id="accountName">Guest</span>
+      </div>
     </header>
+    <div class="offline-banner" id="offlineBanner" hidden><span>⚠ Plex Library is offline. Showing cached content; playback and refresh are unavailable.</span><button id="offlineRetry">Retry</button></div>
     <div class="content" id="content"></div>
+  </div>
+</div>
+
+<div class="restricted" id="restrictedOverlay" hidden>
+  <div class="restricted-bg"></div>
+  <div class="restricted-card">
+    <img src="../assets/branding/plexla/plexla-logo-header.png" alt="PLEXLA">
+    <div class="lock">🔒</div>
+    <h2>Exclusive to SEVT</h2>
+    <p>PLEXLA is exclusively available through SEVT. Please register or sign into your SEVT account and open PLEXLA from the Media section to access your personalized media experience.</p>
+    <div class="acts">
+      <a class="btn primary" href="https://alzaabixiv.github.io/sevt/">Open SEVT</a>
+      <a class="btn" href="https://alzaabixiv.github.io/sevt/?auth=signup">Register</a>
+      <a class="btn" href="https://alzaabixiv.github.io/sevt/?auth=signin">Sign In</a>
+    </div>
+    <div class="powered">Powered by SEVT</div>
   </div>
 </div>
 
@@ -3217,7 +3254,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       var s = JSON.parse(raw);
       var u = s && (s.user || s.currentSession && s.currentSession.user);
       if (!u || !u.id) return null;
-      return { id: u.id, email: u.email || (u.user_metadata && u.user_metadata.email) || "", accessToken: (s.access_token || (s.currentSession && s.currentSession.access_token)) || "" };
+      return { id: u.id, email: u.email || (u.user_metadata && u.user_metadata.email) || "", meta: u.user_metadata || {}, accessToken: (s.access_token || (s.currentSession && s.currentSession.access_token)) || "" };
     } catch (e) { return null; }
   }
   function cloudEndpoint() { try { return localStorage.getItem("plexla.cloud.endpoint") || SUPABASE_URL; } catch (e) { return SUPABASE_URL; } }
@@ -3329,76 +3366,60 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     return true;
   }
 
-  function loadMediaProfiles() {
-    return fetch(BRIDGE + "/health", { headers: { Accept: "application/json" } })
-      .then(function (r) { return r.json(); }).catch(function () { return {}; })
-      .then(function (h) {
-        MEDIA.homeSupported = !!(h && h.home);
-        if (!MEDIA.homeSupported) {
-          MEDIA.provider = "server";
-          return [{ id: "server", name: (prefs.lastGood && prefs.lastGood.name) || "Server profile", thumb: "", pin: false, admin: true, restricted: false, fallback: true }];
-        }
-        return pmde("/home/users").then(function (res) {
-          var d = (res.status === "ok" && res.data) || {};
-          var arr = d.users || (d.MediaContainer && (d.MediaContainer.User || d.MediaContainer.users)) || (Array.isArray(d) ? d : []);
-          if (!Array.isArray(arr) || !arr.length) {
-            MEDIA.provider = "server";
-            return [{ id: "server", name: (prefs.lastGood && prefs.lastGood.name) || "Server profile", thumb: "", pin: false, admin: true, restricted: false, fallback: true }];
-          }
-          MEDIA.provider = "plexhome";
-          return arr.map(function (u) {
-            return { id: String(u.id || u.uuid || u.title), name: u.title || u.username || "Profile", thumb: u.thumb || "",
-              pin: !!(u.protected || u.pin || u.protected === "1"), admin: !!(u.admin || u.isAdmin), restricted: !!u.restricted };
-          });
-        });
-      });
+  function displayName() {
+    var u = MEDIA.sevtUser; if (!u) return "Guest";
+    var m = u.meta || {};
+    return m.username || m.display_name || m.full_name || (u.email ? u.email.split("@")[0] : "SEVT user");
   }
-  function resolveActiveProfile() {
-    var link = prefs.profileLink;
-    if (MEDIA.sevtUser && link && String(link.sevtUserId) === String(MEDIA.sevtUser.id)) {
-      var p = MEDIA.profiles.find(function (x) { return String(x.id) === String(link.profileId); });
-      if (p) { MEDIA.active = p; return "restored"; }
+  function migrateLegacyPrefs() {
+    prefs.profilePrefs = prefs.profilePrefs || {};
+    var uid = String(MEDIA.sevtUser.id);
+    if (!prefs.profilePrefs[uid]) {
+      var oldId = prefs.profileLink && prefs.profileLink.profileId;
+      var src = prefs.profilePrefs[oldId] || prefs.profilePrefs["1"] || prefs.profilePrefs["server"] || prefs.profilePrefs["default"];
+      prefs.profilePrefs[uid] = src ? JSON.parse(JSON.stringify(src)) : { pinned: [], libPrefs: {}, libView: "grid", watchlist: [] };
     }
-    if (MEDIA.profiles.length === 1) { MEDIA.active = MEDIA.profiles[0]; return "single"; }
-    MEDIA.active = null; return "choose";
+    prefs.profileLink = null;
+    savePrefsLocal();
   }
+  function loadMediaProfiles() {
+    if (!MEDIA.sevtUser) return Promise.resolve([]);
+    MEDIA.provider = "sevt";
+    return Promise.resolve([{ id: String(MEDIA.sevtUser.id), name: displayName(), thumb: (MEDIA.sevtUser.meta && MEDIA.sevtUser.meta.avatar) || "", pin: false, admin: false }]);
+  }
+  function resolveActiveProfile() { MEDIA.active = MEDIA.profiles[0] || null; return MEDIA.active ? "restored" : "guest"; }
   function initMediaAccount() {
     MEDIA.sevtUser = readSevtSession();
+    if (!MEDIA.sevtUser) { cloudReady = false; updateProfileUI(); return Promise.resolve("guest"); }
+    migrateLegacyPrefs();
     return loadMediaProfiles().then(function (profiles) {
       MEDIA.profiles = profiles;
-      var how = resolveActiveProfile();
+      resolveActiveProfile();
       applyProfilePrefs();
       updateProfileUI();
-      if (!MEDIA.sevtUser) { cloudReady = true; return how; }
       return cloudLoad().then(function (res) {
         if (res.status === "ok" && res.data) {
           applyCloudPlexla(res.data);
-          how = resolveActiveProfile();
+          resolveActiveProfile();
           applyProfilePrefs();
           updateProfileUI();
           savePrefsLocal();
-        }
-        else if (res.status === "empty") { prefs.cloudSeeded = true; savePrefsLocal(); }
+        } else if (res.status === "empty") { prefs.cloudSeeded = true; savePrefsLocal(); }
         else if (res.status === "auth") MEDIA.sessionInvalid = true;
         cloudReady = true;
-        if (MEDIA.active && how !== "restored") {
-          prefs.profileLink = { sevtUserId: MEDIA.sevtUser.id, profileId: MEDIA.active.id, profileName: MEDIA.active.name, at: Date.now() };
-          savePrefs();
-        }
         updateProfileUI();
-        if (how === "choose" && profiles.length > 1) showProfileModal(true);
-        return how;
+        return "restored";
       });
     });
   }
-
   function updateProfileUI() {
-    var av = $("#profileAvatar"), nm = $("#profileName");
+    var av = $("#accountAvatar"), nm = $("#accountName");
     if (!av || !nm) return;
-    var p = MEDIA.active;
-    nm.textContent = p ? p.name : (MEDIA.sevtUser ? "Choose profile" : "Guest");
-    av.innerHTML = p && p.thumb ? '<img src="' + esc(img(p.thumb)) + '" alt="">' : esc(p ? String(p.name).charAt(0).toUpperCase() : "?");
-    var b = $("#profileBtn"); if (b) b.title = "Media profile" + (MEDIA.sevtUser ? " · " + (MEDIA.sevtUser.email || MEDIA.sevtUser.id) : "");
+    var name = MEDIA.sevtUser ? displayName() : "Guest";
+    nm.textContent = name;
+    var thumb = MEDIA.sevtUser && MEDIA.sevtUser.meta && MEDIA.sevtUser.meta.avatar;
+    av.innerHTML = thumb ? '<img src="' + esc(thumb) + '" alt="">' : esc(String(name).charAt(0).toUpperCase());
+    var chip = $("#accountChip"); if (chip) chip.title = MEDIA.sevtUser ? ("Signed in to SEVT · " + (MEDIA.sevtUser.email || MEDIA.sevtUser.id)) : "Not signed in to SEVT";
   }
   function showProfileModal(first) {
     var m = $("#profileModal"); if (!m) return;
@@ -3535,7 +3556,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       });
     });
   }
-  $("#profileBtn").addEventListener("click", function (e) {
+  var profileBtnEl = $("#profileBtn");
+  if (profileBtnEl) profileBtnEl.addEventListener("click", function (e) {
     e.stopPropagation();
     var m = $("#profileMenu");
     if (!m.hidden) { m.hidden = true; return; }
