@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-const SITE='https://alzaabixiv.github.io/sevt', PLEXLA=SITE+'/apps/plexla.html?v=27';
+const SITE='https://alzaabixiv.github.io/sevt', PLEXLA=SITE+'/apps/plexla.html?v=28';
 const SBKEY='sb-hambdrilihbarknynxic-auth-token';
 const SESSION=JSON.stringify({access_token:'fake',refresh_token:'r',user:{id:'u1',email:'owner@example.com',user_metadata:{username:'Sinistero'}}});
 const CHROME='C:/Program Files/Google/Chrome/Application/chrome.exe', PORT=9384, dir=path.join(process.cwd(),'.vglive');
@@ -22,7 +22,7 @@ const R=[];function log(i,ok,e){R.push({id:i,s:ok?'PASS':'FAIL',e});console.log(
  await send('Emulation.setDeviceMetricsOverride',{width:1180,height:919,deviceScaleFactor:1,mobile:false});
  await nav(SITE+'/index.html',2500);
  const ver=await ev(`(function(){var s=document.querySelector('script[src*="main.js"]');return s?s.src:null;})()`);
- log('DR03 Live SEVT loads v47',/main\.js\?v=47/.test(ver||''),String(ver));
+ log('DR03 Live SEVT loads v48',/main\.js\?v=48/.test(ver||''),String(ver));
  await ev(`localStorage.setItem(${JSON.stringify(SBKEY)},${JSON.stringify(SESSION)});localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}));localStorage.removeItem('plexla.connector.dev');localStorage.removeItem('plexla.bridge')`);
  await nav(PLEXLA,6000);
  const cfg=await ev(`window.SEVT_CONNECTOR_CONFIG?window.SEVT_CONNECTOR_CONFIG.endpoint:null`);

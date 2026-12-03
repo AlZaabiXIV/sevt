@@ -942,10 +942,10 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=27";
+    location.href = url || "apps/plexla.html?v=28";
   }
   function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=27", plexer: "apps/plexla.html?v=27", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=28", plexer: "apps/plexla.html?v=28", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) {
       if (id === "plexla" || id === "plexer") launchPlexla(map[id]);
       else location.href = map[id];
@@ -1010,7 +1010,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=27", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=28", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -1643,7 +1643,9 @@
         }
       } else {
         aiCfg.backend = false;
+        if (!aiCfg.apiKey) aiCfg.hasKey = false;
       }
+      save(LS_AI, aiCfg);
       return r;
     }).catch(function () { aiCfg.backend = false; return null; });
   }
@@ -1986,10 +1988,13 @@
     var pr = aiCfg.provider || "openai";
     var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
     var configured = !!(aiCfg.hasKey || aiCfg.apiKey);
-    var statusText = aiCfg.hasKey ? "Configured on your SEVT account" : (aiCfg.apiKey ? "Device-only (not synced)" : "Not configured");
-    var note = aiCfg.backend
+    var secure = !!(aiCfg.backend && aiCfg.hasKey);
+    var statusText = secure ? "Configured on your SEVT account" : (aiCfg.apiKey ? "Device-only (not synced)" : "Not configured");
+    var note = secure
       ? "Your key is stored encrypted on the SEVT backend and is available on devices signed into this account. The raw key is never shown again."
-      : "Secure account storage is not deployed. A key entered here is saved on this device only and will not follow you to another device.";
+      : (aiCfg.backend
+        ? "A device-only key is present. Save a new key here to store it securely on your account and make it available on other devices."
+        : "Secure account storage is not deployed. A key entered here is saved on this device only and will not follow you to another device.");
     d.innerHTML = '<div class="panel">' + sh("AI Assistant") +
       '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
       '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +

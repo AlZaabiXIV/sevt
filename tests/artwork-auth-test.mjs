@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9492, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=27';
+const MOCK = 9492, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=28';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const SBKEY = 'sb-hambdrilihbarknynxic-auth-token';
 const SESSION = JSON.stringify({ access_token: 'good1', refresh_token: 'r', user: { id: 'u1', email: 'o@example.com', user_metadata: { username: 'Sinistero' } } });
