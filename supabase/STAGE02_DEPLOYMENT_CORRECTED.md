@@ -198,6 +198,11 @@ Do not ask for the API key in chat. Do not remove the owner’s working credenti
 - Provider base URLs are fixed (`openai`, `deepseek`, `anthropic`, `gemini`); custom provider
   keys cannot be stored by this backend and remain device-only in the frontend. This is a
   documented limitation, not a silent failure.
+- Gemini uses the `x-goog-api-key` request header; its key is not placed in the URL.
+- Provider calls set `redirect: "error"` and `credentials: "omit"`; provider error bodies are
+  not relayed — only a generic provider-error status/message is returned.
+- The Anthropic browser-only header (`anthropic-dangerous-direct-browser-access`) is removed
+  from server-to-server requests.
 - Changing provider with an empty key is rejected; empty replacement preserves the existing
   provider credential.
 - Missing/invalid encryption key fails closed; provider errors are sanitized.

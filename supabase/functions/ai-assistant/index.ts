@@ -16,12 +16,15 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const ENC_HEX = (Deno.env.get("AI_ENCRYPTION_KEY") || "").trim();
 const SEVT_ORIGIN = (Deno.env.get("SEVT_ORIGIN") || "https://alzaabixiv.github.io").replace(/\/+$/, "");
 
-const PROVIDERS: Record<string, string> = {
+const PROVIDERS: Readonly<Record<string, string>> = Object.freeze({
   openai: "https://api.openai.com/v1",
   deepseek: "https://api.deepseek.com/v1",
   anthropic: "https://api.anthropic.com",
   gemini: "https://generativelanguage.googleapis.com/v1beta",
-};
+});
+function providerBase(name: string): string | null {
+  return Object.prototype.hasOwnProperty.call(PROVIDERS, name) ? PROVIDERS[name] : null;
+}
 
 function cors(origin: string): Record<string, string> {
   const ok = origin === SEVT_ORIGIN || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
@@ -30,6 +33,7 @@ function cors(origin: string): Record<string, string> {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "600",
     "Vary": "Origin",
   };
 }
@@ -72,13 +76,9 @@ function rateOk(uid: string) {
   arr.push(now); RATE.set(uid, arr); return true;
 }
 
-function sanitizeProviderError(status: number, text: string) {
-  var cleaned = String(text)
-    .replace(/(sk-|xai-)[A-Za-z0-9_-]+/g, "[redacted]")
-    .replace(/(api_key|apikey|key|token|authorization)=([^&\s"']+)/gi, "$1=[redacted]")
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [redacted]")
-    .slice(0, 400);
-  return { error: "provider_error", status, message: cleaned };
+function providerError(status: number) {
+  // Never relay upstream bodies: they can contain request echoes or credentials.
+  return { error: "provider_error", status, message: "The AI provider rejected the request." };
 }
 
 serve(async (req) => {
@@ -87,11 +87,11 @@ serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
   if (!SUPABASE_URL || !ANON || !SERVICE) return json(503, { error: "backend not configured" }, origin);
 
-  const auth = req.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const authMatch = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+  const token = authMatch ? authMatch[1].trim() : "";
   if (!token) return json(401, { error: "authentication required" }, origin);
 
-  const anon = createClient(SUPABASE_URL, ANON, { auth: { persistSession: false } });
+  const anon = createClient(SUPABASE_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   const { data: userData, error: userErr } = await anon.auth.getUser(token);
   const user = userData && userData.user;
   if (userErr || !user || !user.id) return json(401, { error: "invalid authentication" }, origin);
@@ -123,7 +123,7 @@ serve(async (req) => {
     const model = String(body.model || "").slice(0, 120);
     const baseUrl = String(body.baseUrl || "").replace(/\/+$/, "");
     const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
-    if (!PROVIDERS[provider]) return json(400, { error: "provider not supported for secure storage" }, origin);
+    if (!providerBase(provider)) return json(400, { error: "provider not supported for secure storage" }, origin);
     if (!model) return json(400, { error: "model required" }, origin);
     if (apiKey && apiKey.length > 4096) return json(400, { error: "credential too long" }, origin);
 
@@ -156,7 +156,7 @@ serve(async (req) => {
     const { data, error } = await admin.from("ai_credentials").select("*").eq("user_id", user.id).maybeSingle();
     if (error || !data) return json(404, { error: "credential not configured" }, origin);
     const provider = String(data.provider || "");
-    const base = PROVIDERS[provider];
+    const base = providerBase(provider);
     if (!base) return json(400, { error: "provider not supported" }, origin);
     if (!ENC_HEX) return json(503, { error: "credential backend not configured" }, origin);
     let key: string;
@@ -168,26 +168,24 @@ serve(async (req) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
-      let url = "", headers: Record<string, string> = { "Content-Type": "application/json" }, init: RequestInit;
+      let url = "", headers: Record<string, string> = { "Content-Type": "application/json", "Accept": "application/json" }, init: RequestInit;
       if (provider === "openai" || provider === "deepseek") {
         url = base + "/chat/completions";
         headers.Authorization = "Bearer " + key;
-        init = { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal };
       } else if (provider === "anthropic") {
         url = base + "/v1/messages";
         headers["x-api-key"] = key;
         headers["anthropic-version"] = "2023-06-01";
-        headers["anthropic-dangerous-direct-browser-access"] = "true";
-        init = { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal };
       } else if (provider === "gemini") {
-        url = base + "/models/" + encodeURIComponent(String(data.model || body.model || "")) + ":generateContent?key=" + encodeURIComponent(key);
-        init = { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal };
+        url = base + "/models/" + encodeURIComponent(String(data.model || body.model || "")) + ":generateContent";
+        headers["x-goog-api-key"] = key;
       } else {
         return json(400, { error: "provider not supported" }, origin);
       }
+      init = { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal, redirect: "error", credentials: "omit" };
       const r = await fetch(url, init);
       const text = await r.text();
-      if (!r.ok) return json(502, sanitizeProviderError(r.status, text), origin);
+      if (!r.ok) return json(502, providerError(r.status), origin);
       return new Response(text, { status: 200, headers: { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" } });
     } catch (e) {
       return json(504, { error: "provider timeout or network failure" }, origin);
