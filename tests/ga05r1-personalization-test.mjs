@@ -255,7 +255,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
 
  // PLEXLA personalized name
  await ev(`localStorage.setItem('sevt.siniPersona',JSON.stringify({name:'Sin',aliases:[],prefix:'hey'}));localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
- await nav(SITE+'/apps/plexla.html?v=32',2600);
+ await nav(SITE+'/apps/plexla.html?v=33',2600);
  const plexName=await ev(`(function(){var b=document.querySelector('#siniPlexBtn span:last-child');return b?b.textContent:'';})()`);
  log('SY04 PLEXLA custom name',plexName==='Sin','name='+plexName);
  await shot('ga05r1-plexla-name-1180x919');

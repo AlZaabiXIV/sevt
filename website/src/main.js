@@ -1128,13 +1128,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=32";
+    location.href = url || "apps/plexla.html?v=33";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=32", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=33", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -1640,7 +1640,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=32&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=33&sini=1"; }, 260);
     return true;
   }
 
@@ -1730,7 +1730,15 @@
       " · install " + (dg.install ? "yes" : "no") + " · language " + esc(dg.lang || "en-US") +
       " · model " + esc(dg.model || "unknown") + " · permission " + esc(dg.permission || "unknown") +
       " · state " + esc(dg.runtime || st.state) + (dg.lastError ? " · last error: " + esc(dg.lastError) : "");
-    return '<div class="field"><label>Enable “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
+    var eng = HS ? HS.getEngine() : { pref: "auto", active: "", centralUrl: "", consent: false };
+    var engOpts = [["auto","Automatic — best available"],["native","Native browser recognition"],["embedded","SEVT Embedded Recognition"],["central","Central Speech Server"]].map(function (x) {
+      return '<option value="' + x[0] + '"' + (eng.pref === x[0] ? " selected" : "") + '>' + x[1] + '</option>';
+    }).join("");
+    return '<div class="field"><label>Speech Recognition Engine</label><select class="input" id="engPref">' + engOpts + '</select>' +
+      '<div class="sini-test" id="engActive">Preferred: ' + esc(eng.pref) + ' · Active: ' + esc(eng.active || "none") + '</div></div>' +
+      '<div class="field"><label>Central speech server address</label><input class="input" id="centralUrl" placeholder="https://plexla-sinistero.duckdns.org/speech" value="' + esc(eng.centralUrl || "") + '"></div>' +
+      '<div class="field"><label>Remote microphone consent</label><label class="sini-test" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="centralConsent"' + (eng.consent ? " checked" : "") + '> <span>Allow this device to send microphone audio to my private speech server for wake detection. Requires a network connection; the server does not retain ambient audio. Off by default.</span></label></div>' +
+      '<div class="field"><label>Enable “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
         (canInstall ? '<button class="btn" id="hfInstall">Install speech recognition model</button>' : '') +
         (st.state === "FAILED" || st.state === "UNSUPPORTED" ? '<button class="btn" id="hfRetry">Retry initialization</button>' : '') +
         (/CHECKING|INSTALLING|REQUESTING_PERMISSION|INITIALIZING|VERIFYING|DOWNLOADING/.test(st.state) ? '<button class="btn" id="hfCancel">Cancel</button>' : '') +
@@ -1752,6 +1760,7 @@
   function siniHandsInit() {
     if (!window.SiniHandsFree) return;
     window.SiniHandsFree.init({
+      getToken: function () { return siniToken(); },
       playSound: function (kind) { siniAudioEnsure(); siniAudioPlay(kind); },
       onState: siniHandsState,
       onCommand: function (text, done) {
@@ -2195,7 +2204,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=32", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=33", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -3367,6 +3376,13 @@
     if (window.SiniHandsFree) {
       var HS = window.SiniHandsFree;
       var refreshSoon = function (ms) { setTimeout(function () { renderSettingsContent(); if (HS.getPrefs().enabled) saveSettings(); }, ms || 700); };
+      if ($("#engPref")) $("#engPref").addEventListener("change", function () { HS.setEngine(this.value, ($("#centralUrl") || {}).value); saveSettings(); renderSettingsContent(); });
+      if ($("#centralUrl")) $("#centralUrl").addEventListener("change", function () { HS.setEngine(($("#engPref") || {}).value || "auto", this.value); saveSettings(); renderSettingsContent(); });
+      if ($("#centralConsent")) $("#centralConsent").addEventListener("change", function () {
+        HS.setCentralConsent(this.checked);
+        if (!this.checked && HS.getEngine().active === "central") HS.setPrefs({ enabled: false });
+        saveSettings(); renderSettingsContent();
+      });
       $("#hfOn").addEventListener("click", function () {
         HS.setPrefs({ enabled: true });
         toast("Checking device capabilities…");

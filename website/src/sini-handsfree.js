@@ -14,7 +14,7 @@
   var SR = global.SpeechRecognition || global.webkitSpeechRecognition;
   var KEY = "sevt.siniHands", PKEY = "sevt.siniPersona";
   var LANGS = ["en-US"];
-  var DEFAULTS = { enabled: false, continuous: true, timeout: 15 };
+  var DEFAULTS = { enabled: false, continuous: true, timeout: 15, engine: "auto", centralUrl: "" };
   var VALID = [5, 10, 15, 20, 25, 30, 60, 120];
   var state = "OFF", convActive = false, prefs = loadPrefs(), persona = loadPersona();
   var rec = null, running = false, stopping = false, fatal = false, busy = false, desired = false;
@@ -22,6 +22,8 @@
   var opts = {}, cap = { api: false, available: false, install: false, supported: false, model: "", reason: "Not initialized", policy: "" };
   var testUntil = 0, testActive = false, restarts = [], backoffTimer = null, submitToken = 0, gen = 0;
   var lastError = "", lastDetail = "", installBusy = false, diag = {};
+  var activeEngine = "", central = { ws: null, stream: null, ctx: null, node: null, retries: 0, timer: null };
+  var EMBEDDED_SCRIPT = "vendor/vosk/vosk.js", EMBEDDED_MODEL = "speech-models/vosk-model-small-en-us-0.15.tar.gz";
 
   var LABELS = {
     OFF: "Wake word off",
@@ -108,11 +110,15 @@
       return {
         enabled: !!j.enabled,
         continuous: j.continuous !== false,
-        timeout: VALID.indexOf(Number(j.timeout)) !== -1 ? Number(j.timeout) : DEFAULTS.timeout
+        timeout: VALID.indexOf(Number(j.timeout)) !== -1 ? Number(j.timeout) : DEFAULTS.timeout,
+        engine: ["auto", "native", "embedded", "central"].indexOf(String(j.engine)) !== -1 ? String(j.engine) : "auto",
+        centralUrl: String(j.centralUrl || "").replace(/\/+$/, "")
       };
-    } catch (e) { return { enabled: false, continuous: true, timeout: 15 }; }
+    } catch (e) { return { enabled: false, continuous: true, timeout: 15, engine: "auto", centralUrl: "" }; }
   }
   function savePrefs() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
+  function centralConsent() { try { return localStorage.getItem("sevt.siniCentralConsent") === "1"; } catch (e) { return false; } }
+  function setCentralConsent(on) { try { localStorage.setItem("sevt.siniCentralConsent", on ? "1" : "0"); } catch (e) {} }
   function active() { return running && !owner && state !== "UNSUPPORTED" && state !== "FAILED"; }
   function labelFor(s) {
     if (s === "WAKE_STANDBY") return "Ready for “" + (wakePhrases()[0] || "Hey, " + persona.name + "!") + "”";
@@ -228,6 +234,7 @@
       return { ok: false, reason: "Model not available after install." };
     }).catch(function (e) {
       installBusy = false;
+      try { sessionStorage.setItem("sevt.nativeInstallFailedAt", String(Date.now())); } catch (e2) {}
       setState("FAILED", "Model installation failed: " + (e && e.message || e));
       return { ok: false, reason: String(e && e.message || e) };
     });
@@ -377,13 +384,17 @@
   }
   function onResult(e) {
     if (owner) return;
+    feedTranscript(resultsToText(e), !!finalText(e));
+  }
+  function feedTranscript(text, isFinal) {
     pauseTimer();
-    var text = resultsToText(e), fin = finalText(e), w = wakeMatch(text);
+    var fin = isFinal ? String(text || "").trim() : "";
+    var w = wakeMatch(text);
     if (testActive) {
       if (w) {
         testActive = false; lastWake = now();
         sound("activation");
-        setState("TEST_OK", "Recognized \u201c" + wakePhrases()[0] + "\u201d. Test only — no command was executed.");
+        setState("TEST_OK", "Recognized “" + wakePhrases()[0] + "”. Test only — no command was executed.");
         setTimeout(function () { if (!prefs.enabled) stopRec(); else setState("WAKE_STANDBY"); }, 1600);
       }
       return;
@@ -411,36 +422,204 @@
   }
 
   /* ---------------- activation ---------------- */
-  function activate() {
-    if (busy) return Promise.resolve({ ok: false, reason: "Activation already running." });
-    busy = true; desired = true; fatal = false;
+  function getSpeechToken() {
+    try {
+      if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+        var t = localStorage.getItem("sevt.test.speechToken");
+        if (t) return Promise.resolve(t);
+      }
+    } catch (e) {}
+    if (opts.getToken) { try { return Promise.resolve(opts.getToken()); } catch (e) {} }
+    return Promise.resolve("");
+  }
+  function loadScript(src) {
+    return new Promise(function (resolve) {
+      if (window.Vosk) return resolve(true);
+      var s = document.createElement("script");
+      s.src = src; s.async = true;
+      s.onload = function () { resolve(!!window.Vosk); };
+      s.onerror = function () { resolve(false); };
+      document.head.appendChild(s);
+    });
+  }
+  function downsample(buf, inRate, outRate) {
+    if (inRate === outRate) return buf;
+    var ratio = inRate / outRate, len = Math.floor(buf.length / ratio), out = new Float32Array(len);
+    for (var i = 0; i < len; i++) {
+      var start = Math.floor(i * ratio), end = Math.min(buf.length, Math.floor((i + 1) * ratio)), sum = 0, n = 0;
+      for (var j = start; j < end; j++) { sum += buf[j]; n++; }
+      out[i] = n ? sum / n : 0;
+    }
+    return out;
+  }
+  function toPcm16(f32) {
+    var out = new Int16Array(f32.length);
+    for (var i = 0; i < f32.length; i++) { var s = Math.max(-1, Math.min(1, f32[i])); out[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+    return out;
+  }
+  function stopRemote() {
+    try { if (central.ws) central.ws.close(1000, "client stop"); } catch (e) {}
+    central.ws = null;
+    try { if (central.node) { central.node.disconnect(); central.node.onaudioprocess = null; } } catch (e) {}
+    central.node = null;
+    try { if (central.stream) central.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    central.stream = null;
+    try { if (central.ctx) central.ctx.close(); } catch (e) {}
+    central.ctx = null;
+    clearTimeout(central.timer);
+  }
+  function startAudio(onFrame) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("Microphone is unavailable."));
+    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+      central.stream = stream;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      central.ctx = new AC();
+      var src = central.ctx.createMediaStreamSource(stream);
+      var node = central.ctx.createScriptProcessor(4096, 1, 1);
+      central.node = node;
+      node.onaudioprocess = function (e) {
+        try { onFrame(e.inputBuffer.getChannelData(0), central.ctx.sampleRate); } catch (err) {}
+      };
+      src.connect(node); node.connect(central.ctx.destination);
+      return true;
+    });
+  }
+  function connectCentral(ticket) {
+    return new Promise(function (resolve, reject) {
+      var base = String(prefs.centralUrl || "").replace(/\/+$/, "").replace(/^http/i, "ws");
+      var ws = new WebSocket(base + "/speech/ws?ticket=" + encodeURIComponent(ticket));
+      central.ws = ws;
+      var settled = false;
+      var timer = setTimeout(function () { if (!settled) { settled = true; try { ws.close(); } catch (e) {} reject(new Error("Server did not become ready.")); } }, 9000);
+      ws.onmessage = function (ev) {
+        var m = null; try { m = JSON.parse(ev.data); } catch (e) {}
+        if (!m) return;
+        if (m.type === "ready") {
+          if (settled) return; settled = true; clearTimeout(timer);
+          resolve(m);
+        } else if (m.type === "transcript") {
+          feedTranscript(m.text || "", !!m.isFinal);
+        } else if (m.type === "error") {
+          setState("FAILED", "Speech server error: " + (m.error || "unknown"));
+        }
+      };
+      ws.onerror = function () { if (!settled) { settled = true; clearTimeout(timer); reject(new Error("Connection failed.")); } };
+      ws.onclose = function () {
+        central.ws = null;
+        if (!settled) { settled = true; clearTimeout(timer); reject(new Error("Connection closed.")); return; }
+        if (desired && prefs.enabled && activeEngine === "central") {
+          central.retries = (central.retries || 0) + 1;
+          if (central.retries <= 3) {
+            setState("CHECKING", "Reconnecting to the speech server…");
+            central.timer = setTimeout(function () { activateCentral(true); }, 1000 * Math.pow(2, central.retries - 1));
+          } else setState("FAILED", "The central speech server is unavailable.");
+        }
+      };
+    });
+  }
+  function activateCentral(isRetry) {
+    if (!centralConsent()) {
+      busy = false; desired = false; prefs.enabled = false; savePrefs();
+      setState("FAILED", "Remote recognition needs explicit consent on this device.");
+      return Promise.resolve({ ok: false });
+    }
+    if (!prefs.centralUrl) {
+      busy = false; desired = false; setState("FAILED", "No central speech-server address is configured.");
+      return Promise.resolve({ ok: false });
+    }
+    activeEngine = "central";
     setState("CHECKING");
-    return detect().then(function (c) {
-      cap.permission = "";
-      if (!c.api) { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason); return { ok: false, reason: c.reason }; }
-      if (c.policy === "blocked") { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("FAILED", c.reason); return { ok: false, reason: c.reason }; }
-      if (!c.available) { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason); return { ok: false, reason: c.reason }; }
-      if (c.model === "downloadable") {
-        busy = false; desired = false; prefs.enabled = false; savePrefs();
-        setState("MODEL_REQUIRED", "A local speech model must be installed before wake detection can start.");
-        return { ok: false, modelRequired: true };
-      }
-      if (c.model === "downloading") {
-        return pollAvailable(60000).then(function (a) {
-          if (a === "available") { busy = false; desired = true; return continueActivation(); }
-          busy = false; desired = false; setState("FAILED", "The speech model did not finish downloading.");
-          return { ok: false, reason: "model not ready" };
+    return getSpeechToken().then(function (token) {
+      if (!token) throw new Error("Sign in to authorize the speech server.");
+      return fetch(prefs.centralUrl + "/speech/ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        body: JSON.stringify({ device: String(navigator.userAgent || "").slice(0, 60) })
+      });
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 401 ? "Speech-server authentication failed." : "Speech server HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      return connectCentral(j.ticket);
+    }).then(function () {
+      return permissionState().then(function (p) {
+        if (p === "denied") throw new Error("Microphone permission is blocked.");
+        setState("REQUESTING_PERMISSION");
+        return startAudio(function (frame, rate) {
+          if (!central.ws || central.ws.readyState !== 1) return;
+          var pcm = toPcm16(downsample(frame, rate, 16000));
+          try { central.ws.send(pcm.buffer); } catch (e) {}
         });
-      }
-      if (c.model !== "available") {
-        busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason);
-        return { ok: false, reason: c.reason };
-      }
-      return continueActivation();
+      });
+    }).then(function () {
+      busy = false; running = true; central.retries = 0; prefs.enabled = true; savePrefs();
+      setState("WAKE_STANDBY");
+      return { ok: true, engine: "central" };
     }).catch(function (e) {
-      busy = false; desired = false; setState("FAILED", "Capability check failed: " + (e && e.message || e));
+      busy = false; desired = false; prefs.enabled = false; savePrefs(); stopRemote();
+      var msg = (e && e.message) || "Central speech server unavailable.";
+      if (/failed to fetch|networkerror|load failed/i.test(msg)) msg = "Central speech server unavailable.";
+      setState("FAILED", msg);
       return { ok: false, reason: String(e) };
     });
+  }
+  function activateEmbedded() {
+    activeEngine = "embedded";
+    setState("CHECKING");
+    return loadScript(EMBEDDED_SCRIPT).then(function (ok) {
+      if (!ok || !window.Vosk) {
+        throw new Error("The SEVT Embedded model package is not published on this deployment (vendor/vosk). Use the Central Speech Server or Native recognition.");
+      }
+      setState("DOWNLOADING", "Preparing the embedded recognition model…");
+      return window.Vosk.createModel(EMBEDDED_MODEL);
+    }).then(function (model) {
+      setState("INITIALIZING");
+      var rec = new window.Vosk.KaldiRecognizer(model, 16000);
+      rec.on("result", function (m) {
+        try { var j = JSON.parse(m.result || "{}"); if (j.text) feedTranscript(j.text, true); } catch (e) {}
+      });
+      rec.on("partialresult", function (m) {
+        try { var j = JSON.parse(m.partialresult || m.result || "{}"); if (j.partial) feedTranscript(j.partial, false); } catch (e) {}
+      });
+      return permissionState().then(function (p) {
+        if (p === "denied") throw new Error("Microphone permission is blocked.");
+        setState("REQUESTING_PERMISSION");
+        return startAudio(function (frame, rate) {
+          try { rec.acceptWaveform(toPcm16(downsample(frame, rate, 16000))); } catch (e) {}
+        });
+      }).then(function () {
+        busy = false; running = true; prefs.enabled = true; savePrefs();
+        setState("WAKE_STANDBY");
+        return { ok: true, engine: "embedded" };
+      });
+    }).catch(function (e) {
+      busy = false; desired = false; prefs.enabled = false; savePrefs(); stopRemote();
+      setState("FAILED", (e && e.message) || "Embedded recognition could not start.");
+      return { ok: false, reason: String(e) };
+    });
+  }
+  function nativeContinue(c) {
+    if (!c.api) { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason); return { ok: false, reason: c.reason }; }
+    if (c.policy === "blocked") { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("FAILED", c.reason); return { ok: false, reason: c.reason }; }
+    if (!c.available) { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason); return { ok: false, reason: c.reason }; }
+    activeEngine = "native";
+    if (c.model === "downloadable") {
+      busy = false; desired = false; prefs.enabled = false; savePrefs();
+      setState("MODEL_REQUIRED", "A local speech model must be installed, or choose Embedded/Central recognition.");
+      return { ok: false, modelRequired: true };
+    }
+    if (c.model === "downloading") {
+      return pollAvailable(60000).then(function (a) {
+        if (a === "available") { busy = false; desired = true; return continueActivation(); }
+        busy = false; desired = false; setState("FAILED", "The speech model did not finish downloading.");
+        return { ok: false, reason: "model not ready" };
+      });
+    }
+    if (c.model !== "available") {
+      busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("UNSUPPORTED", c.reason);
+      return { ok: false, reason: c.reason };
+    }
+    return continueActivation();
   }
   function continueActivation() {
     return permissionState().then(function (p) {
@@ -462,6 +641,28 @@
       });
     });
   }
+  function activate() {
+    if (busy) return Promise.resolve({ ok: false, reason: "Activation already running." });
+    busy = true; desired = true; fatal = false;
+    setState("CHECKING");
+    var pref = prefs.engine || "auto";
+    if (pref === "central") { busy = false; return activateCentral(); }
+    if (pref === "embedded") { busy = false; return activateEmbedded(); }
+    return detect().then(function (c) {
+      cap.permission = "";
+      if (pref === "auto") {
+        var nf = 0; try { nf = Number(sessionStorage.getItem("sevt.nativeInstallFailedAt") || 0); } catch (e) {}
+        if (c.api && c.available && c.model === "available") return nativeContinue(c);
+        if (centralConsent() && prefs.centralUrl) { busy = false; return activateCentral(); }
+        if (nf && Date.now() - nf < 10 * 60 * 1000 && centralConsent() && prefs.centralUrl) { busy = false; return activateCentral(); }
+        if (window.Vosk) { busy = false; return activateEmbedded(); }
+      }
+      return nativeContinue(c);
+    }).catch(function (e) {
+      busy = false; desired = false; setState("FAILED", "Capability check failed: " + (e && e.message || e));
+      return { ok: false, reason: String(e) };
+    });
+  }
   function resume() {
     if (!prefs.enabled || owner || fatal) return;
     permissionState().then(function (p) {
@@ -476,7 +677,7 @@
   }
   function disable(reason) {
     desired = false; prefs.enabled = false; savePrefs();
-    endConversation("disable"); pauseTimer(); stopRec(true); fatal = false; busy = false;
+    endConversation("disable"); pauseTimer(); stopRec(true); stopRemote(); fatal = false; busy = false;
     setState("OFF", reason || "");
   }
   function cancelActivation() {
@@ -523,7 +724,17 @@
     cancelActivation: cancelActivation,
     retry: function () { return activate(); },
     getPrefs: function () { return { enabled: !!prefs.enabled, continuous: prefs.continuous, timeout: prefs.timeout }; },
-    status: function () { return { state: state, label: labelFor(state), detail: lastDetail, conv: convActive, active: active(), desired: desired, prefs: this.getPrefs(), cap: cap, persona: persona, diag: makeDiag() }; },
+    status: function () { return { state: state, label: labelFor(state), detail: lastDetail, conv: convActive, active: active(), desired: desired, prefs: this.getPrefs(), cap: cap, persona: persona, diag: makeDiag(), engine: { pref: prefs.engine, active: activeEngine, centralUrl: prefs.centralUrl, consent: centralConsent() } }; },
+    getEngine: function () { return { pref: prefs.engine, active: activeEngine, centralUrl: prefs.centralUrl, consent: centralConsent() }; },
+    setEngine: function (pref, url) {
+      if (["auto", "native", "embedded", "central"].indexOf(String(pref)) !== -1) prefs.engine = String(pref);
+      if (url != null) prefs.centralUrl = String(url).trim().replace(/\/+$/, "");
+      savePrefs();
+      return this.getEngine();
+    },
+    setCentralConsent: function (on) { setCentralConsent(!!on); if (!on) { stopRemote(); if (activeEngine === "central") disable("Remote microphone consent revoked."); } return centralConsent(); },
+    getCentralConsent: function () { return centralConsent(); },
+    _injectTranscript: function (text, final) { feedTranscript(String(text || ""), final !== false); },
     getPersona: function () { return { name: persona.name, aliases: persona.aliases.slice(), prefix: persona.prefix }; },
     setPersona: function (p) {
       var name = sanitizeName(p && p.name) || "Sini";
@@ -552,18 +763,18 @@
     startTest: startTest,
     stopTest: stopTest,
     claim: function (who) {
-      owner = who || "tap"; pauseTimer(); testActive = false; stopRec(true);
+      owner = who || "tap"; pauseTimer(); testActive = false; stopRec(true); stopRemote();
       setState("SUSPENDED", "Microphone handed to " + owner + ".");
     },
     release: function (who) {
       if (owner && who && owner !== who) return;
       owner = null;
-      if (prefs.enabled && !document.hidden) resume();
+      if (prefs.enabled && !document.hidden) { if (activeEngine === "central") activateCentral(); else resume(); }
       else if (!prefs.enabled) setState("OFF");
     },
     stopConversation: function (reason) { endConversation(reason || "manual"); },
     shutdown: function (label) {
-      endConversation("shutdown"); pauseTimer(); testActive = false; stopRec(true); owner = null;
+      endConversation("shutdown"); pauseTimer(); testActive = false; stopRec(true); stopRemote(); owner = null;
       desired = false; setState("SUSPENDED", label || "Signed out.");
     },
     isConversationActive: function () { return convActive; },
@@ -580,7 +791,7 @@
   };
 
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { pauseTimer(); stopRec(true); setState(prefs.enabled ? "SUSPENDED" : "OFF", "Page hidden."); }
+    if (document.hidden) { pauseTimer(); stopRec(true); stopRemote(); setState(prefs.enabled ? "SUSPENDED" : "OFF", "Page hidden."); }
     else resume();
   });
   try {

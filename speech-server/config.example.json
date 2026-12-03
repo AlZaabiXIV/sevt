@@ -1,0 +1,11 @@
+{
+  "port": 8781,
+  "host": "127.0.0.1",
+  "allowedOrigins": ["https://alzaabixiv.github.io"],
+  "supabaseUrl": "https://hambdrilihbarknynxic.supabase.co",
+  "supabaseAnon": "PUBLIC_ANON_KEY_ONLY",
+  "ticketSecret": "GENERATE_A_RANDOM_SECRET_ON_THE_MEDIA_PC",
+  "voskModel": "C:\SEVT\speech-server\models\vosk-model-small-en-us-0.15",
+  "maxSessions": 8,
+  "maxSessionsPerUser": 2
+}

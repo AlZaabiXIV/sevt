@@ -752,7 +752,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 </div>
 
 <script src="../connector-config.js?v=5"></script>
-<script src="../src/sini-handsfree.js?v=2"></script>
+<script src="../src/sini-handsfree.js?v=3"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
@@ -4823,6 +4823,7 @@ function clearArtCache() {
     siniPlexBuild();
     if (window.SiniHandsFree) {
       window.SiniHandsFree.init({
+        getToken: function () { return Promise.resolve(MEDIA.sevtUser ? MEDIA.sevtUser.accessToken : ""); },
         onState: function (st, info) { var el = document.getElementById("siniPlexState"); if (el) el.textContent = (info && info.label) || st; },
         onCommand: function (text, done) { siniPlexLog("user", text); siniPlexProcess(text, done); }
       });
