@@ -19,7 +19,12 @@
   if (aiCfg.backend === undefined) aiCfg.backend = false;
   var SINI_AUDIO = {
     cfg: load("sevt.siniAudio", { enabled: true, activation: true, deactivation: true, error: true, volume: 65 }),
-    ctx: null, nodes: [], listening: false, hadError: false
+    ctx: null, nodes: [], session: 0, state: "IDLE", done: false, activated: false
+  };
+  // Normal terminations are silent-failure by definition; only genuine faults use the error tone.
+  var SINI_NORMAL = {
+    USER_STOP: 1, USER_CANCEL: 1, NORMAL_COMPLETION: 1, TASK_SUCCESS: 1, NORMAL_TIMEOUT: 1,
+    VIEW_TRANSITION: 1, RECOGNITION_RESTART: 1, NO_SPEECH: 1
   };
   function siniAudioSave() { save("sevt.siniAudio", SINI_AUDIO.cfg); if (sb && currentUser) saveSettings(); }
   function siniAudioEnsure() {
@@ -60,21 +65,48 @@
       SINI_AUDIO.nodes.push(osc);
     });
   }
-  function siniListenStart() {
-    if (SINI_AUDIO.listening) return;
-    SINI_AUDIO.listening = true; SINI_AUDIO.hadError = false;
+  /* ---- SINI listening lifecycle -------------------------------------------
+     One session per recognition attempt. Every callback carries the session
+     token, so late events from an older session cannot sound or alter the
+     current one. The first terminal outcome for a session wins; later
+     callbacks (onend after abort, onerror after a valid transcript) are
+     ignored rather than turned into contradictory chimes. */
+  function siniSessionBegin() {
+    siniAudioStop();
+    SINI_AUDIO.session++;
+    SINI_AUDIO.state = "INITIALIZING";
+    SINI_AUDIO.done = false;
+    SINI_AUDIO.activated = false;
+    return SINI_AUDIO.session;
+  }
+  function siniListenStart(tok) {
+    if (tok !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+    if (SINI_AUDIO.state === "LISTENING") return;
+    SINI_AUDIO.state = "LISTENING";
+    SINI_AUDIO.activated = true;
     siniAudioPlay("activation");
   }
-  function siniListenError() {
-    if (SINI_AUDIO.hadError) return;
-    SINI_AUDIO.hadError = true;
-    siniAudioPlay("error");
+  function siniListenProcessing(tok) {
+    if (tok !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+    if (SINI_AUDIO.state === "LISTENING") SINI_AUDIO.state = "PROCESSING";
   }
-  function siniListenEnd() {
-    if (!SINI_AUDIO.listening) return;
-    SINI_AUDIO.listening = false;
-    if (SINI_AUDIO.hadError) { SINI_AUDIO.hadError = false; return; }
-    siniAudioPlay("deactivation");
+  // Recognition ended on its own: only meaningful while still listening.
+  function siniListenEnd(tok, reason) {
+    if (tok !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+    if (SINI_AUDIO.state === "PROCESSING") return;
+    siniListenFinish(tok, reason || "NORMAL_COMPLETION");
+  }
+  // Explicit terminal outcome. Safe to call repeatedly; only the first counts.
+  function siniListenFinish(tok, reason) {
+    if (tok !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+    SINI_AUDIO.done = true;
+    var isError = !SINI_NORMAL[reason];
+    SINI_AUDIO.state = isError ? "ERROR" : "COMPLETED";
+    if (isError) siniAudioPlay("error");
+    else if (SINI_AUDIO.activated) siniAudioPlay("deactivation");
+  }
+  function siniListenError(tok, reason) {
+    siniListenFinish(tok, reason || "UNEXPECTED_INTERRUPTION");
   }
 
   var lastPos = null;
@@ -133,10 +165,10 @@
   var settingsChannel = null, sitesChannel = null, lastLocalSave = 0;
   var linkDrag = { active: false, moved: false, chip: null };
   var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
-  var aiRec = null, aiRecBtn = null, aiListening = false;
+  var aiRec = null, aiRecBtn = null, aiListening = false, aiSess = 0;
   var bigBubbleEnabled = localStorage.getItem("sevt.bigBubble") !== "0";
   var bigBubbleTimer = null;
-  var talkOn = false, talkRec = null, talkBusy = false;
+  var talkOn = false, talkRec = null, talkBusy = false, talkSess = 0;
 
   var PROVIDERS = {
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -808,7 +840,7 @@
       body.innerHTML =
         '<div class="g-ai">' +
         '<div class="ai-log" id="gAiLog"></div>' +
-        '<div class="ai-input"><input class="input" id="gAiInput" placeholder="Ask SEVT…"><button class="mic" id="gAiMic" aria-label="Voice">' + micSvg + '</button><button class="btn primary" id="gAiSend">Send</button></div>' +
+        '<div class="ai-input"><input class="input" id="gAiInput" placeholder="Ask Sini…"><button class="mic" id="gAiMic" aria-label="Voice">' + micSvg + '</button><button class="btn primary" id="gAiSend">Send</button></div>' +
         '<div class="ai-modes"><button data-aimode="chat" class="active">Chat</button><button data-aimode="button">Button</button></div>' +
         '</div>';
     }
@@ -858,18 +890,24 @@
     respond(t, gAiBotEl());
   }
   function gAiVoice(btn) {
-    listenToAi(function (t) {
+    listenToAi(function (t, sess) {
       gAiLogMsg("user", t);
-      respond(t, gAiBotEl());
+      respond(t, gAiBotEl(), function (text, hadAction, status) {
+        if (sess !== SINI_AUDIO.session) return;
+        if (status === "error") siniListenError(sess, "PROVIDER_FAILURE");
+        else if (status === "command_failure") siniListenError(sess, "COMMAND_FAILURE");
+        else siniListenFinish(sess, hadAction ? "TASK_SUCCESS" : "NORMAL_COMPLETION");
+      });
     }, btn);
   }
   function gAiTalk(btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return; }
-    if (talkOn) { stopTalk(); return; }
+    if (talkOn) { stopTalk("USER_STOP"); return; }
     siniAudioEnsure();
     var bubble = $("#gAiBubble");
     talkOn = true;
+    talkSess = siniSessionBegin();
     if (btn) btn.classList.add("listening");
     if (bubble) bubble.textContent = "Listening\u2026";
     talkRec = new SR();
@@ -878,47 +916,90 @@
     talkRec.interimResults = false;
     talkRec.maxAlternatives = 1;
     talkRec.onresult = function (e) {
+      if (talkSess !== SINI_AUDIO.session) return;
       var res = e.results[e.results.length - 1];
       if (res && res.isFinal) {
         var t = (res[0].transcript || "").trim();
-        if (t) handleTalkTranscript(t, bubble);
+        if (t) handleTalkTranscript(t, bubble, talkSess);
       }
     };
-    talkRec.onstart = function () { siniListenStart(); };
+    talkRec.onstart = function () { siniListenStart(talkSess); };
     talkRec.onerror = function (e) {
-      siniListenError(); toast("Voice error");
-      if (/not-allowed|service-not-allowed|audio-capture/.test((e && e.error) || "")) talkOn = false;
+      if (talkSess !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+      var code = (e && e.error) || "";
+      // Silence is ordinary inactivity in continuous mode; onend decides
+      // whether the interaction itself has ended.
+      if (code === "no-speech") return;
+      if (code === "aborted") {
+        // Intentional stop already produced its terminal sound; this is the
+        // browser acknowledging the abort.
+        if (!talkOn) { siniListenFinish(talkSess, "USER_STOP"); return; }
+        talkOn = false; siniListenError(talkSess, "UNEXPECTED_INTERRUPTION");
+        if (bubble) bubble.textContent = "Tap to talk";
+        toast("Voice error"); return;
+      }
+      var reason = /not-allowed|service-not-allowed/.test(code) ? "PERMISSION_DENIED"
+        : /audio-capture/.test(code) ? "MICROPHONE_FAILURE"
+        : code === "network" ? "NETWORK_FAILURE" : "RECOGNITION_FAILURE";
+      talkOn = false;
+      siniListenError(talkSess, reason);
+      if (bubble) bubble.textContent = "Tap to talk";
+      toast("Voice error");
     };
     talkRec.onend = function () {
-      if (talkOn) { try { talkRec.start(); } catch (e2) { talkOn = false; siniListenEnd(); } }
-      else siniListenEnd();
+      if (talkSess !== SINI_AUDIO.session) return;
+      if (talkOn) {
+        try { talkRec.start(); }
+        catch (e2) { talkOn = false; siniListenEnd(talkSess, "NORMAL_COMPLETION"); }
+      } else siniListenEnd(talkSess, "NORMAL_COMPLETION");
     };
-    try { talkRec.start(); } catch (e) { talkOn = false; siniListenError(); stopTalk(); toast("Voice couldn't start"); }
+    try { talkRec.start(); }
+    catch (e) {
+      talkOn = false;
+      siniListenError(talkSess, "MICROPHONE_FAILURE");
+      if (talkRec) { try { talkRec.abort(); } catch (e2) {} talkRec = null; }
+      if (btn) btn.classList.remove("listening");
+      if (bubble) bubble.textContent = "Tap to talk";
+      toast("Voice couldn't start");
+    }
   }
-  function stopTalk() {
+  function stopTalk(reason) {
     talkOn = false;
-    siniListenEnd();
+    siniListenFinish(talkSess, reason || "USER_STOP");
     if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
     var btn = $("#gAiTalk"); if (btn) btn.classList.remove("listening");
     var bubble = $("#gAiBubble");
     if (bubble && bubble.textContent === "Listening\u2026") bubble.textContent = "Tap to talk";
   }
-  function handleTalkTranscript(t, bubble) {
+  function handleTalkTranscript(t, bubble, sess) {
     if (/stop listening|turn (yourself )?off|be quiet|shut up/i.test(t)) {
       var ok = "Okay, I'll stop listening.";
       if (bubble) bubble.textContent = ok;
       if (bigBubbleEnabled) showBigBubble(ok);
-      stopTalk();
+      stopTalk("USER_CANCEL");
       return;
     }
     if (talkBusy) return;
     talkBusy = true;
+    siniListenProcessing(sess);
     if (bubble) bubble.textContent = "\u2026";
-    respond(t, bubble, function (text, hadAction) {
+    respond(t, bubble, function (text, hadAction, status) {
       talkBusy = false;
       if (bigBubbleEnabled) showBigBubble(text);
+      if (status === "error" || status === "command_failure") {
+        talkOn = false;
+        siniListenError(sess, status === "error" ? "PROVIDER_FAILURE" : "COMMAND_FAILURE");
+        if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
+        if (bubble) bubble.textContent = "Tap to talk";
+        return;
+      }
       if (hadAction) {
-        stopTalk();
+        stopTalk("TASK_SUCCESS");
+        if (bubble) bubble.textContent = "Tap to talk";
+      } else {
+        talkOn = false;
+        siniListenFinish(sess, "NORMAL_COMPLETION");
+        if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
         if (bubble) bubble.textContent = "Tap to talk";
       }
     });
@@ -951,30 +1032,52 @@
     siniAudioEnsure();
     if (aiListening) {
       aiListening = false;
-      siniListenEnd();
+      siniListenFinish(aiSess, "USER_CANCEL");
       if (aiRec) { try { aiRec.abort(); } catch (e) { try { aiRec.stop(); } catch (e2) {} } }
       aiRec = null;
       if (aiRecBtn) { aiRecBtn.classList.remove("listening"); aiRecBtn = null; }
       return false;
     }
     aiListening = true;
+    aiSess = siniSessionBegin();
     aiRec = new SR();
     aiRecBtn = btn;
     aiRec.lang = "en-US"; aiRec.interimResults = false; aiRec.maxAlternatives = 1;
     if (btn) btn.classList.add("listening");
-    aiRec.onstart = function () { siniListenStart(); };
-    aiRec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
-    aiRec.onerror = function () { siniListenError(); toast("Voice error"); };
-    aiRec.onend = function () {
+    aiRec.onstart = function () { siniListenStart(aiSess); };
+    aiRec.onresult = function (e) {
+      if (aiSess !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+      var t = (e.results[0] && e.results[0][0] && e.results[0][0].transcript) || "";
+      siniListenProcessing(aiSess);
+      try { aiRec.stop(); } catch (err) {}
+      if (onResult) onResult(t, aiSess);
+    };
+    aiRec.onerror = function (e) {
+      if (aiSess !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+      var code = (e && e.error) || "";
+      if (code === "no-speech") return;
+      if (code === "aborted") {
+        if (!aiListening) { siniListenFinish(aiSess, "USER_CANCEL"); return; }
+        aiListening = false; siniListenError(aiSess, "UNEXPECTED_INTERRUPTION"); toast("Voice error"); return;
+      }
+      var reason = /not-allowed|service-not-allowed/.test(code) ? "PERMISSION_DENIED"
+        : /audio-capture/.test(code) ? "MICROPHONE_FAILURE"
+        : code === "network" ? "NETWORK_FAILURE" : "RECOGNITION_FAILURE";
       aiListening = false;
-      siniListenEnd();
+      siniListenError(aiSess, reason);
+      toast("Voice error");
+    };
+    aiRec.onend = function () {
+      if (aiSess !== SINI_AUDIO.session) return;
+      aiListening = false;
+      siniListenEnd(aiSess, "NORMAL_COMPLETION");
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
     };
     try { aiRec.start(); }
     catch (e) {
       aiListening = false;
-      siniListenError();
+      siniListenError(aiSess, "MICROPHONE_FAILURE");
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
       toast("Voice couldn't start");
@@ -1627,18 +1730,18 @@
   function renderAssistant() {
     var c = $("#view-assistant");
     c.innerHTML =
-      '<div class="head"><h1>Assistant</h1><span class="sub">Voice or text · controls the dashboard</span></div>' +
+      '<div class="head"><h1>Sini</h1><span class="sub">Your SEVT assistant · voice or text</span></div>' +
       '<div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:440px">' +
       '<div class="chat"><div class="chat-log" id="chatLog"></div>' +
       '<div class="chat-input">' +
-      '<input class="input" id="chatInput" placeholder="Ask SEVT… e.g. open YouTube">' +
+      '<input class="input" id="chatInput" placeholder="Ask Sini… e.g. open YouTube">' +
       '<button class="mic" id="micBtn" aria-label="Voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>' +
       '<button class="btn primary" id="chatSend">Send</button>' +
       '</div></div></div>';
     var log = $("#chatLog");
     log.innerHTML = "";
-    addMsg("bot", "Hi, I'm SEVT. I can open apps, play videos, navigate, and check your location. Try \u201copen YouTube\u201d or \u201cnavigate to the mall\u201d.");
-    $("#chatSend").addEventListener("click", sendChat);
+    addMsg("bot", "Hi, I'm Sini, your intelligent assistant within SEVT. I can open apps, play videos, navigate, and check your location. Try \u201copen YouTube\u201d or \u201cnavigate to the mall\u201d.");
+    $("#chatSend").addEventListener("click", function () { sendChat(); });
     $("#chatInput").addEventListener("keydown", function (e) { if (e.key === "Enter") sendChat(); });
     $("#micBtn").addEventListener("click", toggleVoice);
   }
@@ -1652,14 +1755,19 @@
     log.scrollTop = log.scrollHeight;
     return m;
   }
-  function sendChat() {
+  function sendChat(txt, sess) {
     var input = $("#chatInput");
-    var t = input.value.trim();
+    var t = (txt != null ? String(txt) : input.value).trim();
     if (!t) return;
     input.value = "";
     addMsg("user", t);
     var bot = addMsg("bot", "…");
-    respond(t, bot);
+    respond(t, bot, function (text, hadAction, status) {
+      if (!sess || sess !== SINI_AUDIO.session) return;
+      if (status === "error") siniListenError(sess, "PROVIDER_FAILURE");
+      else if (status === "command_failure") siniListenError(sess, "COMMAND_FAILURE");
+      else siniListenFinish(sess, hadAction ? "TASK_SUCCESS" : "NORMAL_COMPLETION");
+    });
   }
 
   /* ---- command fallback (no API key) ---- */
@@ -1774,14 +1882,15 @@
       return r;
     }).catch(function () { aiCfg.backend = false; return null; });
   }
+  var SINI_IDENTITY = "You are Sini, the intelligent AI Assistant integrated into SEVT, which stands for Sinistero Electric Vehicle Tools. Your user-facing name is Sini. SEVT is the platform you operate within, and PLEXLA is its media entertainment application. When users ask your name or identity, introduce yourself as Sini, not SEVT or PLEXLA. Accurately describe your available capabilities and never claim that an action succeeded unless the execution result supports that claim. If asked about your underlying AI provider or model, answer accurately without confusing the provider's identity with your user-facing assistant name. Use tools to control the car when the user asks. Keep replies short and friendly.";
   function respond(userText, botEl, cb) {
     if (!aiCfg.provider || (!aiCfg.apiKey && !aiCfg.hasKey)) {
       var t0 = commandParser(userText);
       if (botEl) botEl.textContent = t0;
-      if (cb) cb(t0, false);
+      if (cb) cb(t0, false, "ok");
       return;
     }
-    var sys = "You are SEVT, the in-car voice assistant for a Tesla dashboard. Use tools to control the car. Keep replies short and friendly.";
+    var sys = SINI_IDENTITY;
     var messages = [{ role: "system", content: sys }, { role: "user", content: userText }];
     dispatch(messages).then(function (res) {
       var text = res.text, calls = res.calls;
@@ -1791,7 +1900,7 @@
       function next() {
         if (!calls || !calls.length || guard >= 5) {
           if (botEl) botEl.textContent = text || "Done.";
-          if (cb) cb(text || "Done.", hadAction);
+          if (cb) cb(text || "Done.", hadAction, "ok");
           return Promise.resolve();
         }
         var results = calls.map(function (c) {
@@ -1808,7 +1917,7 @@
           text = results.map(function (r) { return r.message; }).join(" ");
           calls = [];
           if (botEl) botEl.textContent = text;
-          if (cb) cb(text, true);
+          if (cb) cb(text, true, "command_failure");
           return Promise.resolve();
         }
         var assistantCalls = calls.map(function (c) {
@@ -1822,9 +1931,9 @@
       next().catch(function (e) {
         var em = hadAction ? "Action completed, but the AI follow-up failed: " + e.message : "Error: " + e.message;
         if (botEl) botEl.textContent = em;
-        if (cb) cb(em, hadAction);
+        if (cb) cb(em, hadAction, "error");
       });
-    }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; if (cb) cb(em, false); });
+    }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; if (cb) cb(em, false, "error"); });
   }
 
   function dispatch(messages) {
@@ -1945,22 +2054,57 @@
   }
 
   /* ---- Voice ---- */
-  var rec = null;
+  var rec = null, recSess = 0;
   function toggleVoice() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return; }
-    if (rec) { siniListenEnd(); rec.stop(); return; }
+    if (rec) {
+      siniListenFinish(recSess, "USER_STOP");
+      try { rec.abort(); } catch (e) {}
+      rec = null;
+      $("#micBtn").classList.remove("listening");
+      return;
+    }
     siniAudioEnsure();
+    recSess = siniSessionBegin();
     rec = new SR();
     rec.lang = "en-US";
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     $("#micBtn").classList.add("listening");
-    rec.onresult = function (e) { var t = e.results[0][0].transcript; $("#chatInput").value = t; sendChat(); };
-    rec.onstart = function () { siniListenStart(); };
-    rec.onerror = function () { siniListenError(); toast("Voice error"); };
-    rec.onend = function () { siniListenEnd(); $("#micBtn").classList.remove("listening"); rec = null; };
-    rec.start();
+    rec.onresult = function (e) {
+      if (recSess !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+      var t = (e.results[0] && e.results[0][0] && e.results[0][0].transcript) || "";
+      $("#chatInput").value = t;
+      siniListenProcessing(recSess);
+      try { rec.stop(); } catch (err) {}
+      sendChat(t, recSess);
+    };
+    rec.onstart = function () { siniListenStart(recSess); };
+    rec.onerror = function (e) {
+      if (recSess !== SINI_AUDIO.session || SINI_AUDIO.done) return;
+      var code = (e && e.error) || "";
+      if (code === "no-speech") return;
+      if (code === "aborted") { siniListenError(recSess, "UNEXPECTED_INTERRUPTION"); toast("Voice error"); return; }
+      var reason = /not-allowed|service-not-allowed/.test(code) ? "PERMISSION_DENIED"
+        : /audio-capture/.test(code) ? "MICROPHONE_FAILURE"
+        : code === "network" ? "NETWORK_FAILURE" : "RECOGNITION_FAILURE";
+      siniListenError(recSess, reason);
+      toast("Voice error");
+    };
+    rec.onend = function () {
+      if (recSess !== SINI_AUDIO.session) return;
+      siniListenEnd(recSess, "NORMAL_COMPLETION");
+      $("#micBtn").classList.remove("listening");
+      rec = null;
+    };
+    try { rec.start(); }
+    catch (e) {
+      siniListenError(recSess, "MICROPHONE_FAILURE");
+      $("#micBtn").classList.remove("listening");
+      rec = null;
+      toast("Voice couldn't start");
+    }
   }
 
   /* ---------- Settings ---------- */
