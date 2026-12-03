@@ -735,7 +735,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   </div>
 </div>
 
-<script src="../connector-config.js?v=2"></script>
+<script src="../connector-config.js?v=3"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
@@ -820,7 +820,77 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         return { status: aborted ? "timeout" : "network", data: null, error: aborted ? "Request timed out" : (e.message || "Network error") };
       });
   }
-  function img(p) { return p ? (p.indexOf("http") === 0 ? p : BRIDGE + "/plex" + p) : ""; }
+  // Authenticated artwork loader. HTML <img> cannot attach Authorization headers, so
+// a failed image is re-fetched with the SEVT token, converted to a Blob and rendered
+// through an object URL. The original URL stays unchanged for the connector contract.
+var ART = { cache: new Map(), pending: new Map(), queue: [], active: 0, max: 250, concurrency: 6 };
+var ART_PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" fill="#232830"/></svg>');
+function plexPath(p) {
+  if (!p) return "";
+  if (p.indexOf("http") !== 0) return BRIDGE + "/plex" + p;
+  try {
+    var u = new URL(p);
+    if (u.pathname.indexOf("/library/") === 0 || u.pathname.indexOf("/photo/") === 0) return BRIDGE + "/plex" + u.pathname + (u.search || "");
+  } catch (e) {}
+  return p;
+}
+function img(p) {
+  var full = plexPath(p);
+  if (!full) return "";
+  var hit = ART.cache.get(full);
+  return hit || full;
+}
+function artAuthHeader() {
+  var h = {};
+  if (MEDIA && MEDIA.sevtUser && MEDIA.sevtUser.accessToken) h.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
+  return h;
+}
+function artPump() {
+  while (ART.active < ART.concurrency && ART.queue.length) {
+    var job = ART.queue.shift();
+    ART.active++;
+    fetch(job.url, { headers: artAuthHeader(), signal: job.ctrl ? job.ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        var ct = r.headers.get("content-type") || "";
+        if (ct.indexOf("image/") !== 0) throw new Error("not an image");
+        return r.blob();
+      })
+      .then(function (b) {
+        var url = URL.createObjectURL(b);
+        ART.cache.set(job.url, url);
+        if (ART.cache.size > ART.max) {
+          var first = ART.cache.keys().next().value;
+          if (first && first !== job.url) { try { URL.revokeObjectURL(ART.cache.get(first)); } catch (e) {} ART.cache.delete(first); }
+        }
+        (job.els || []).forEach(function (el) { if (document.body.contains(el)) { el.src = url; el.removeAttribute("data-art-retry"); } });
+      })
+      .catch(function () { (job.els || []).forEach(function (el) { el.src = ART_PLACEHOLDER; el.classList.add("art-missing"); }); })
+      .then(function () { ART.pending.delete(job.url); ART.active--; artPump(); });
+  }
+}
+function loadArtwork(url, el) {
+  if (!url || url.indexOf(BRIDGE + "/plex/") !== 0) return;
+  var cached = ART.cache.get(url);
+  if (cached) { el.src = cached; return; }
+  if (ART.pending.has(url)) { ART.pending.get(url).push(el); return; }
+  ART.pending.set(url, [el]);
+  ART.queue.push({ url: url, els: ART.pending.get(url) });
+  artPump();
+}
+document.addEventListener("error", function (e) {
+  var el = e.target;
+  if (!el || el.tagName !== "IMG") return;
+  var src = el.getAttribute("src") || "";
+  if (src.indexOf(BRIDGE + "/plex/") !== 0) return;
+  if (el.getAttribute("data-art-retry") === "1") return;
+  el.setAttribute("data-art-retry", "1");
+  loadArtwork(src, el);
+}, true);
+function clearArtCache() {
+  ART.cache.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+  ART.cache.clear(); ART.pending.clear(); ART.queue.length = 0;
+}
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
   function fmtDur(ms) { if (!ms) return ""; var m = Math.round(ms / 60000); var h = Math.floor(m / 60); m = m % 60; return h ? h + "h " + m + "m" : m + "m"; }
 
@@ -2523,25 +2593,20 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     v.removeAttribute("src");
     v.load();
 
-    if (canDirectPlay(media)) {
-      v.src = BRIDGE + "/plex" + part.key;
-      addSubtitleTracks(v, part);
-      if (offset > 0) {
-        var once = function () { v.currentTime = offset; v.removeEventListener("loadedmetadata", once); };
-        v.addEventListener("loadedmetadata", once);
-      }
-      v.play().catch(function () {});
-    } else {
-      var H = window.Hls;
-      if (H && H.isSupported()) {
-        var hls = new H({
+    var H = window.Hls;
+    if (H && H.isSupported()) {
+      var hls = new H({
           startPosition: offset,
           capLevelToPlayerSize: true,
           maxBufferLength: 30,
           fragLoadingMaxRetry: 12,
           fragLoadingRetryDelay: 800,
           manifestLoadingMaxRetry: 4,
-          levelLoadingMaxRetry: 4
+          levelLoadingMaxRetry: 4,
+          xhrSetup: function (xhr) {
+            var tok = MEDIA.sevtUser && MEDIA.sevtUser.accessToken;
+            if (tok) xhr.setRequestHeader("Authorization", "Bearer " + tok);
+          }
         });
         v._hls = hls;
         hls.loadSource(buildTranscodeUrl(it));
@@ -2553,12 +2618,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
           else if (data.type === H.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); }
           else { console.error("[hls]", data); alert("Playback error: " + (data.details || "unknown")); }
         });
-      } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
-        v.src = buildTranscodeUrl(it);
-        v.play().catch(function () {});
-      } else {
-        alert("This browser cannot play this file format.");
-      }
+    } else {
+      alert("Protected playback requires HLS support in this browser.");
+      return;
     }
     $("#player").hidden = false;
     startProgress();
@@ -3705,6 +3767,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var prevId = MEDIA.sevtUser ? String(MEDIA.sevtUser.id) : null;
     var nextId = u ? String(u.id) : null;
     if (prevId === nextId) return;
+    clearArtCache();
     MEDIA.sevtUser = u;
     if (!u) {
       MEDIA.active = null; MSTATE.map = {}; MSTATE.loaded = false;

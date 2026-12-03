@@ -413,6 +413,29 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-A03-DNS | DuckDNS 5-minute recurrence/IP change | Owner action | First run passed; recurrence/reboot pending |
 | OUT-A03-CERT | Renewal with DuckDNS CAA inconsistency | Monitor | Do not force reissuance |
 
+
+## Revision 01.9 — Gate A.0.3-R1: AI, AutoSync and Artwork Corrections
+
+| ID | Requirement | Implementation | Verification | Status |
+|----|-------------|----------------|--------------|--------|
+| R1-02 | Preserve canonical tool-call type/function/arguments and IDs; no HTTP 400 | Complete | Mock provider: 2 calls, no malformed follow-up | PASS |
+| R1-01 | Secure account-wide AI credentials | Migration 0004 + Edge Function + frontend proxy | Source complete; deployment pending | BLOCKED (owner deploy) |
+| R1-03/04 | Authenticated PLEXLA artwork | Auth fetch -> Blob URLs, cache/dedupe/fallback | Mock connector: unauthenticated 401, authorized Blob render | PASS (dev) |
+| R1-07 | Authenticated playback/artwork in production | HLS Authorization added; real account pending | Source/mock | PARTIAL (owner) |
+| R1-05 | Version discrepancy | v47/v27/config v3; live verification | Deployed check | PASS |
+| R1-06 | AutoSync | AI key removed from plaintext sync; backend status; flags preserved | Existing sync tests + source | PASS (except backend deployment) |
+| R1-08 | Regression | 13/13 launch, 59/0 Gate A, 17/0 recovery, 5/0 artwork, 6/0 AI | Development | PASS |
+| GA-A1 | Reserved visual requirements | Not started | — | — |
+| 01.10-PL | Playlists/Watch Later | Recorded | — | Future |
+
+### Outstanding after R1
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-R1-DEPLOY | Apply 0004 + deploy `ai-assistant` + set `AI_ENCRYPTION_KEY` | Owner action | Cross-device AI key needs this |
+| OUT-R1-PROD | Authenticated production artwork/playback | Owner acceptance | Real account/device |
+| OUT-R1-INDEP | Main PC off / Media PC reboot | Owner acceptance | Network setup unchanged |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |

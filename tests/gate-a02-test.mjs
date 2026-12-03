@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9489, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=26';
+const MOCK = 9489, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=27';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const SHOTS = path.join(process.cwd(), 'DONE', 'screenshots');
 const A = (f) => 'http://127.0.0.1:' + MOCK + '/art/' + f;

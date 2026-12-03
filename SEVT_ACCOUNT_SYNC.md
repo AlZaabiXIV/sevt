@@ -138,3 +138,11 @@ PLEXLA now participates in the same account architecture without creating a seco
 - **Recoverable media.** Library initialization uses explicit transient/auth/unsupported states, bounded retries (2/4/8/15 s), a manual Retry, and monitor-driven recovery. A verified upstream recovery reloads the library and homepage without a page refresh; the authenticated account and preferences are preserved.
 - **Connector authority.** All media authorization remains server-side in the connector: Supabase `/auth/v1/user` verification, `MEDIA_ACCESS` allowlist, read-only path allowlist, filtered browser headers, Plex token only on the Media PC. CORS is not authentication.
 - **Retirement.** The old unauthenticated bridge and its quick tunnel were stopped on 2 December 2026. No rollback restores unrestricted public administrator-token access.
+
+## 16. AI credentials are not ordinary AutoSync data (Revision 01.9 Gate A.0.3-R1)
+
+- Account-wide AI provider/model selections remain in `user_settings.data.ai`. The API key does not.
+- Credentials are stored in `ai_credentials` (RLS enabled, no anon/authenticated policies) and encrypted with AES-256-GCM by the `ai-assistant` Edge Function. The browser receives only configured status, provider and model.
+- A device-local legacy key is migrated once to the authenticated account when the backend is available and then removed from local storage. Account switching clears the device key before loading the new account; a previous account's key is never migrated into another account.
+- If the backend is absent, the Settings UI says the key is device-only; it does not claim cross-device sync.
+- Sign-out clears the local key and configured state. Server-side credentials remain for the account until explicitly removed.

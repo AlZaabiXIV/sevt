@@ -15,10 +15,13 @@
   var manifest = [];
   var customSites = load(LS_SITES, []);
   var aiCfg = load(LS_AI, { provider: "", apiKey: "", model: "", baseUrl: "" });
+  if (aiCfg.hasKey === undefined) aiCfg.hasKey = false;
+  if (aiCfg.backend === undefined) aiCfg.backend = false;
   var lastPos = null;
   var watchId = null;
   var SUPABASE_URL = "https://hambdrilihbarknynxic.supabase.co";
   var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE";
+  var AI_PROXY = SUPABASE_URL + "/functions/v1/ai-assistant";
   var sb = null;
   var currentUser = null;
   var authMode = "signin";
@@ -939,10 +942,10 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=26";
+    location.href = url || "apps/plexla.html?v=27";
   }
   function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=26", plexer: "apps/plexla.html?v=26", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
+    var map = { plexla: "apps/plexla.html?v=27", plexer: "apps/plexla.html?v=27", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
     if (map[id]) {
       if (id === "plexla" || id === "plexer") launchPlexla(map[id]);
       else location.href = map[id];
@@ -1007,7 +1010,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=26", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=27", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -1596,8 +1599,56 @@
     return "Unknown tool";
   }
 
+  function aiInvoke(action, data) {
+    if (!sb || !currentUser) return Promise.reject(new Error("Sign in required"));
+    return sb.auth.getSession().then(function (r) {
+      var token = r && r.data && r.data.session && r.data.session.access_token;
+      if (!token) throw new Error("Session expired");
+      return fetch(AI_PROXY, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON, "Authorization": "Bearer " + token },
+        body: JSON.stringify(Object.assign({ action: action }, data || {}))
+      });
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = {}; try { j = JSON.parse(t); } catch (e) {}
+        return { ok: r.ok, status: r.status, data: j };
+      });
+    });
+  }
+  function aiErrorText(r) {
+    if (!r) return "AI backend unavailable";
+    if (r.status === 404) return "Secure AI storage is not deployed";
+    if (r.status === 401) return "Sign in required";
+    if (r.status === 429) return "AI request limit reached; try again shortly";
+    return (r.data && (r.data.message || r.data.error)) || ("AI backend HTTP " + r.status);
+  }
+  function refreshAiStatus() {
+    if (!sb || !currentUser) { aiCfg.hasKey = false; aiCfg.backend = false; return Promise.resolve(); }
+    return aiInvoke("status").then(function (r) {
+      if (r.ok && r.data && r.data.ok) {
+        aiCfg.backend = true;
+        aiCfg.hasKey = !!r.data.configured;
+        if (r.data.provider) aiCfg.provider = r.data.provider;
+        if (r.data.model) aiCfg.model = r.data.model;
+        if (aiCfg.hasKey) {
+          aiCfg.apiKey = "";
+          save(LS_AI, aiCfg);
+        } else if (aiCfg.apiKey && aiCfg.provider && aiCfg.provider !== "custom") {
+          // One-time migration of an existing device-local key for this signed-in account.
+          return aiInvoke("save", { provider: aiCfg.provider, model: aiCfg.model, baseUrl: aiCfg.baseUrl, apiKey: aiCfg.apiKey }).then(function (m) {
+            if (m.ok) { aiCfg.hasKey = true; aiCfg.apiKey = ""; save(LS_AI, aiCfg); }
+            return m;
+          });
+        }
+      } else {
+        aiCfg.backend = false;
+      }
+      return r;
+    }).catch(function () { aiCfg.backend = false; return null; });
+  }
   function respond(userText, botEl, cb) {
-    if (!aiCfg.provider || !aiCfg.apiKey) {
+    if (!aiCfg.provider || (!aiCfg.apiKey && !aiCfg.hasKey)) {
       var t0 = commandParser(userText);
       if (botEl) botEl.textContent = t0;
       if (cb) cb(t0, false);
@@ -1609,20 +1660,32 @@
       var text = res.text, calls = res.calls;
       var hadAction = !!(calls && calls.length);
       var guard = 0;
+      var executed = {};
       function next() {
         if (!calls || !calls.length || guard >= 5) {
           if (botEl) botEl.textContent = text || "Done.";
           if (cb) cb(text || "Done.", hadAction);
           return Promise.resolve();
         }
-        var results = calls.map(function (c) { return runTool(c.name, c.args || {}); });
+        var results = calls.map(function (c) {
+          if (executed[c.id]) return "Already executed.";
+          executed[c.id] = 1;
+          return runTool(c.name, c.args || {});
+        });
         hadAction = true;
-        messages.push({ role: "assistant", content: text || null, tool_calls: calls });
+        var assistantCalls = calls.map(function (c) {
+          return { id: c.id, type: "function", function: { name: c.name, arguments: c.rawArguments != null ? c.rawArguments : JSON.stringify(c.args || {}) } };
+        });
+        messages.push({ role: "assistant", content: text || null, tool_calls: assistantCalls });
         calls.forEach(function (c, i) { messages.push({ role: "tool", tool_call_id: c.id, content: results[i] }); });
         guard++;
         return dispatch(messages).then(function (r2) { text = r2.text; calls = r2.calls; return next(); });
       }
-      next().catch(function (e) { var em = "Error: " + e.message; if (botEl) botEl.textContent = em; if (cb) cb(em, hadAction); });
+      next().catch(function (e) {
+        var em = hadAction ? "Action completed, but the AI follow-up failed: " + e.message : "Error: " + e.message;
+        if (botEl) botEl.textContent = em;
+        if (cb) cb(em, hadAction);
+      });
     }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; if (cb) cb(em, false); });
   }
 
@@ -1633,6 +1696,19 @@
     return openaiChat(messages); // openai / deepseek / custom
   }
 
+  function providerRequest(provider, body, url, headers) {
+    if (aiCfg.backend && aiCfg.hasKey) {
+      return aiInvoke("chat", { provider: provider, model: aiCfg.model, payload: body }).then(function (r) {
+        if (!r.ok) throw new Error(aiErrorText(r));
+        return r.data;
+      });
+    }
+    return fetch(url, { method: "POST", headers: headers, body: JSON.stringify(body) }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 180)); });
+      return r.json();
+    });
+  }
+
   function openaiTool(t) { return { type: "function", function: { name: t.name, description: t.description, parameters: t.params } }; }
   function openaiChat(messages) {
     var base = (aiCfg.baseUrl || (PROVIDERS[aiCfg.provider] ? PROVIDERS[aiCfg.provider].baseUrl : "")).replace(/\/$/, "");
@@ -1640,6 +1716,7 @@
     function send(withTools) {
       var body = { model: aiCfg.model, messages: messages };
       if (withTools) { body.tools = TOOLS.map(openaiTool); body.tool_choice = "auto"; }
+      if (aiCfg.backend && aiCfg.hasKey) return providerRequest(aiCfg.provider, body, url, { "Content-Type": "application/json" });
       return fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiCfg.apiKey },
@@ -1652,7 +1729,10 @@
     }
     return send(true).then(function (d) {
       var m = d.choices[0].message;
-      var calls = (m.tool_calls || []).map(function (tc) { var a; try { a = JSON.parse(tc.function.arguments || "{}"); } catch (e) { a = {}; } return { id: tc.id, name: tc.function.name, args: a }; });
+      var calls = (m.tool_calls || []).map(function (tc) {
+        var a; try { a = JSON.parse(tc.function.arguments || "{}"); } catch (e) { a = {}; }
+        return { id: tc.id, name: tc.function.name, args: a, rawArguments: tc.function.arguments };
+      });
       return { text: m.content, calls: calls };
     });
   }
@@ -1667,7 +1747,12 @@
       messages: rest.map(function (m) {
         if (m.role === "assistant") {
           var out = { role: "assistant", content: m.content || "" };
-          if (m.tool_calls) out.content = [{ type: "tool_use", id: m.tool_calls[0].id, name: m.tool_calls[0].name, input: m.tool_calls[0].args || {} }];
+          if (m.tool_calls) out.content = m.tool_calls.map(function (c) {
+            var name = c.name || (c.function && c.function.name) || "tool";
+            var input = c.args || {};
+            if (!c.args && c.function && c.function.arguments) { try { input = JSON.parse(c.function.arguments); } catch (e) { input = {}; } }
+            return { type: "tool_use", id: c.id, name: name, input: input };
+          });
           return out;
         }
         if (m.role === "tool") return { role: "user", content: [{ type: "tool_result", tool_use_id: m.tool_call_id, content: m.content }] };
@@ -1675,11 +1760,9 @@
       }),
       tools: TOOLS.map(function (t) { return { name: t.name, description: t.description, input_schema: t.params }; })
     };
-    return fetch(PROVIDERS.anthropic.baseUrl + "/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": aiCfg.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify(body)
-    }).then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 120)); }); return r.json(); })
+    return providerRequest("anthropic", body, PROVIDERS.anthropic.baseUrl + "/messages", {
+      "Content-Type": "application/json", "x-api-key": aiCfg.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"
+    })
       .then(function (d) {
         var text = "", calls = [];
         (d.content || []).forEach(function (b) { if (b.type === "text") text += b.text; if (b.type === "tool_use") calls.push({ id: b.id, name: b.name, args: b.input || {} }); });
@@ -1690,22 +1773,28 @@
   function geminiChat(messages) {
     var sys = "";
     var history = [];
+    var toolNames = {};
     messages.forEach(function (m) {
       if (m.role === "system") { sys = m.content; return; }
       if (m.role === "user") history.push({ role: "user", parts: [{ text: m.content }] });
       else if (m.role === "assistant") {
         var parts = m.content ? [{ text: m.content }] : [];
-        if (m.tool_calls) m.tool_calls.forEach(function (c) { parts.push({ functionCall: { name: c.name, args: c.args || {} } }); });
+        if (m.tool_calls) m.tool_calls.forEach(function (c) {
+          var name = c.name || (c.function && c.function.name) || "tool";
+          var args = c.args || {};
+          if (!c.args && c.function && c.function.arguments) { try { args = JSON.parse(c.function.arguments); } catch (e) { args = {}; } }
+          toolNames[c.id] = name;
+          parts.push({ functionCall: { name: name, args: args } });
+        });
         history.push({ role: "model", parts: parts });
       } else if (m.role === "tool") {
-        history.push({ role: "function", parts: [{ functionResponse: { name: "tool", response: { result: m.content } } }] });
+        history.push({ role: "function", parts: [{ functionResponse: { name: toolNames[m.tool_call_id] || "tool", response: { result: m.content } } }] });
       }
     });
     var url = PROVIDERS.gemini.baseUrl + "/models/" + aiCfg.model + ":generateContent?key=" + encodeURIComponent(aiCfg.apiKey);
     var decls = TOOLS.map(function (t) { return { name: t.name, description: t.description, parameters: t.params }; });
     var body = { systemInstruction: { parts: [{ text: sys }] }, contents: history, tools: [{ functionDeclarations: decls }] };
-    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 120)); }); return r.json(); })
+    return providerRequest("gemini", body, url, { "Content-Type": "application/json" })
       .then(function (d) {
         var text = "", calls = [];
         var cand = d.candidates && d.candidates[0];
@@ -1896,32 +1985,56 @@
   function renderAiTab(d) {
     var pr = aiCfg.provider || "openai";
     var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
+    var configured = !!(aiCfg.hasKey || aiCfg.apiKey);
+    var statusText = aiCfg.hasKey ? "Configured on your SEVT account" : (aiCfg.apiKey ? "Device-only (not synced)" : "Not configured");
+    var note = aiCfg.backend
+      ? "Your key is stored encrypted on the SEVT backend and is available on devices signed into this account. The raw key is never shown again."
+      : "Secure account storage is not deployed. A key entered here is saved on this device only and will not follow you to another device.";
     d.innerHTML = '<div class="panel">' + sh("AI Assistant") +
       '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
       '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
-      '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="Your key" value="' + esc(aiCfg.apiKey || "") + '"></div>' +
+      '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="' + (configured ? "Configured — enter a new key to replace" : "Your key") + '" value=""></div>' +
+      '<div class="field"><label>Credential status</label><div class="input" id="aiKeyStatus" style="display:flex;align-items:center">' + esc(statusText) + '</div></div>' +
       '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
       '<div class="field"><label>Big reply bubble (button mode)</label><div style="display:flex;gap:10px"><button class="btn' + (bigBubbleEnabled ? " primary" : "") + '" id="bbOn">On</button><button class="btn' + (bigBubbleEnabled ? "" : " primary") + '" id="bbOff">Off</button></div></div>' +
-      '<div style="display:flex;gap:10px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiClear">Clear</button></div>' +
-      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">Your API key is saved to your account and synced across devices. Only enter it if you are comfortable with that.</div></div>';
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiRemoveKey">Remove key</button><button class="btn" id="aiRefresh">Refresh status</button></div>' +
+      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">' + esc(note) + '</div></div>';
     $("#aiSave").addEventListener("click", function () {
-      aiCfg.provider = $("#aiProvider").value;
-      aiCfg.model = $("#aiModel").value.trim() || PROVIDERS[aiCfg.provider].model;
-      aiCfg.apiKey = $("#aiKey").value.trim();
-      aiCfg.baseUrl = $("#aiBase").value.trim();
-      save(LS_AI, aiCfg);
-      if (sb && currentUser) saveSettings();
-      toast("AI settings saved");
+      var provider = $("#aiProvider").value;
+      var model = $("#aiModel").value.trim() || PROVIDERS[provider].model;
+      var baseUrl = $("#aiBase").value.trim();
+      var key = $("#aiKey").value.trim();
+      aiCfg.provider = provider; aiCfg.model = model; aiCfg.baseUrl = baseUrl;
+      if (aiCfg.backend && currentUser) {
+        aiInvoke("save", { provider: provider, model: model, baseUrl: baseUrl, apiKey: key || undefined }).then(function (r) {
+          if (!r.ok) throw new Error(aiErrorText(r));
+          aiCfg.hasKey = true; aiCfg.apiKey = ""; save(LS_AI, aiCfg); saveSettings();
+          renderSettings(); toast("AI credential saved to your account");
+        }).catch(function (e) { toast(e.message || "Could not save AI credential", "err"); });
+      } else {
+        if (key) aiCfg.apiKey = key;
+        aiCfg.hasKey = false; save(LS_AI, aiCfg); saveSettings();
+        renderSettings();
+        toast(key ? "Saved on this device only" : "AI selections saved");
+      }
+    });
+    $("#aiRemoveKey").addEventListener("click", function () {
+      var done = function () {
+        aiCfg.apiKey = ""; aiCfg.hasKey = false; save(LS_AI, aiCfg);
+        renderSettings(); toast("AI credential removed");
+      };
+      if (aiCfg.backend && currentUser) {
+        aiInvoke("delete").then(function (r) {
+          if (!r.ok) throw new Error(aiErrorText(r));
+          done();
+        }).catch(function (e) { toast(e.message || "Could not remove credential", "err"); });
+      } else done();
+    });
+    $("#aiRefresh").addEventListener("click", function () {
+      refreshAiStatus().then(function () { renderSettings(); });
     });
     $("#bbOn").addEventListener("click", function () { setBigBubble(true); });
     $("#bbOff").addEventListener("click", function () { setBigBubble(false); });
-    $("#aiClear").addEventListener("click", function () {
-      aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" };
-      save(LS_AI, aiCfg);
-      if (sb && currentUser) saveSettings();
-      renderSettings();
-      toast("AI settings cleared");
-    });
   }
   function renderSitesTab(d) {
     d.innerHTML = '<div class="panel">' + sh("Custom sites") + '<div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
@@ -2478,7 +2591,7 @@
     var _r = document.documentElement;
     Object.keys(_t.vars).forEach(function (k) { _r.style.setProperty(k, _t.vars[k]); });
     if (typeof renderBrand === "function") renderBrand();
-    aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "" }; save(LS_AI, aiCfg);
+    aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "", hasKey: false, backend: false }; save(LS_AI, aiCfg);
     timeFormat = "24h"; speedUnit = "kmh"; tempUnit = "C"; avatarSize = "medium"; avatarShape = "circle"; activeEmblem = "";
     try { localStorage.setItem("sevt.timeFormat", "24h"); localStorage.setItem("sevt.speedUnit", "kmh"); localStorage.setItem("sevt.tempUnit", "C"); localStorage.setItem("sevt.avatarSize", "medium"); localStorage.setItem("sevt.avatarShape", "circle"); localStorage.removeItem("sevt.emblem"); } catch (e) {}
     layouts = {}; layout = null; save("sevt.layouts", layouts);
@@ -2714,9 +2827,14 @@
         currentUser = session && session.user ? session.user : null;
         updateAuthUI();
         if (!currentUser) { resetSyncSession(); unsubscribeNav(); return; }
+        if (prevId && currentUser && prevId !== currentUser.id) {
+          // Never migrate one account's device-local key into another account.
+          aiCfg.apiKey = ""; aiCfg.hasKey = false; aiCfg.backend = false; save(LS_AI, aiCfg);
+        }
         if (prevId !== currentUser.id) { syncState.hydrated = false; syncState.pending = {}; syncState.lastSynced = null; syncState.rev = 0; }
         updateAuthUI();
         loadProfile().then(function () {
+          refreshAiStatus().then(function () {});
           hydrateAccount().then(function () {
             loadSites().then(function () { if (state.view === "home") renderHome(); if (state.view === "settings") renderSettings(); });
             subscribeNav(); subscribeLiveSync();
@@ -2732,6 +2850,7 @@
         updateAuthUI();
         if (currentUser) {
           loadProfile();
+          refreshAiStatus().then(function () {});
           return hydrateAccount().then(function () { subscribeNav(); subscribeLiveSync(); loadSites(); });
         }
         resetSyncSession();
@@ -2780,7 +2899,7 @@
   function applySettingsData(d) {
     d = d || {};
     if (d.theme) applyTheme(d.theme);
-    if (d.ai) { aiCfg = { provider: d.ai.provider || aiCfg.provider || "", model: d.ai.model || aiCfg.model || "", baseUrl: d.ai.baseUrl || aiCfg.baseUrl || "", apiKey: aiCfg.apiKey }; save(LS_AI, aiCfg); }
+    if (d.ai) { aiCfg = { provider: d.ai.provider || aiCfg.provider || "", model: d.ai.model || aiCfg.model || "", baseUrl: d.ai.baseUrl || aiCfg.baseUrl || "", apiKey: aiCfg.apiKey, hasKey: aiCfg.hasKey, backend: aiCfg.backend }; save(LS_AI, aiCfg); }
     if (d.timeFormat) { timeFormat = d.timeFormat; try { localStorage.setItem("sevt.timeFormat", d.timeFormat); } catch (e) {} tick(); }
     if (d.speedUnit) { speedUnit = d.speedUnit; try { localStorage.setItem("sevt.speedUnit", speedUnit); } catch (e) {} }
     if (d.tempUnit) { tempUnit = d.tempUnit; try { localStorage.setItem("sevt.tempUnit", tempUnit); } catch (e) {} }
