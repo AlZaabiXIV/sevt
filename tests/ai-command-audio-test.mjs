@@ -54,9 +54,24 @@ const R=[];function log(i,ok,e){R.push({id:i,s:ok?'PASS':'FAIL',e});console.log(
  await ev(`(function(){var v=document.querySelector('#siniVolume');v.value='35';v.dispatchEvent(new Event('input',{bubbles:true}));v.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';})()`);await sleep(300);
  const cfg=await ev(`localStorage.getItem('sevt.siniAudio')`);
  log('ST11 audio preference persists',!!cfg&&/\"volume\":35/.test(cfg),String(cfg));
- await ev(`(function(){var b=document.querySelector('#siniPrevAct');if(b)b.click();return 'ok';})()`);await sleep(300);
- const mic=await ev(`(function(){return {chat:document.querySelector('#chatInput')?document.querySelector('#chatInput').value:'',listening:!!document.querySelector('.listening')};})()`);
+ await ev(`(function(){var b=document.querySelector('#siniPrevAct');if(b)b.click();var c=document.querySelector('#siniPrevDeact');if(c)c.click();var d=document.querySelector('#siniPrevErr');if(d)d.click();return 'ok';})()`);await sleep(500);
+ const mic=await ev(`(function(){return {chat:document.querySelector('#chatInput')?document.querySelector('#chatInput').value:'',listening:!!document.querySelector('.listening'),toast:(document.getElementById('toast')||{}).textContent};})()`);
  log('ST10 preview does not activate microphone',!!mic&&!mic.listening,'listening='+(mic?mic.listening:'?'));
+ log('ST07/08/09 previews do not submit commands',!!mic&&mic.chat===''&&!/App not found|Opening/i.test(mic.toast||''),'toast='+(mic?mic.toast:'?'));
+
+ await ev(`(function(){var b=document.querySelector('#siniOff');if(b)b.click();return 'ok';})()`);await sleep(400);
+ const off=await ev(`JSON.parse(localStorage.getItem('sevt.siniAudio')||'{}').enabled`);
+ log('ST01 master off persists',off===false,'enabled='+off);
+ await ev(`(function(){var b=document.querySelector('#siniOn');if(b)b.click();return 'ok';})()`);await sleep(300);
+ const on=await ev(`JSON.parse(localStorage.getItem('sevt.siniAudio')||'{}').enabled`);
+ log('ST01 master on persists',on===true,'enabled='+on);
+
+ await ev(`(function(){document.querySelector('[data-sini-toggle="activation"]').click();return 'ok';})()`);await sleep(350);
+ const act=await ev(`JSON.parse(localStorage.getItem('sevt.siniAudio')||'{}').activation`);
+ log('ST02 activation toggle persists',act===false,'activation='+act);
+ await ev(`(function(){document.querySelector('[data-sini-toggle="activation"]').click();document.querySelector('[data-sini-toggle="error"]').click();return 'ok';})()`);await sleep(400);
+ const errSnd=await ev(`JSON.parse(localStorage.getItem('sevt.siniAudio')||'{}').error`);
+ log('ST04 error toggle persists',errSnd===false,'error='+errSnd);
  await shot('ga03r1-ai-audio-settings-1180x919');
  ch.kill();srv.close();console.log('SUMMARY',R.length,'checks,',R.filter(x=>x.s==='FAIL').length,'FAIL');
 })().catch(e=>{console.error(e);try{ch.kill()}catch{}try{srv.close()}catch{}process.exit(1)});
