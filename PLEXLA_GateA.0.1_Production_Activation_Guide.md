@@ -29,7 +29,7 @@ incorrect assumptions.
 - Connector v2: **packaged, not installed on the Media PC**.
 - Frontend: v45 / PLEXLA v25 deployed with identity-first initialization and recovery.
 - Remote video transport: **blocked pending a compliant owner decision**.
-- PLEXLA currently shows “Media connector not configured” until the public endpoint is set.
+- Gate A.0.3 has since integrated the production endpoint `https://plexla-sinistero.duckdns.org`; the endpoint-empty state below is historical.
 
 Do not restore the retired bridge. A rollback must remain authenticated and
 locally restricted.

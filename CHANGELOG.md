@@ -2,6 +2,17 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.3 — Permanent Production Endpoint Integration
+
+- Authoritative PLEXLA endpoint set to `https://plexla-sinistero.duckdns.org` in `connector-config.js`; no public IP is hardcoded.
+- Production chain verified: DuckDNS A record -> router TCP 443 -> Caddy on Media PC -> Connector 127.0.0.1:4000 -> Plex 32400.
+- Trusted Let's Encrypt certificate confirmed (valid to 2027-03-02); anonymous root, invalid-token library, `/health` and artwork requests return 401; public `/local/status` returns 404.
+- CORS verified from the exact SEVT origin; unauthorized origin receives no ACAO grant. No credentials in responses.
+- Frontend cache versions: `main.js?v=46`, `apps/plexla.html?v=26`, `connector-config.js?v=2`; live deployment verified.
+- Obsolete Quick Tunnel/Main PC bridge references removed from active production; stale `trycloudflare.com` overrides are refused.
+- Authenticated production library/playback, Main PC independence, Media PC reboot and DuckDNS recurrence remain owner-side; not claimed.
+- Tests: production transport/security PASS; authenticated media tests BLOCKED pending owner session.
+
 ## Revision 01.9 — Gate A.0.2-R1 — Installer Security & Local Readiness
 
 - Credential storage corrected: protected ACLs (SYSTEM + Administrators) are applied and verified before the Plex token is written. ACL failure aborts installation before a token or startup task exists.

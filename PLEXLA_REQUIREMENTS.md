@@ -386,6 +386,33 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-R1-REMOTE | Remote transport | Blocked | Cloudflare CDN video restriction; choose compliant option |
 | OUT-R1-IMPORT | Owner-history dry run/import | Owner action | Not run |
 
+
+## Revision 01.9 — Gate A.0.3: Permanent Production Endpoint Integration
+
+| ID | Requirement | Implementation | Verification | Status |
+|----|-------------|----------------|--------------|--------|
+| A03-ENDPOINT | Authoritative endpoint `https://plexla-sinistero.duckdns.org` in `connector-config.js` | Complete | Live config confirmed; v46/v26 deployed | PASS |
+| A03-TRANSPORT | DuckDNS -> router 443 -> Caddy -> Connector 127.0.0.1:4000 -> Plex | Owner-configured | DNS A 176.205.217.68; Let's Encrypt cert; Caddy Via header | PASS |
+| A03-SECURITY | Anonymous/invalid 401, management 404, CORS exact origin, no credentials | Complete | Production HTTPS tests | PASS |
+| A03-OBSOLETE | Remove old Quick Tunnel/Main PC bridge from active production | Complete | Live assets contain no active tunnel URL; stale override refused | PASS |
+| A03-CACHE | v46 / PLEXLA v26 / config v2 deployed | Complete | Live asset check | PASS |
+| A03-MEDIA | Authenticated library/artwork/playback acceptance | Implemented, not tested with a real session | Mock/dev evidence only | BLOCKED (owner) |
+| A03-INDEPENDENCE | Main PC can be powered off | Architecture ready | Owner mobile test pending | BLOCKED (owner) |
+| A03-REBOOT | Media PC services return after reboot | Owner-configured tasks | Reboot test pending | BLOCKED (owner) |
+| A03-CERT | Certificate renewal reliability | Current cert valid to 2027-03-02 | CAA inconsistency; renewal not tested | PARTIAL |
+| GA-A1 | Six visual/interaction requirements | Reserved | Not started | — |
+| 01.10-PL | Playlists/Watch Later | Recorded | Not started | — |
+
+### Outstanding after A0.3
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-A03-AUTH | Authenticated production library/playback | Owner action | Use an authorized SEVT account on desktop/mobile |
+| OUT-A03-INDEP | Main PC powered-off test | Owner action | Mobile over cellular; do not shut down without owner control |
+| OUT-A03-REBOOT | Media PC reboot recovery | Owner action | Verify Plex/Connector/Caddy/DuckDNS tasks |
+| OUT-A03-DNS | DuckDNS 5-minute recurrence/IP change | Owner action | First run passed; recurrence/reboot pending |
+| OUT-A03-CERT | Renewal with DuckDNS CAA inconsistency | Monitor | Do not force reissuance |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |
