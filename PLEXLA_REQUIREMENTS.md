@@ -436,6 +436,26 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-R1-PROD | Authenticated production artwork/playback | Owner acceptance | Real account/device |
 | OUT-R1-INDEP | Main PC off / Media PC reboot | Owner acceptance | Network setup unchanged |
 
+
+## Revision 01.9 — Gate A.0.3-R2: PLEXLA Artwork Stabilization
+
+| ID | Requirement | Implementation | Verification | Status |
+|----|-------------|----------------|--------------|--------|
+| R2-LIFECYCLE | Bounded artwork cache without revoking visible URLs | 400 entries, 90 s delayed revocation, re-cache cancels timer | 430-image stress: 400 cache, 14 evictions, 0 premature revokes | PASS (dev) |
+| R2-EPOCH | Account/view isolation and late-response protection | Epoch guard, clear cache/queue on switch | Navigation/account source; mock Home→library→Home | PASS (dev) |
+| R2-QUEUE | Dedupe, visible-first priority, slot release | 6 concurrency, visible sort, in-flight map | Stress/navigation | PASS (dev) |
+| R2-VERSION | Version/cache consistency | v49 / PLEXLA v29 / config v5 | Live verification | PASS |
+| R2-PROD | Real 3,008-item library, 10-category navigation, actual artwork | — | No production session | BLOCKED (owner) |
+| GA-A1 / 01.10 | Reserved | Not started | — | — |
+
+### Outstanding after R2
+
+| ID | Item | Status | Notes |
+|----|------|--------|-------|
+| OUT-R2-PROD | Authenticated production artwork across Home/libraries | Owner acceptance | Reload v29, test rows, large library |
+| OUT-R2-NAV | Ten-category repeated/rapid navigation | Owner acceptance | Verify recovery after eviction |
+| OUT-R2-TESLA | Physical Tesla artwork/carousel | Owner acceptance | Emulation only |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |

@@ -2,6 +2,15 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.3-R2 — PLEXLA Artwork Stabilization
+
+- Root cause of navigation-dependent missing posters: immediate `URL.revokeObjectURL` on cache eviction could invalidate artwork still displayed or re-rendered.
+- Cache remains bounded at 400 with six concurrent requests; evicted URLs are revoked only after 90 seconds and only if not re-cached. Visible jobs are prioritized; in-flight requests deduplicate.
+- Added epoch guard: account/view changes clear cache/queue and ignore late responses, preventing stale artwork or cross-account updates.
+- Stress test: 430 unique images, cache 400, 14 evictions, 0 premature revocations; Home→library→Home artwork remained valid Blob URLs.
+- Versions: `main.js?v=49`, PLEXLA `?v=29`, config `?v=5`.
+- Not claimed: owner's real 3,008-item library, 10-category production navigation, authenticated production artwork and physical Tesla testing.
+
 ## Revision 01.9 — Gate A.0.3-R1 — AI, AutoSync and PLEXLA Artwork Corrections
 
 - AI tool-calling: follow-up requests now preserve canonical `{id,type:"function",function:{name,arguments}}` tool calls; tool results match IDs; streamed/partial assembly safe; duplicate execution guarded; provider failure after a successful action is reported separately. Fixes the reported `messages[2].tool_calls[0].type` HTTP 400.
