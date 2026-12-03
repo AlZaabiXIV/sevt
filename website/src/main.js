@@ -1723,9 +1723,338 @@
     respond(t, siniDockAppend("bot", "\u2026"));
   }
 
-  function siniHandleText(text, botEl, cb) {
+  /* ---------- Sini: device location, weather and navigation execution ---------- */
+  var SINI_LOC = { last: null };
+  var SINI_NAV_KEY = "sevt.sini.navpending";
+  var navSummary = null;
+
+  function siniLocCacheGet() {
+    if (SINI_LOC.last && Date.now() - SINI_LOC.last.at < 10 * 60 * 1000) return SINI_LOC.last;
+    try {
+      var j = JSON.parse(sessionStorage.getItem("sevt.loc.last") || "null");
+      if (j && Date.now() - Number(j.at || 0) < 10 * 60 * 1000) { SINI_LOC.last = j; return j; }
+    } catch (e) {}
+    return null;
+  }
+  function siniLocCacheSet(pos, accuracy) {
+    var j = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: Number(accuracy || pos.coords.accuracy || 0), at: Date.now() };
+    SINI_LOC.last = j;
+    try { sessionStorage.setItem("sevt.loc.last", JSON.stringify(j)); } catch (e) {}
+    return j;
+  }
+  function siniLocPermission() {
+    try {
+      if (navigator.permissions && navigator.permissions.query) {
+        return navigator.permissions.query({ name: "geolocation" }).then(function (p) { return p.state; }).catch(function () { return "prompt"; });
+      }
+    } catch (e) {}
+    return Promise.resolve("prompt");
+  }
+  // Resolves {lat,lon,accuracy,at,source}; rejects {code,message}. source is
+  // 'current' for a fresh browser fix, 'last-known' for a recent cached fix.
+  function siniGetLocation(opts) {
+    opts = opts || {};
+    return siniLocPermission().then(function (perm) {
+      if (perm === "denied") throw { code: "PERMISSION_DENIED", message: "Location permission is blocked for this site." };
+      var cached = siniLocCacheGet();
+      if (cached && !opts.forceFresh && Date.now() - cached.at < (opts.maxAge || 5 * 60 * 1000)) {
+        cached.source = "last-known";
+        return cached;
+      }
+      return new Promise(function (resolve, reject) {
+        if (!navigator.geolocation) return reject({ code: "UNAVAILABLE", message: "This browser does not provide location." });
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          var j = siniLocCacheSet(pos, pos.coords.accuracy);
+          j.source = "current";
+          resolve(j);
+        }, function (err) {
+          var code = err && err.code === 1 ? "PERMISSION_DENIED" : err && err.code === 3 ? "TIMEOUT" : "UNAVAILABLE";
+          reject({ code: code, message: err && err.message || "Location is unavailable." });
+        }, { enableHighAccuracy: !!opts.highAccuracy, timeout: opts.timeout || 12000, maximumAge: opts.maximumAge || 60000 });
+      });
+    });
+  }
+  function siniReversePlace(loc) {
+    if (!loc) return Promise.resolve("");
+    var key = loc.lat.toFixed(3) + "," + loc.lon.toFixed(3);
+    SINI_LOC["place_" + key] = SINI_LOC["place_" + key] || null;
+    if (SINI_LOC["place_" + key]) return Promise.resolve(SINI_LOC["place_" + key]);
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 3500);
+    return fetch("https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&zoom=12&lat=" + loc.lat + "&lon=" + loc.lon, { signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        clearTimeout(timer);
+        var a = (d && d.address) || {};
+        var place = a.city || a.town || a.village || a.suburb || a.county || a.state || "";
+        if (place) SINI_LOC["place_" + key] = place;
+        return place;
+      }).catch(function () { clearTimeout(timer); return ""; });
+  }
+  function siniGeocodeList(q) {
+    var query = String(q || "").trim();
+    if (!query) return Promise.resolve([]);
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+    return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=en&q=" + encodeURIComponent(query), { signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        clearTimeout(timer);
+        return (Array.isArray(d) ? d : []).map(function (x) {
+          return { lat: parseFloat(x.lat), lon: parseFloat(x.lon), name: String(x.display_name || query).split(",")[0], display: x.display_name || query };
+        }).filter(function (x) { return isFinite(x.lat) && isFinite(x.lon); });
+      }).catch(function () { clearTimeout(timer); return []; });
+  }
+  function siniPlaceName(dest) { return (dest && (dest.name || dest.display)) || "your destination"; }
+
+  function siniParseWeather(t) {
+    var s = " " + siniNorm(t) + " ";
+    if (!/\b(weather|temperature|forecast|rain|raining|hot|cold|humid|humidity)\b/.test(s)) return null;
+    var out = { day: "today", place: "", atDestination: false };
+    if (/\btomorrow\b/.test(s)) out.day = "tomorrow";
+    else if (/\bweekend\b/.test(s)) out.day = "weekend";
+    if (/\b(my |the )?destination\b/.test(s)) out.atDestination = true;
+    var m = String(t).replace(/[?.!]+$/, "").match(/\b(?:in|at|for)\s+([A-Za-z][A-Za-z .'\-]{1,60})$/i);
+    if (m && !/tomorrow|today|weekend|destination/i.test(m[1])) out.place = m[1].trim();
+    return out;
+  }
+  function siniWeatherCodeText(code) { return WMO_TEXT[code] || "mixed conditions"; }
+  function siniWeatherReply(d, place, day, locSource) {
+    var cw = d && d.current_weather, daily = d && d.daily;
+    if (!cw) return null;
+    var idx = 0;
+    if (day === "tomorrow") idx = 1;
+    else if (day === "weekend" && daily && daily.time) {
+      idx = 0;
+      for (var i = 0; i < daily.time.length; i++) {
+        var dow = new Date(daily.time[i] + "T12:00:00").getDay();
+        if (dow === 6) { idx = i; break; }
+      }
+    }
+    var unit = tempUnit === "F" ? "F" : "C";
+    var conv = function (v) { return tempUnit === "F" ? Math.round(Number(v) * 9 / 5 + 32) : Math.round(Number(v)); };
+    var where = place || "your current location";
+    var when = day === "tomorrow" ? "Tomorrow" : day === "weekend" ? "This weekend" : "Today";
+    var parts = [];
+    if (day === "today" && cw.temperature != null) {
+      parts.push("It's " + conv(cw.temperature) + "\u00b0" + unit + " and " + siniWeatherCodeText(cw.weathercode != null ? cw.weathercode : cw.weather_code).toLowerCase() + " in " + where + ".");
+    } else {
+      parts.push(when + " in " + where + ":");
+    }
+    if (daily && daily.temperature_2m_max && daily.temperature_2m_max[idx] != null) {
+      parts.push(when + " high " + conv(daily.temperature_2m_max[idx]) + "\u00b0" + unit + ", low " + conv(daily.temperature_2m_min[idx]) + "\u00b0" + unit + ".");
+    }
+    if (daily && daily.precipitation_probability_max && daily.precipitation_probability_max[idx] != null) {
+      parts.push("Rain chance " + Math.round(Number(daily.precipitation_probability_max[idx])) + "%.");
+    }
+    if (cw.windspeed != null) parts.push("Wind " + Math.round(Number(cw.windspeed)) + " km/h.");
+    if (locSource === "last-known") parts.push("Using your last known location.");
+    return parts.join(" ");
+  }
+  function siniFetchWeather(loc, day) {
+    var days = day === "weekend" ? 7 : 3;
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat + "&longitude=" + loc.lon +
+      "&current_weather=true&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=" + days +
+      (tempUnit === "F" ? "&temperature_unit=fahrenheit" : "");
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  }
+  function siniWeather(intent, botEl, cb) {
+    var placeP = Promise.resolve("");
+    var locP;
+    if (intent.atDestination && navDest) {
+      locP = Promise.resolve({ lat: navDest.lat, lon: navDest.lon, source: "destination" });
+      placeP = Promise.resolve(navDestName || "your destination");
+    } else if (intent.place) {
+      locP = siniGeocodeList(intent.place).then(function (list) {
+        if (!list.length) throw { code: "NOT_FOUND", message: "I couldn't find a place called \u201c" + intent.place + "\u201d." };
+        var first = list[0];
+        placeP = Promise.resolve(first.name || intent.place);
+        return { lat: first.lat, lon: first.lon, source: "explicit" };
+      });
+    } else {
+      locP = siniGetLocation({ maxAge: 10 * 60 * 1000 }).then(function (loc) {
+        placeP = siniReversePlace(loc);
+        return loc;
+      }).catch(function (e) {
+        throw { code: e.code || "UNAVAILABLE", message: "I couldn't get this device's location. Tell me a city — for example, \u201cWhat's the weather in Dubai?\u201d" };
+      });
+    }
+    return locP.then(function (loc) {
+      return Promise.all([siniFetchWeather(loc, intent.day), placeP]).then(function (r) {
+        var text = siniWeatherReply(r[0], r[1], intent.day, loc.source);
+        if (!text) return siniSay("I couldn't retrieve the weather right now.", botEl, cb);
+        return siniSay(text, botEl, cb);
+      });
+    }).catch(function (e) {
+      var msg = e && e.code ? e.message : "I couldn't retrieve the weather right now.";
+      return siniSay(msg || "I couldn't retrieve the weather right now.", botEl, cb);
+    });
+  }
+
+  function siniNavPendingGet() {
+    try {
+      var p = JSON.parse(sessionStorage.getItem(SINI_NAV_KEY) || "null");
+      if (!p || String(p.uid) !== siniUid()) return null;
+      if (Date.now() - Number(p.at || 0) > 10 * 60 * 1000) { siniNavPendingClear(); return null; }
+      return p;
+    } catch (e) { return null; }
+  }
+  function siniNavPendingSet(p) { p.uid = siniUid(); p.at = Date.now(); try { sessionStorage.setItem(SINI_NAV_KEY, JSON.stringify(p)); } catch (e) {} return p; }
+  function siniNavPendingClear() { try { sessionStorage.removeItem(SINI_NAV_KEY); } catch (e) {} }
+
+  function siniParseNav(t) {
+    var s = " " + siniNorm(t) + " ";
+    if (/\bcancel (the )?(navigation|route|trip)\b|\bstop navigation\b|\bend navigation\b/.test(s)) return { type: "cancel" };
+    if (/\bwhat('s|s| is| s) my destination\b/.test(s) || /\bwhere am i (going|headed)\b/.test(s)) return { type: "destination" };
+    if (/\bhow far\b|\bremaining distance\b/.test(s)) return { type: "distance" };
+    if (/\bhow long\b|\beta\b|\btime to (get|arrive)\b/.test(s)) return { type: "duration" };
+    if (/\buse google maps\b|\bopen google maps\b|\bgoogle maps\b/.test(s)) return { type: "google" };
+    if (/\bshow my (current )?location\b|\bwhere am i\b/.test(s)) return { type: "current" };
+    if (/^( open| show| go to| bring up| start)\b/.test(s) && /\b(gps|map|navigation screen)\b/.test(s)) return { type: "open" };
+    var m = t.match(/^\s*(?:please\s+)?(?:navigate(?:\s+me)?|take me|drive me|route me|guide me|directions)\s*(?:to|towards)?\s+(.+?)\s*$/i);
+    if (!m) m = t.match(/^\s*(?:give me )?(?:directions|route) to\s+(.+?)\s*$/i);
+    if (m) {
+      var dest = m[1].replace(/\s+(in|on|with|using)\s+google maps.*$/i, "").replace(/["“”']/g, "").trim();
+      if (dest) return { type: "navigate", destination: dest };
+    }
+    var f = t.match(/^\s*(?:please\s+)?find\s+(.+?)\s*$/i);
+    if (f) return { type: "search", destination: f[1].replace(/["“”']/g, "").trim() };
+    return null;
+  }
+
+  function siniMapReady() {
+    return new Promise(function (resolve) {
+      var tries = 0;
+      (function check() {
+        if (navMap) return resolve(true);
+        if (++tries > 40) return resolve(false);
+        setTimeout(check, 75);
+      })();
+    });
+  }
+  // Executes after GPS is rendered. Never claims navigation before the route exists.
+  function siniRouteTo(dest, origin, start, botEl, cb) {
+    switchView("navigate");
+    return siniMapReady().then(function (ready) {
+      if (!ready) return siniSay("I opened GPS, but the map didn't initialize, so I couldn't calculate a route.", botEl, cb);
+      setDest(dest.lat, dest.lon, dest.name || dest.display || "");
+      return drawRoute(origin, { lat: dest.lat, lon: dest.lon }).then(function (res) {
+        if (!res || !res.ok) {
+          return siniSay("I opened GPS, but I couldn't calculate a route to " + siniPlaceName(dest) + ".", botEl, cb);
+        }
+        var km = Math.round(res.distanceKm * 10) / 10;
+        var min = Math.round(res.durationMin);
+        if (start && startNavMode()) {
+          return siniSay("Navigation to " + siniPlaceName(dest) + " has started. It's " + km + " km, about " + min + " minutes.", botEl, cb, true);
+        }
+        return siniSay("Your route to " + siniPlaceName(dest) + " is ready \u2014 " + km + " km, about " + min + " minutes. Tap Start Navigation when you're ready.", botEl, cb, true);
+      });
+    });
+  }
+  function siniNavAmbiguous(list, want, botEl, cb) {
+    var opts = list.slice(0, 3).map(function (x) { return { lat: x.lat, lon: x.lon, name: x.name, display: x.display }; });
+    siniNavPendingSet({ stage: "destination", want: want, options: opts });
+    var names = opts.map(function (o) { return "\u201c" + o.name + "\u201d"; });
+    return siniSay("I found more than one match: " + names.join(" or ") + ". Which one did you mean?", botEl, cb);
+  }
+  function siniNavStart(destQuery, want, botEl, cb, opts) {
+    opts = opts || {};
+    var q = String(destQuery || "").trim();
+    if (!q) return siniSay("Where would you like to go?", botEl, cb);
+    return siniGeocodeList(q).then(function (list) {
+      if (!list.length) return siniSay("I couldn't find \u201c" + q + "\u201d. Please check the destination name.", botEl, cb);
+      var shortNames = {};
+      list.forEach(function (x) { shortNames[siniNorm(x.name)] = 1; });
+      if (list.length > 1 && Object.keys(shortNames).length > 1 && !opts.assumeFirst) return siniNavAmbiguous(list, want, botEl, cb);
+      var dest = list[0];
+      if (want === "search") {
+        switchView("navigate");
+        return siniMapReady().then(function () { setDest(dest.lat, dest.lon, dest.name); return siniSay("I found " + dest.name + " and placed it on the map. Say \u201cnavigate\u201d if you want a route.", botEl, cb); });
+      }
+      var originP = opts.origin ? Promise.resolve(opts.origin) : siniGetLocation({ forceFresh: true, highAccuracy: true, maxAge: 60 * 1000, timeout: 15000 });
+      return originP.then(function (origin) {
+        return siniRouteTo(dest, origin, true, botEl, cb);
+      }).catch(function (e) {
+        siniNavPendingSet({ stage: "origin", dest: dest, want: want });
+        return siniSay((e && e.code === "PERMISSION_DENIED"
+          ? "I need your location to calculate a route, but location permission is blocked."
+          : "I couldn't get your current location.") + " Where are you starting from?", botEl, cb);
+      });
+    }).catch(function () { return siniSay("I couldn't search for that destination right now.", botEl, cb); });
+  }
+  function siniNavPendingAnswer(p, t) {
+    if (p.stage === "destination" && p.options) {
+      for (var i = 0; i < p.options.length; i++) {
+        var o = p.options[i];
+        var hay = siniNorm(o.name + " " + (o.display || ""));
+        if (siniNorm(t) && hay.indexOf(siniNorm(t)) !== -1) return { option: o };
+      }
+      var first = siniNorm(String(t).split(" ")[0]);
+      for (var j = 0; j < p.options.length; j++) if (siniNorm(p.options[j].name).indexOf(first) === 0) return { option: p.options[j] };
+      return null;
+    }
+    if (p.stage === "origin") return { originText: String(t).trim() };
+    return null;
+  }
+  function siniNavPendingExec(p, ans, botEl, cb) {
+    siniNavPendingClear();
+    if (ans.option) return siniNavStart(ans.option.name, p.want || "navigate", botEl, cb, { assumeFirst: true });
+    if (ans.originText) {
+      return siniGeocodeList(ans.originText).then(function (list) {
+        if (!list.length) {
+          siniNavPendingSet({ stage: "origin", dest: p.dest, want: p.want });
+          return siniSay("I couldn't find that starting point. Where are you starting from?", botEl, cb);
+        }
+        var origin = { lat: list[0].lat, lon: list[0].lon };
+        return siniRouteTo(p.dest, origin, true, botEl, cb);
+      });
+    }
+    return siniSay("I didn't understand that answer.", botEl, cb);
+  }
+  function siniNavCommand(intent, botEl, cb) {
+    if (intent.type === "open") {
+      switchView("navigate");
+      return siniMapReady().then(function (ok) { return siniSay(ok ? "GPS is open." : "I opened GPS, but the map didn't initialize.", botEl, cb); });
+    }
+    if (intent.type === "cancel") {
+      exitNavMode();
+      siniNavPendingClear();
+      return siniSay("Navigation canceled.", botEl, cb);
+    }
+    if (intent.type === "current") {
+      return siniGetLocation({}).then(function (loc) {
+        return siniReversePlace(loc).then(function (place) {
+          return siniSay("You're near " + (place || "your current position") + " (" + loc.lat.toFixed(4) + ", " + loc.lon.toFixed(4) + ").", botEl, cb);
+        });
+      }).catch(function () { return siniSay("I couldn't get this device's location.", botEl, cb); });
+    }
+    if (intent.type === "distance" || intent.type === "duration") {
+      if (!navSummary) return siniSay("There's no active route right now. Tell me where you'd like to go.", botEl, cb);
+      var km = Math.round(navSummary.distanceKm * 10) / 10, min = Math.round(navSummary.durationMin);
+      return siniSay("To " + (navSummary.destName || "your destination") + ": " + km + " km, about " + min + " minutes.", botEl, cb);
+    }
+    if (intent.type === "destination") {
+      return siniSay(navDestName ? "Your destination is " + navDestName + "." : "There's no destination set right now.", botEl, cb);
+    }
+    if (intent.type === "google") {
+      if (!navDest) return siniSay("Pick a destination first, then I can open it in Google Maps.", botEl, cb);
+      openInGoogle();
+      return siniSay("Opening Google Maps.", botEl, cb, true);
+    }
+    if (intent.type === "navigate" || intent.type === "search") {
+      return siniNavStart(intent.destination, intent.type === "search" ? "search" : "navigate", botEl, cb);
+    }
+    return false;
+  }
+
+    function siniHandleText(text, botEl, cb) {
     var t = String(text || "").trim();
     if (!t) return false;
+    var navPend = siniNavPendingGet();
+    if (navPend) {
+      var navAns = siniNavPendingAnswer(navPend, t);
+      if (navAns) { siniConvPush("user", t); siniNavPendingExec(navPend, navAns, botEl, cb); return true; }
+      if (siniIsNegative(t)) { siniNavPendingClear(); siniSay("Canceled. Nothing will be navigated.", botEl, cb); return true; }
+      siniNavPendingClear();
+    }
     var pend = siniPendingGet();
     if (pend) {
       var ans = siniPendingAnswer(pend, t);
@@ -1743,6 +2072,10 @@
       // A new command replaces the pending request.
       siniPendingClear();
     }
+    var w = siniParseWeather(t);
+    if (w) { siniConvPush("user", t); siniWeather(w, botEl, cb); return true; }
+    var n = siniParseNav(t);
+    if (n) { siniConvPush("user", t); siniNavCommand(n, botEl, cb); return true; }
     var intent = siniParseIntent(t);
     if (intent.isMedia) { siniConvPush("user", t); siniRunIntent(intent, botEl, cb); return true; }
     return false;
@@ -1865,6 +2198,7 @@
     if (!wrap) return;
     if (navMap) { try { navMap.remove(); } catch (e) {} navMap = null; }
     navMarker = null; navOriginMarker = null; navRouteLine = null; navOrigin = null; navDest = null; navDestName = "";
+    navSummary = null;
     resetNavSession();
     if (!window.L) {
       wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">Map library couldn\u2019t load. Check your connection and refresh.</div>';
@@ -1935,14 +2269,15 @@
   }
 
   function drawRoute(a, b) {
-    if (!navMap || !window.L) return;
+    if (!navMap || !window.L) return Promise.resolve({ ok: false, error: "Map is not ready" });
     if (navRouteLine) navMap.removeLayer(navRouteLine);
     if (navOriginMarker) navMap.removeLayer(navOriginMarker);
     navRouteLine = null; navOriginMarker = null;
     navOrigin = a;
+    navSummary = null;
     var url = "https://router.project-osrm.org/route/v1/driving/" + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=full&geometries=geojson&steps=true";
-    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d.routes || !d.routes.length) { toast("Couldn\u2019t build a route"); return; }
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+      if (!d.routes || !d.routes.length) throw new Error("No route");
       var route = d.routes[0];
       var coords = route.geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
       navRouteCoords = coords;
@@ -1955,10 +2290,23 @@
       });
       navStepIndex = 0;
       navReady = true;
+      navSummary = {
+        distanceKm: Number(route.distance || 0) / 1000,
+        durationMin: Number(route.duration || 0) / 60,
+        destName: navDestName,
+        origin: { lat: a.lat, lon: a.lon },
+        dest: { lat: b.lat, lon: b.lon },
+        at: Date.now()
+      };
       if (!navActive) { var st = $("#mapStart"); if (st) st.hidden = false; }
       else { var hd = $("#navHud"); if (hd) hd.hidden = false; }
       toast(navActive ? "Route updated" : "Route ready \u2014 tap Start");
-    }).catch(function () { toast("Routing service unavailable"); });
+      return { ok: true, distanceKm: navSummary.distanceKm, durationMin: navSummary.durationMin };
+    }).catch(function () {
+      navReady = false; navSummary = null;
+      toast("Routing service unavailable");
+      return { ok: false, error: "Routing service unavailable" };
+    });
   }
 
   function clearRoute() {
@@ -1980,7 +2328,7 @@
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
   }
   function startNavMode() {
-    if (!navMap || !navRouteLine || !navReady) { toast("Build a route first"); return; }
+    if (!navMap || !navRouteLine || !navReady) { toast("Build a route first"); return false; }
     navActive = true;
     navStepIndex = 0;
     var start = $("#mapStart"); if (start) start.hidden = true;
@@ -1993,6 +2341,7 @@
     if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} }
     navPosWatch = navigator.geolocation.watchPosition(onNavPos, function () { toast("GPS lost"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     toast("Navigation started");
+    return true;
   }
   function exitNavMode() {
     navActive = false;
@@ -2377,8 +2726,8 @@
     if (name === "set_destination") {
       var addr = String((args && args.address) || "").trim();
       if (!addr) return { status: "FAILED", message: "A destination is required." };
-      setDestination(addr);
-      return { status: "SUCCESS", message: "Destination set to " + addr + "." };
+      siniNavStart(addr, "navigate", null, null);
+      return { status: "PENDING", message: "I'm opening GPS and calculating your route to " + addr + "." };
     }
     if (name === "get_location") return { status: "SUCCESS", message: getLocationText() };
     return { status: "FAILED", message: "That command is not supported." };
@@ -2468,6 +2817,9 @@
         });
         hadAction = true;
         var failedOnly = results.length > 0 && results.every(function (r) {
+          return r.status === "NOT_FOUND" || r.status === "FAILED" || r.status === "BLOCKED" || r.status === "PENDING";
+        });
+        var hardFail = results.some(function (r) {
           return r.status === "NOT_FOUND" || r.status === "FAILED" || r.status === "BLOCKED";
         });
         if (failedOnly) {
@@ -2475,7 +2827,7 @@
           calls = [];
           if (botEl) botEl.textContent = text;
           siniConvPush("assistant", text);
-          if (cb) cb(text, true, "command_failure");
+          if (cb) cb(text, true, hardFail ? "command_failure" : "ok");
           return Promise.resolve();
         }
         var assistantCalls = calls.map(function (c) {

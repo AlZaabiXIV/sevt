@@ -22,7 +22,7 @@ const R=[];function log(i,ok,e){R.push({id:i,s:ok?'PASS':'FAIL',e});console.log(
  await send('Emulation.setDeviceMetricsOverride',{width:1180,height:919,deviceScaleFactor:1,mobile:false});
  await nav(SITE+'/index.html',2500);
  const ver=await ev(`(function(){var s=document.querySelector('script[src*="main.js"]');return s?s.src:null;})()`);
- log('DR03 Live SEVT loads v53',/main\.js\?v=53/.test(ver||''),String(ver));
+ log('DR03 Live SEVT loads v54',/main\.js\?v=54/.test(ver||''),String(ver));
  await ev(`localStorage.setItem(${JSON.stringify(SBKEY)},${JSON.stringify(SESSION)});localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}));localStorage.removeItem('plexla.connector.dev');localStorage.removeItem('plexla.bridge')`);
  await nav(PLEXLA,6000);
  const cfg=await ev(`window.SEVT_CONNECTOR_CONFIG?window.SEVT_CONNECTOR_CONFIG.endpoint:null`);
