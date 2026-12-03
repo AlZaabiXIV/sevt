@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9492, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=28';
+const MOCK = 9492, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=29';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const SBKEY = 'sb-hambdrilihbarknynxic-auth-token';
 const SESSION = JSON.stringify({ access_token: 'good1', refresh_token: 'r', user: { id: 'u1', email: 'o@example.com', user_metadata: { username: 'Sinistero' } } });
@@ -71,6 +71,22 @@ const R = []; function log(i, ok, e) { R.push({ id: i, s: ok ? 'PASS' : 'FAIL', 
   log('PA15 authorized artwork fetched', STATS.art200 > 0, '200=' + STATS.art200);
   const broken = await ev(`document.querySelectorAll('img.art-missing').length`);
   log('PA19 no unresolved artwork in test', broken === 0, 'art-missing=' + broken);
+  // Exercise eviction beyond the bounded cache, then navigate and return.
+  await ev(`(function(){var c=document.createElement('div');c.id='art-stress';c.style.cssText='position:absolute;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0';for(var i=0;i<430;i++){var im=document.createElement('img');im.src='http://127.0.0.1:${MOCK}/plex/library/metadata/'+(1000+i)+'/thumb/1';c.appendChild(im);}document.body.appendChild(c);return 'ok';})()`);
+  let evicted = null;
+  for (let i = 0; i < 100; i++) { evicted = await ev(`(function(){var a=window.__plexlaArt;return a?{n:a.cache.size,e:a.stats.evictions,r:a.stats.revokes,f:a.stats.failed}:null;})()`); if (evicted && evicted.e > 0) break; await sleep(300); }
+  log('LC10 bounded cache eviction exercised', !!(evicted && evicted.e > 0 && evicted.n <= 400), JSON.stringify(evicted));
+  log('LC09 no premature object URL revocation', !!(evicted && evicted.r === 0), 'revoked=' + (evicted ? evicted.r : '?'));
+  const firstBlob = await ev(`(function(){var i=document.querySelector('.poster img,.deck-img img');return i?i.getAttribute('src'):null;})()`);
+  log('LC08 visible artwork survives eviction', !!(firstBlob && firstBlob.indexOf('blob:') === 0), String(firstBlob).slice(0,40));
+  await ev(`(function(){var b=document.querySelector('.lib-item[data-key="1"]');if(b)b.click();return 'ok';})()`);
+  await sleep(2500);
+  const libBlob = await ev(`(function(){var i=document.querySelector('.poster img');return i?i.getAttribute('src'):null;})()`);
+  log('LC03 library artwork after navigation', !!(libBlob && libBlob.indexOf('blob:') === 0), String(libBlob).slice(0,40));
+  await ev(`(function(){var b=document.querySelector('.nav-item[data-nav="home"]');if(b)b.click();return 'ok';})()`);
+  await sleep(2500);
+  const homeBlob = await ev(`(function(){var i=document.querySelector('.poster img,.deck-img img');return i?i.getAttribute('src'):null;})()`);
+  log('LC04 return Home restores artwork', !!(homeBlob && homeBlob.indexOf('blob:') === 0), String(homeBlob).slice(0,40));
   await shot('ga03r1-artwork-auth-1180x919');
   fs.writeFileSync(path.join(process.cwd(), 'DONE', 'screenshots', '_art_results.json'), JSON.stringify(R, null, 1));
   chrome.kill(); server.close();

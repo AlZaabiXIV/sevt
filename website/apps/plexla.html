@@ -735,7 +735,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   </div>
 </div>
 
-<script src="../connector-config.js?v=4"></script>
+<script src="../connector-config.js?v=5"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
@@ -823,7 +823,8 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   // Authenticated artwork loader. HTML <img> cannot attach Authorization headers, so
 // a failed image is re-fetched with the SEVT token, converted to a Blob and rendered
 // through an object URL. The original URL stays unchanged for the connector contract.
-var ART = { cache: new Map(), pending: new Map(), queue: [], active: 0, max: 250, concurrency: 6 };
+var ART = { cache: new Map(), pending: new Map(), queue: [], active: 0, max: 400, concurrency: 6, revokeTimers: new Map(), epoch: 0, stats: { hits:0, misses:0, evictions:0, revokes:0, failed:0 } };
+if (IS_LOCAL_DEV) window.__plexlaArt = ART;
 var ART_PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" fill="#232830"/></svg>');
 function plexPath(p) {
   if (!p) return "";
@@ -858,14 +859,28 @@ function artPump() {
       })
       .then(function (b) {
         var url = URL.createObjectURL(b);
+        if (job.epoch !== ART.epoch) return;
         ART.cache.set(job.url, url);
+        if (ART.revokeTimers.has(job.url)) { clearTimeout(ART.revokeTimers.get(job.url)); ART.revokeTimers.delete(job.url); }
         if (ART.cache.size > ART.max) {
           var first = ART.cache.keys().next().value;
-          if (first && first !== job.url) { try { URL.revokeObjectURL(ART.cache.get(first)); } catch (e) {} ART.cache.delete(first); }
+          if (first && first !== job.url) {
+            var oldUrl = ART.cache.get(first);
+            ART.cache.delete(first);
+            // Delay revocation: a visible image may still display this URL, and
+            // navigation may re-request it before the timer fires.
+            var timer = setTimeout(function () {
+              if (ART.cache.get(first) === oldUrl) return;
+              try { URL.revokeObjectURL(oldUrl); ART.stats.revokes++; } catch (e) {}
+              ART.revokeTimers.delete(first);
+            }, 90000);
+            ART.revokeTimers.set(first, timer);
+            ART.stats.evictions++;
+          }
         }
-        (job.els || []).forEach(function (el) { if (document.body.contains(el)) { el.src = url; el.removeAttribute("data-art-retry"); } });
+        (job.els || []).forEach(function (el) { if (document.body.contains(el)) { el.src = url; el.removeAttribute("data-art-retry"); el.classList.remove("art-missing"); } });
       })
-      .catch(function () { (job.els || []).forEach(function (el) { el.src = ART_PLACEHOLDER; el.classList.add("art-missing"); }); })
+      .catch(function () { if (job.epoch !== ART.epoch) return; ART.stats.failed++; (job.els || []).forEach(function (el) { el.src = ART_PLACEHOLDER; el.classList.add("art-missing"); }); })
       .then(function () { ART.pending.delete(job.url); ART.active--; artPump(); });
   }
 }
@@ -875,7 +890,8 @@ function loadArtwork(url, el) {
   if (cached) { el.src = cached; return; }
   if (ART.pending.has(url)) { ART.pending.get(url).push(el); return; }
   ART.pending.set(url, [el]);
-  ART.queue.push({ url: url, els: ART.pending.get(url) });
+  ART.queue.push({ url: url, els: ART.pending.get(url), epoch: ART.epoch, visible: !!(el.getBoundingClientRect && el.getBoundingClientRect().top < window.innerHeight + 200) });
+  ART.queue.sort(function (a, b) { return (b.visible ? 1 : 0) - (a.visible ? 1 : 0); });
   artPump();
 }
 document.addEventListener("error", function (e) {
@@ -888,8 +904,10 @@ document.addEventListener("error", function (e) {
   loadArtwork(src, el);
 }, true);
 function clearArtCache() {
+  ART.epoch++;
+  ART.revokeTimers.forEach(function (t) { clearTimeout(t); }); ART.revokeTimers.clear();
   ART.cache.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
-  ART.cache.clear(); ART.pending.clear(); ART.queue.length = 0;
+  ART.cache.clear(); ART.pending.clear(); ART.queue.length = 0; ART.active = 0;
 }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
   function fmtDur(ms) { if (!ms) return ""; var m = Math.round(ms / 60000); var h = Math.floor(m / 60); m = m % 60; return h ? h + "h " + m + "m" : m + "m"; }
