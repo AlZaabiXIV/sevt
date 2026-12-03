@@ -73,7 +73,12 @@ function rateOk(uid: string) {
 }
 
 function sanitizeProviderError(status: number, text: string) {
-  return { error: "provider_error", status, message: text.replace(/(sk-|xai-)[A-Za-z0-9_-]+/g, "[redacted]").slice(0, 400) };
+  var cleaned = String(text)
+    .replace(/(sk-|xai-)[A-Za-z0-9_-]+/g, "[redacted]")
+    .replace(/(api_key|apikey|key|token|authorization)=([^&\s"']+)/gi, "$1=[redacted]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [redacted]")
+    .slice(0, 400);
+  return { error: "provider_error", status, message: cleaned };
 }
 
 serve(async (req) => {
