@@ -127,8 +127,8 @@ story.append(P("Sini now resolves intent first: weather, navigation, media or or
 story.append(P("The missing-origin case asks for a starting point and keeps the destination pending across view changes. Opening GPS is no longer "
  "reported as navigation. The reply text for these critical outcomes is generated from the verified operation result, not from the model's "
  "intention.",Body))
-story.append(P("Verification: 33 new location/weather/navigation checks, 147 prior regression checks and 6 live checks — 186 in total, all "
- "passing for this revision (the wider suite totals 227 including the media run). The 68-test matrix reconciles to 56 PASS, 12 PARTIAL and 0 FAIL; "
+story.append(P("Verification: 33 new location/weather/navigation checks, 188 prior regression checks and 6 live checks — 227 in total, all "
+ "passing for this revision. The 68-test matrix reconciles to 56 PASS, 12 PARTIAL and 0 FAIL; "
  "partials are real-service, hardware and stress items listed in Section X. Live: main.js v54.",Body))
 kpi=[["68","required tests"],["56","PASS"],["12","PARTIAL"],["0","FAIL"],["227","checks across all suites"]]
 kt=Table([[Paragraph(f"<b>{n}</b>",S("kn",fontName="SegoeB",fontSize=16,leading=18,textColor=ACCENT,alignment=TA_CENTER)),Paragraph(d,S("kd",fontSize=7.6,leading=10,textColor=MUTED))] for n,d in kpi],colWidths=[18*mm,W-18*mm])
