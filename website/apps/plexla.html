@@ -752,6 +752,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 </div>
 
 <script src="../connector-config.js?v=5"></script>
+<script src="../src/sini-handsfree.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
@@ -4692,7 +4693,7 @@ function clearArtCache() {
     wrap.innerHTML =
       '<button class="sini-plex-btn" id="siniPlexBtn"><span class="dot"></span><span>Sini</span></button>' +
       '<div class="sini-plex-panel" id="siniPlexPanel" hidden>' +
-      '<div class="sini-plex-head"><b>Sini</b><span class="sub">Your SEVT assistant</span><button class="sini-plex-x" id="siniPlexClose">\u00d7</button></div>' +
+      '<div class="sini-plex-head"><b>Sini</b><span class="sub">Your SEVT assistant</span><span class="sini-state" id="siniPlexState">Wake word off</span><button class="sini-plex-x" id="siniPlexClose">\u00d7</button></div>' +
       '<div class="sini-plex-log" id="siniPlexLog"></div>' +
       '<div class="sini-plex-input"><input class="input" id="siniPlexInput" placeholder="Ask Sini or control playback\u2026"><button class="btn primary" id="siniPlexSend">Send</button></div>' +
       '</div>';
@@ -4733,10 +4734,10 @@ function clearArtCache() {
     siniPlayFromCmd({ uid: SINI_UID(), ratingKey: key, restart: restart, title: p.title });
     return true;
   }
-  function siniPlexChat(text) {
+  function siniPlexChat(text, done) {
     var cfg = {};
     try { cfg = JSON.parse(localStorage.getItem("sevt.ai") || "{}"); } catch (e) {}
-    if (!cfg.provider || (!cfg.hasKey && !cfg.apiKey)) return siniPlexSay("Configure the AI in SEVT Settings first, then I can answer here.");
+    if (!cfg.provider || (!cfg.hasKey && !cfg.apiKey)) { siniPlexSay("Configure the AI in SEVT Settings first, then I can answer here."); if (done) done(); return; }
     var sys = "You are Sini, the intelligent AI Assistant integrated into SEVT. SEVT is the platform; PLEXLA is its media application. Introduce yourself as Sini. Keep replies short.";
     var messages = [{ role: "system", content: sys }, { role: "user", content: text }];
     var headers = { "Content-Type": "application/json" };
@@ -4749,7 +4750,9 @@ function clearArtCache() {
       url = (cfg.baseUrl || (cfg.provider === "deepseek" ? "https://api.deepseek.com" : "https://api.openai.com/v1")).replace(/\/$/, "") + "/chat/completions";
       headers["Authorization"] = "Bearer " + cfg.apiKey;
     } else {
-      return siniPlexSay("I can't reach the AI from PLEXLA with the current configuration. Open SEVT Settings to check it.");
+      siniPlexSay("I can't reach the AI from PLEXLA with the current configuration. Open SEVT Settings to check it.");
+      if (done) done();
+      return;
     }
     var body = cfg.backend && cfg.hasKey
       ? { action: "chat", provider: cfg.provider, model: cfg.model, payload: { model: cfg.model, messages: messages } }
@@ -4761,15 +4764,12 @@ function clearArtCache() {
         if (!t && d && d.candidates && d.candidates[0] && d.candidates[0].content) t = d.candidates[0].content.parts.map(function (p) { return p.text || ""; }).join(" ");
         siniPlexSay(t || "I didn't get a reply.");
       });
-    }).catch(function (e) { siniPlexSay("AI error: " + e.message); });
-    return true;
+    }).catch(function (e) { siniPlexSay("AI error: " + e.message); }).then(function () { if (done) done(); });
   }
-  function siniPlexSend() {
-    var i = $("#siniPlexInput"); if (!i) return;
-    var text = i.value.trim(); if (!text) return;
-    i.value = "";
-    siniPlexLog("user", text);
-    if (siniPlexPendingAnswer(text)) return;
+  function siniPlexProcess(text, done) {
+    text = String(text || "").trim();
+    if (!text) { if (done) done(); return; }
+    if (siniPlexPendingAnswer(text)) { if (done) done(); return; }
     var s = " " + text.toLowerCase() + " ";
     var op = null, sec = 0, lang = "";
     if (/\bpause\b/.test(s)) op = "pause";
@@ -4777,34 +4777,40 @@ function clearArtCache() {
     else if (/\bstop\b/.test(s) && /\b(movie|video|playback|episode|player)\b/.test(s)) op = "stop";
     else if (/\bnext episode\b/.test(s)) op = "next";
     else if (/\bsubtitles?\b/.test(s)) {
-      op = "subtitle";
       var lm = s.match(/\b(english|arabic|french|spanish|german|hindi|urdu)\b/); lang = lm ? lm[1] : "";
-      siniApplyControl({ op: "subtitle", language: lang, disable: /\b(off|disable|hide|turn off)\b/.test(s) }).then(function (r) { siniPlexSay(r.message); });
+      siniApplyControl({ op: "subtitle", language: lang, disable: /\b(off|disable|hide|turn off)\b/.test(s) }).then(function (r) { siniPlexSay(r.message); if (done) done(); });
       return;
     } else if (/\baudio (track|language)\b/.test(s) || /\bswitch (the )?audio\b/.test(s)) {
       var am = s.match(/\b(english|arabic|french|spanish|german|hindi|urdu)\b/); lang = am ? am[1] : "";
-      siniApplyControl({ op: "audio", language: lang }).then(function (r) { siniPlexSay(r.message); });
+      siniApplyControl({ op: "audio", language: lang }).then(function (r) { siniPlexSay(r.message); if (done) done(); });
       return;
     } else {
       var sm = s.match(/(?:skip|seek|jump) forward\s*(\d+)?/); if (sm) { op = "seek"; sec = parseInt(sm[1], 10) || 30; }
       var bm = s.match(/(?:go back|rewind|skip back)\s*(\d+)?/); if (bm) { op = "seek"; sec = -(parseInt(bm[1], 10) || 10); }
     }
-    if (op) { siniApplyControl({ op: op, seconds: sec }).then(function (r) { siniPlexSay(r.message); }); return; }
+    if (op) { siniApplyControl({ op: op, seconds: sec }).then(function (r) { siniPlexSay(r.message); if (done) done(); }); return; }
     var pm = text.match(/^\s*(?:please\s+)?play\s+(.+?)(?:\s+in\s+plexla)?\s*$/i);
     if (pm) {
       var q = pm[1].replace(/["“”']/g, "").trim();
-      if (!BRIDGE) { siniPlexSay("The media connector is not configured."); return; }
+      if (!BRIDGE) { siniPlexSay("The media connector is not configured."); if (done) done(); return; }
       pmde("/hubs/search?query=" + encodeURIComponent(q) + "&limit=20").then(function (res) {
         var hubs = (res.data && res.data.MediaContainer && res.data.MediaContainer.Hub) || [];
         var all = []; hubs.forEach(function (h) { (h.Metadata || []).forEach(function (x) { all.push(x); }); });
         var movies = all.filter(function (x) { return x.type === "movie" && String(x.title || "").toLowerCase().indexOf(q.toLowerCase()) !== -1; });
-        if (movies.length === 1) { openPlayer(movies[0]); siniPlexSay("Playing \u201c" + (movies[0].title || q) + "\u201d."); }
-        else if (movies.length > 1) siniPlexSay("I found more than one movie called \u201c" + q + "\u201d. Ask me from SEVT so I can clarify the year.");
-        else siniPlexSay("I couldn't find \u201c" + q + "\u201d in your PLEXLA library.");
-      }).catch(function () { siniPlexSay("I couldn't search your media library."); });
+        if (movies.length === 1) { openPlayer(movies[0]); siniPlexSay("Playing “" + (movies[0].title || q) + "”."); }
+        else if (movies.length > 1) siniPlexSay("I found more than one movie called “" + q + "”. Ask me from SEVT so I can clarify the year.");
+        else siniPlexSay("I couldn't find “" + q + "” in your PLEXLA library.");
+      }).catch(function () { siniPlexSay("I couldn't search your media library."); }).then(function () { if (done) done(); });
       return;
     }
-    siniPlexChat(text);
+    siniPlexChat(text, done);
+  }
+  function siniPlexSend() {
+    var i = $("#siniPlexInput"); if (!i) return;
+    var text = i.value.trim(); if (!text) return;
+    i.value = "";
+    siniPlexLog("user", text);
+    siniPlexProcess(text, null);
   }
 
   function boot() {
@@ -4813,6 +4819,12 @@ function clearArtCache() {
     if (!consumeLaunch()) { showRestricted("launch"); return; }
     hideRestricted();
     siniPlexBuild();
+    if (window.SiniHandsFree) {
+      window.SiniHandsFree.init({
+        onState: function (st, info) { var el = document.getElementById("siniPlexState"); if (el) el.textContent = (info && info.label) || st; },
+        onCommand: function (text, done) { siniPlexLog("user", text); siniPlexProcess(text, done); }
+      });
+    }
     siniBusInit();
     siniConsumeCmd();
     updateProfileUI();

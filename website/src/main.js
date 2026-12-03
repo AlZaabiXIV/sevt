@@ -905,6 +905,7 @@
     if (!SR) { toast("Voice not supported in this browser"); return; }
     if (talkOn) { stopTalk("USER_STOP"); return; }
     siniAudioEnsure();
+    siniClaimMic();
     var bubble = $("#gAiBubble");
     talkOn = true;
     talkSess = siniSessionBegin();
@@ -935,6 +936,7 @@
         // browser acknowledging the abort.
         if (!talkOn) { siniListenFinish(talkSess, "USER_STOP"); return; }
         talkOn = false; siniListenError(talkSess, "UNEXPECTED_INTERRUPTION");
+        siniReleaseMic();
         if (bubble) bubble.textContent = "Tap to talk";
         toast("Voice error"); return;
       }
@@ -943,6 +945,7 @@
         : code === "network" ? "NETWORK_FAILURE" : "RECOGNITION_FAILURE";
       talkOn = false;
       siniListenError(talkSess, reason);
+      siniReleaseMic();
       if (bubble) bubble.textContent = "Tap to talk";
       toast("Voice error");
     };
@@ -966,6 +969,7 @@
   function stopTalk(reason) {
     talkOn = false;
     siniListenFinish(talkSess, reason || "USER_STOP");
+    siniReleaseMic();
     if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
     var btn = $("#gAiTalk"); if (btn) btn.classList.remove("listening");
     var bubble = $("#gAiBubble");
@@ -1033,12 +1037,14 @@
     if (aiListening) {
       aiListening = false;
       siniListenFinish(aiSess, "USER_CANCEL");
+      siniReleaseMic();
       if (aiRec) { try { aiRec.abort(); } catch (e) { try { aiRec.stop(); } catch (e2) {} } }
       aiRec = null;
       if (aiRecBtn) { aiRecBtn.classList.remove("listening"); aiRecBtn = null; }
       return false;
     }
     aiListening = true;
+    siniClaimMic();
     aiSess = siniSessionBegin();
     aiRec = new SR();
     aiRecBtn = btn;
@@ -1071,6 +1077,7 @@
       if (aiSess !== SINI_AUDIO.session) return;
       aiListening = false;
       siniListenEnd(aiSess, "NORMAL_COMPLETION");
+      siniReleaseMic();
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
     };
@@ -1078,6 +1085,7 @@
     catch (e) {
       aiListening = false;
       siniListenError(aiSess, "MICROPHONE_FAILURE");
+      siniReleaseMic();
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
       toast("Voice couldn't start");
@@ -1120,13 +1128,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=30";
+    location.href = url || "apps/plexla.html?v=31";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=30", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=31", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -1632,7 +1640,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=30&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=31&sini=1"; }, 260);
     return true;
   }
 
@@ -1683,15 +1691,60 @@
     log.appendChild(m); log.scrollTop = log.scrollHeight;
     return m;
   }
+  function siniClaimMic() { try { if (window.SiniHandsFree) SiniHandsFree.claim("tap"); } catch (e) {} }
+  function siniReleaseMic() { try { if (window.SiniHandsFree) SiniHandsFree.release("tap"); } catch (e) {} }
+  function siniHandsState(st, info) {
+    info = info || {};
+    var label = info.label || st || "Wake word off";
+    var el = document.getElementById("siniState");
+    if (el) el.textContent = label;
+    var badge = document.getElementById("siniLive");
+    if (badge) badge.className = "sini-live " + String(st || "").toLowerCase();
+    var hs = document.getElementById("hfStatus");
+    if (hs) hs.textContent = label + (info.detail ? " \u2014 " + info.detail : "");
+  }
+  function handsFreeSettingsHtml() {
+    var HS = window.SiniHandsFree;
+    var p = HS ? HS.getPrefs() : { enabled: false, continuous: true, timeout: 15 };
+    var cap = HS ? HS.cap() : { supported: false, reason: "Hands-free engine is not loaded." };
+    var lbl = HS ? HS.status().label : "Unavailable";
+    var opts = [5,10,15,20,25,30,60,120].map(function (v) {
+      return '<option value="' + v + '"' + (Number(p.timeout) === v ? " selected" : "") + '>' + (v === 60 ? "1 minute" : v === 120 ? "2 minutes" : v + " seconds") + '</option>';
+    }).join("");
+    return '<div class="field"><label>Enable \u201cHey, Sini!\u201d</label><div style="display:flex;gap:10px"><button class="btn' + (p.enabled ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (p.enabled ? "" : " primary") + '" id="hfOff">Off</button></div>' +
+      '<div class="sini-test">Microphone-based wake detection within supported SEVT pages. Off by default. Uses on-device recognition only; Tap to Talk stays available.</div></div>' +
+      '<div class="field"><label>Continuous conversation</label><div style="display:flex;gap:10px"><button class="btn' + (p.continuous ? " primary" : "") + '" id="hfContOn">On</button><button class="btn' + (p.continuous ? "" : " primary") + '" id="hfContOff">Off</button></div></div>' +
+      '<div class="field"><label>Conversation inactivity timeout</label><select class="input" id="hfTimeout">' + opts + '</select></div>' +
+      '<div class="field"><label>Device capability</label><div class="input" id="hfCap" style="display:flex;align-items:center">' + esc((cap.supported ? "Supported \u2014 " : "Unsupported \u2014 ") + cap.reason) + '</div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="hfTest">Test \u201cHey, Sini!\u201d</button><button class="btn" id="hfStop">Stop microphone</button></div>' +
+      '<div class="sini-test" id="hfStatus">' + esc(lbl) + '</div>';
+  }
+  function siniHandsInit() {
+    if (!window.SiniHandsFree) return;
+    window.SiniHandsFree.init({
+      playSound: function (kind) { siniAudioEnsure(); siniAudioPlay(kind); },
+      onState: siniHandsState,
+      onCommand: function (text, done) {
+        siniDockAppend("user", text);
+        var bot = siniDockAppend("bot", "\u2026");
+        respond(text, bot, function (t) {
+          if (bigBubbleEnabled && t) showBigBubble(t);
+          done();
+        });
+      }
+    });
+    var st = window.SiniHandsFree.status();
+    siniHandsState(st.state, { label: st.label, detail: "" });
+  }
   function siniDockBuild() {
     if (document.getElementById("siniDock")) return;
     var wrap = document.createElement("div");
     wrap.id = "siniDock"; wrap.className = "sini-dock";
     wrap.innerHTML =
       '<button class="sini-dock-btn" id="siniDockBtn" aria-label="Open Sini">' +
-        '<span class="sini-dot"></span><span>Sini</span></button>' +
+        '<span class="sini-dot"></span><span>Sini</span><span class="sini-live" id="siniLive"></span></button>' +
       '<div class="sini-panel" id="siniPanel" hidden>' +
-        '<div class="sini-head"><b>Sini</b><span class="sub">Your SEVT assistant</span><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
+        '<div class="sini-head"><b>Sini</b><span class="sub">Your SEVT assistant</span><span class="sini-state" id="siniState">Wake word off</span><button class="sini-micoff" id="siniMicOff" title="Turn off wake microphone">Mic off</button><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
         '<div class="sini-log" id="siniDockLog"></div>' +
         '<div class="sini-input"><input class="input" id="siniDockInput" placeholder="Ask Sini\u2026"><button class="mic" id="siniDockMic" aria-label="Voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button class="btn primary" id="siniDockSend">Send</button></div>' +
       '</div>';
@@ -1701,6 +1754,11 @@
       if (!p.hidden) { siniConsumeResult(); var l = document.getElementById("siniDockLog"); if (l && !l.children.length) siniDockAppend("bot", "Hi, I'm Sini. Ask me to play something from PLEXLA, or tell me what you need."); var i = document.getElementById("siniDockInput"); if (i) i.focus(); }
     });
     document.getElementById("siniDockClose").addEventListener("click", function () { document.getElementById("siniPanel").hidden = true; });
+    document.getElementById("siniMicOff").addEventListener("click", function () {
+      if (window.SiniHandsFree) window.SiniHandsFree.setPrefs({ enabled: false });
+      siniHandsState("DISABLED", { label: "Wake word off", detail: "" });
+      toast("Wake microphone off");
+    });
     document.getElementById("siniDockSend").addEventListener("click", siniDockSend);
     document.getElementById("siniDockInput").addEventListener("keydown", function (e) { if (e.key === "Enter") siniDockSend(); });
     document.getElementById("siniDockMic").addEventListener("click", function () {
@@ -2107,7 +2165,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=30", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=31", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -2971,12 +3029,14 @@
     if (!SR) { toast("Voice not supported in this browser"); return; }
     if (rec) {
       siniListenFinish(recSess, "USER_STOP");
+      siniReleaseMic();
       try { rec.abort(); } catch (e) {}
       rec = null;
       $("#micBtn").classList.remove("listening");
       return;
     }
     siniAudioEnsure();
+    siniClaimMic();
     recSess = siniSessionBegin();
     rec = new SR();
     rec.lang = "en-US";
@@ -3006,12 +3066,14 @@
     rec.onend = function () {
       if (recSess !== SINI_AUDIO.session) return;
       siniListenEnd(recSess, "NORMAL_COMPLETION");
+      siniReleaseMic();
       $("#micBtn").classList.remove("listening");
       rec = null;
     };
     try { rec.start(); }
     catch (e) {
       siniListenError(recSess, "MICROPHONE_FAILURE");
+      siniReleaseMic();
       $("#micBtn").classList.remove("listening");
       rec = null;
       toast("Voice couldn't start");
@@ -3204,7 +3266,9 @@
       '</div></div>' +
       '<div class="field"><label>Feedback volume <span id="siniVolVal">' + Number(SINI_AUDIO.cfg.volume) + '%</span></label><input class="input" id="siniVolume" type="range" min="0" max="100" step="5" value="' + Number(SINI_AUDIO.cfg.volume) + '"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="siniPrevAct">Preview activation</button><button class="btn" id="siniPrevDeact">Preview deactivation</button><button class="btn" id="siniPrevErr">Preview error</button></div>' +
-      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">SINI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>';
+      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">SINI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>' +
+      '<div class="panel" style="margin-top:12px">' + sh("SINI Hands-Free Assistant") +
+      handsFreeSettingsHtml() + '</div>';
     $("#aiSave").addEventListener("click", function () {
       var provider = $("#aiProvider").value;
       var model = $("#aiModel").value.trim() || PROVIDERS[provider].model;
@@ -3258,6 +3322,30 @@
     $("#siniPrevAct").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("activation", true); });
     $("#siniPrevDeact").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("deactivation", true); });
     $("#siniPrevErr").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("error", true); });
+    if (window.SiniHandsFree) {
+      var HS = window.SiniHandsFree;
+      $("#hfOn").addEventListener("click", function () {
+        HS.setPrefs({ enabled: true }); saveSettings();
+        toast("Enabling wake detection…");
+        setTimeout(function () { renderSettingsContent(); saveSettings(); }, 700);
+      });
+      $("#hfOff").addEventListener("click", function () {
+        HS.setPrefs({ enabled: false }); saveSettings(); renderSettingsContent();
+      });
+      $("#hfContOn").addEventListener("click", function () { HS.setPrefs({ continuous: true }); saveSettings(); renderSettingsContent(); });
+      $("#hfContOff").addEventListener("click", function () { HS.setPrefs({ continuous: false }); saveSettings(); renderSettingsContent(); });
+      $("#hfTimeout").addEventListener("change", function () {
+        HS.setPrefs({ timeout: Number(this.value) }); saveSettings(); renderSettingsContent();
+      });
+      $("#hfTest").addEventListener("click", function () {
+        HS.startTest(12000);
+        toast("Say “Hey, Sini!” — test only");
+      });
+      $("#hfStop").addEventListener("click", function () {
+        HS.setPrefs({ enabled: false }); saveSettings(); renderSettingsContent();
+        toast("Wake microphone off");
+      });
+    }
   }
   function renderSitesTab(d) {
     d.innerHTML = '<div class="panel">' + sh("Custom sites") + '<div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
@@ -3770,7 +3858,8 @@
       layouts: layouts || {}, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults || [],
       media: load("sevt.media", []), aiGadgetMode: aiGadgetMode, linkOrder: linkOrder || [],
       bigBubble: bigBubbleEnabled,
-      siniAudio: { enabled: !!SINI_AUDIO.cfg.enabled, activation: !!SINI_AUDIO.cfg.activation, deactivation: !!SINI_AUDIO.cfg.deactivation, error: !!SINI_AUDIO.cfg.error, volume: Number(SINI_AUDIO.cfg.volume) }
+      siniAudio: { enabled: !!SINI_AUDIO.cfg.enabled, activation: !!SINI_AUDIO.cfg.activation, deactivation: !!SINI_AUDIO.cfg.deactivation, error: !!SINI_AUDIO.cfg.error, volume: Number(SINI_AUDIO.cfg.volume) },
+      siniHands: window.SiniHandsFree ? SiniHandsFree.getPrefs() : { enabled: false, continuous: true, timeout: 15 }
     };
   }
   function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
@@ -3817,6 +3906,7 @@
     if (typeof renderBrand === "function") renderBrand();
     aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "", hasKey: false, backend: false }; save(LS_AI, aiCfg);
     SINI_AUDIO.cfg = { enabled: true, activation: true, deactivation: true, error: true, volume: 65 }; save("sevt.siniAudio", SINI_AUDIO.cfg);
+    try { if (window.SiniHandsFree) SiniHandsFree.setPrefs({ enabled: false, continuous: true, timeout: 15 }); } catch (e) {}
     timeFormat = "24h"; speedUnit = "kmh"; tempUnit = "C"; avatarSize = "medium"; avatarShape = "circle"; activeEmblem = "";
     try { localStorage.setItem("sevt.timeFormat", "24h"); localStorage.setItem("sevt.speedUnit", "kmh"); localStorage.setItem("sevt.tempUnit", "C"); localStorage.setItem("sevt.avatarSize", "medium"); localStorage.setItem("sevt.avatarShape", "circle"); localStorage.removeItem("sevt.emblem"); } catch (e) {}
     layouts = {}; layout = null; save("sevt.layouts", layouts);
@@ -4147,6 +4237,15 @@
     if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
     if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
     if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
+    if (d.siniHands && window.SiniHandsFree) {
+      var hp = d.siniHands;
+      SiniHandsFree.setPrefs({
+        continuous: hp.continuous === undefined ? undefined : !!hp.continuous,
+        timeout: hp.timeout == null ? undefined : Number(hp.timeout)
+      });
+      // The microphone is deliberately not enabled from account sync: each device
+      // must grant permission and enable wake detection locally.
+    }
     if (d.siniAudio && typeof d.siniAudio === "object") {
       var sa = d.siniAudio;
       if (sa.enabled !== undefined) SINI_AUDIO.cfg.enabled = !!sa.enabled;
@@ -4286,7 +4385,7 @@
     var ti = $("#toSignin"); if (ti) ti.addEventListener("click", function (e) { e.preventDefault(); openAuth("signin"); });
     var fp = $("#forgotPass"); if (fp) fp.addEventListener("click", function (e) { e.preventDefault(); forgotPassword(); });
     var fu = $("#forgotUser"); if (fu) fu.addEventListener("click", function (e) { e.preventDefault(); forgotUsername(); });
-    var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { siniSessionClear(); if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
+    var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { try { if (window.SiniHandsFree) SiniHandsFree.shutdown("Signed out."); } catch (e) {} siniSessionClear(); if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
     var am = $("#authModal"); if (am) am.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
     var af = $("#suAvatarFile"); if (af) af.addEventListener("change", function (e) { handleAvatarUpload(e.target.files && e.target.files[0]); });
 
@@ -4424,7 +4523,7 @@
         else if (act === "themes") openTheme();
         else if (act === "settings") switchView("settings");
         else if (act === "syncnow") syncNow();
-        else if (act === "signout") { resetSyncSession(); siniSessionClear(); if (sb) sb.auth.signOut(); toast("Signed out"); }
+        else if (act === "signout") { resetSyncSession(); try { if (window.SiniHandsFree) SiniHandsFree.shutdown("Signed out."); } catch (e) {} siniSessionClear(); if (sb) sb.auth.signOut(); toast("Signed out"); }
       });
     });
   }
@@ -4624,7 +4723,7 @@
       if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
       else if (location.hash === "#media") switchView("media");
       else switchView("home");
-      try { siniDockBuild(); siniConsumeResult(); } catch (e) {}
+      try { siniDockBuild(); siniConsumeResult(); siniHandsInit(); } catch (e) {}
     });
   }
   try { window.__sevtSyncInfo = function () { return syncDiagnostics(); }; } catch (e) {}

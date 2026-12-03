@@ -529,6 +529,14 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .sini-input{display:flex;gap:6px;padding:10px;border-top:1px solid #232a33}
 .sini-input .input{flex:1;min-width:0}
 @media(max-width:600px){.sini-dock{right:10px;bottom:10px}.sini-panel{width:calc(100vw - 20px)}.sini-dock-btn{padding:9px 13px}}
+.sini-live{width:8px;height:8px;border-radius:50%;background:#5A6472;display:inline-block}
+.sini-live.wake_standby,.sini-live.listening,.sini-live.follow_up{background:#43b06b;box-shadow:0 0 8px rgba(67,176,107,.8)}
+.sini-live.processing,.sini-live.executing,.sini-live.activating{background:#f0a820}
+.sini-live.error,.sini-live.unavailable{background:#c0392b}
+.sini-state{font-size:.68rem;color:#8b96a5;margin-left:6px}
+.sini-micoff{margin-left:auto;background:none;border:1px solid #39424e;color:#c9d1da;border-radius:8px;padding:3px 8px;font-size:.68rem;cursor:pointer}
+.sini-micoff:hover{border-color:#f0a820;color:#f0a820}
+.sini-test{font-size:.72rem;color:#8b96a5;margin-top:6px}
 </style>
 </head>
 <body>
@@ -686,6 +694,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="src/supabase.min.js?v=30"></script>
 <script src="connector-config.js?v=5"></script>
-<script src="src/main.js?v=54"></script>
+<script src="src/sini-handsfree.js?v=1"></script>
+<script src="src/main.js?v=55"></script>
 </body>
 </html>
