@@ -23,7 +23,7 @@ const PROVIDERS: Record<string, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta",
 };
 
-function cors(origin: string) {
+function cors(origin: string): Record<string, string> {
   const ok = origin === SEVT_ORIGIN || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   if (!ok) return { Vary: "Origin" };
   return {

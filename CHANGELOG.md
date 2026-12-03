@@ -8,7 +8,7 @@ All notable changes to the PLEXLA media application. Dates are local to the proj
 - Secure AI credentials: added `ai_credentials` migration (RLS, no client policies), AES-256-GCM Edge Function `ai-assistant`, per-account status/save/delete/chat, fixed provider allowlist and rate/size/timeout limits. Frontend uses the backend when deployed, never displays the raw key, preserves provider/model, and truthfully falls back to device-only when the backend is absent. Legacy device key migration is one-time and account-safe.
 - PLEXLA artwork: images are re-fetched with the SEVT Authorization token and rendered through Blob object URLs (bounded cache, dedupe, concurrency, placeholder fallback). Covers posters, backdrops, seasons, episodes, cast, search, Watchlist and homepage.
 - Playback: HLS manifest/segments now carry Authorization; production playback uses authenticated HLS instead of unauthenticated direct `<video>` URLs; unsupported browsers show an explicit message.
-- Versions: `main.js?v=47`, PLEXLA `?v=27`, connector config `?v=3`.
+- Versions: `main.js?v=48`, PLEXLA `?v=28`, connector config `?v=4`.
 - Not deployed: Supabase migration 0004 and Edge Function; production cross-device AI credential sync awaits owner deployment. Authenticated production playback/artwork remains owner acceptance.
 ## Revision 01.9 — Gate A.0.3 — Permanent Production Endpoint Integration
 
