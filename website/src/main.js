@@ -17,6 +17,66 @@
   var aiCfg = load(LS_AI, { provider: "", apiKey: "", model: "", baseUrl: "" });
   if (aiCfg.hasKey === undefined) aiCfg.hasKey = false;
   if (aiCfg.backend === undefined) aiCfg.backend = false;
+  var SINI_AUDIO = {
+    cfg: load("sevt.siniAudio", { enabled: true, activation: true, deactivation: true, error: true, volume: 65 }),
+    ctx: null, nodes: [], listening: false, hadError: false
+  };
+  function siniAudioSave() { save("sevt.siniAudio", SINI_AUDIO.cfg); if (sb && currentUser) saveSettings(); }
+  function siniAudioEnsure() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!SINI_AUDIO.ctx) SINI_AUDIO.ctx = new AC();
+      if (SINI_AUDIO.ctx.state === "suspended") SINI_AUDIO.ctx.resume().catch(function () {});
+      return SINI_AUDIO.ctx;
+    } catch (e) { return null; }
+  }
+  function siniAudioStop() {
+    SINI_AUDIO.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    SINI_AUDIO.nodes = [];
+  }
+  function siniAudioPlay(kind, force) {
+    var cfg = SINI_AUDIO.cfg;
+    if (!force && (!cfg.enabled || !cfg[kind])) return;
+    var ctx = siniAudioEnsure(); if (!ctx) return;
+    siniAudioStop();
+    var patterns = {
+      activation: [[440, 0.00], [554, 0.10], [698, 0.20]],
+      deactivation: [[698, 0.00], [554, 0.10], [440, 0.20]],
+      error: [[330, 0.00], [247, 0.14]]
+    };
+    var seq = patterns[kind] || patterns.activation;
+    var vol = Math.max(0, Math.min(100, Number(cfg.volume))) / 100 * 0.16;
+    var t0 = ctx.currentTime + 0.01;
+    seq.forEach(function (step) {
+      var osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine"; osc.frequency.value = step[0];
+      var start = t0 + step[1], end = start + (kind === "error" ? 0.12 : 0.16);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), start + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(start); osc.stop(end + 0.02);
+      SINI_AUDIO.nodes.push(osc);
+    });
+  }
+  function siniListenStart() {
+    if (SINI_AUDIO.listening) return;
+    SINI_AUDIO.listening = true; SINI_AUDIO.hadError = false;
+    siniAudioPlay("activation");
+  }
+  function siniListenError() {
+    if (SINI_AUDIO.hadError) return;
+    SINI_AUDIO.hadError = true;
+    siniAudioPlay("error");
+  }
+  function siniListenEnd() {
+    if (!SINI_AUDIO.listening) return;
+    SINI_AUDIO.listening = false;
+    if (SINI_AUDIO.hadError) { SINI_AUDIO.hadError = false; return; }
+    siniAudioPlay("deactivation");
+  }
+
   var lastPos = null;
   var watchId = null;
   var SUPABASE_URL = "https://hambdrilihbarknynxic.supabase.co";
@@ -807,6 +867,7 @@
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return; }
     if (talkOn) { stopTalk(); return; }
+    siniAudioEnsure();
     var bubble = $("#gAiBubble");
     talkOn = true;
     if (btn) btn.classList.add("listening");
@@ -823,14 +884,20 @@
         if (t) handleTalkTranscript(t, bubble);
       }
     };
-    talkRec.onerror = function () { toast("Voice error"); };
-    talkRec.onend = function () {
-      if (talkOn) { try { talkRec.start(); } catch (e2) { stopTalk(); } }
+    talkRec.onstart = function () { siniListenStart(); };
+    talkRec.onerror = function (e) {
+      siniListenError(); toast("Voice error");
+      if (/not-allowed|service-not-allowed|audio-capture/.test((e && e.error) || "")) talkOn = false;
     };
-    try { talkRec.start(); } catch (e) { stopTalk(); toast("Voice couldn't start"); }
+    talkRec.onend = function () {
+      if (talkOn) { try { talkRec.start(); } catch (e2) { talkOn = false; siniListenEnd(); } }
+      else siniListenEnd();
+    };
+    try { talkRec.start(); } catch (e) { talkOn = false; siniListenError(); stopTalk(); toast("Voice couldn't start"); }
   }
   function stopTalk() {
     talkOn = false;
+    siniListenEnd();
     if (talkRec) { try { talkRec.abort(); } catch (e) {} talkRec = null; }
     var btn = $("#gAiTalk"); if (btn) btn.classList.remove("listening");
     var bubble = $("#gAiBubble");
@@ -881,8 +948,10 @@
   function listenToAi(onResult, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return false; }
+    siniAudioEnsure();
     if (aiListening) {
       aiListening = false;
+      siniListenEnd();
       if (aiRec) { try { aiRec.abort(); } catch (e) { try { aiRec.stop(); } catch (e2) {} } }
       aiRec = null;
       if (aiRecBtn) { aiRecBtn.classList.remove("listening"); aiRecBtn = null; }
@@ -893,16 +962,19 @@
     aiRecBtn = btn;
     aiRec.lang = "en-US"; aiRec.interimResults = false; aiRec.maxAlternatives = 1;
     if (btn) btn.classList.add("listening");
+    aiRec.onstart = function () { siniListenStart(); };
     aiRec.onresult = function (e) { if (onResult) onResult(e.results[0][0].transcript); };
-    aiRec.onerror = function () { toast("Voice error"); };
+    aiRec.onerror = function () { siniListenError(); toast("Voice error"); };
     aiRec.onend = function () {
       aiListening = false;
+      siniListenEnd();
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
     };
     try { aiRec.start(); }
     catch (e) {
       aiListening = false;
+      siniListenError();
       if (aiRecBtn) aiRecBtn.classList.remove("listening");
       aiRec = null; aiRecBtn = null;
       toast("Voice couldn't start");
@@ -932,8 +1004,11 @@
     m.hidden = false;
   }
   function closeMessage() { var m = $("#msgModal"); if (m) m.hidden = true; }
-  function openExternal(url, label) {
+  function openExternal(url, label, aiApproved) {
+    if (!/^https?:\/\//i.test(url || "")) return { status: "FAILED", message: "That link is not a valid web address." };
+    if (aiApproved) { window.location.href = url; return { status: "DISPATCHED", message: "Opening " + (label || "the site") + "." }; }
     confirmLeave("You are about to leave SEVT and open " + (label || "this page") + ". Continue?", function () { window.location.href = url; });
+    return { status: "REQUIRES_USER_ACTION", message: "Waiting for confirmation to open " + (label || "the site") + "." };
   }
   function markPlexlaLaunch() {
     var j = { from: "sevt", at: Date.now(), uid: currentUser ? currentUser.id : null };
@@ -944,12 +1019,40 @@
     markPlexlaLaunch();
     location.href = url || "apps/plexla.html?v=29";
   }
-  function openApp(id) {
-    var map = { plexla: "apps/plexla.html?v=29", plexer: "apps/plexla.html?v=29", dashboard: "apps/dashboard.html", weather: "apps/weather.html" };
-    if (map[id]) {
-      if (id === "plexla" || id === "plexer") launchPlexla(map[id]);
-      else location.href = map[id];
-    } else toast("App not found: " + id);
+  // Central application registry for manual and AI navigation. AI commands may
+  // bypass the manual Leave SEVT confirmation only for these approved destinations.
+  var APP_REGISTRY = {
+    youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=29", aliases: ["plexla", "plexer", "plex la", "media"] },
+    dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
+    weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
+    gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
+    car: { name: "EV Car", kind: "tab", tab: "car", aliases: ["ev car", "car", "vehicle"] },
+    settings: { name: "Settings", kind: "tab", tab: "settings", aliases: ["settings", "preferences"] },
+    home: { name: "Home", kind: "tab", tab: "home", aliases: ["home", "dashboard home"] },
+    assistant: { name: "AI Assistant", kind: "tab", tab: "assistant", aliases: ["assistant", "ai"] }
+  };
+  function resolveApp(name) {
+    var n = String(name || "").toLowerCase().trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+    if (!n) return null;
+    var keys = Object.keys(APP_REGISTRY);
+    for (var i = 0; i < keys.length; i++) {
+      var a = APP_REGISTRY[keys[i]];
+      if (a.aliases.indexOf(n) !== -1 || a.name.toLowerCase() === n) return a;
+    }
+    var site = (customSites || []).find(function (x) { return String(x.name || "").toLowerCase().trim() === n; });
+    if (site) return { name: site.name, kind: "external", url: site.url, aliases: [] };
+    return null;
+  }
+  function openApp(id, opts) {
+    opts = opts || {};
+    var app = resolveApp(id);
+    if (!app) return { status: "NOT_FOUND", message: "I couldn't find an application called " + String(id || "that") + "." };
+    if (app.kind === "plexla") { launchPlexla(app.url); return { status: "DISPATCHED", message: "Opening PLEXLA." }; }
+    if (app.kind === "page") { window.location.href = app.url; return { status: "DISPATCHED", message: "Opening " + app.name + "." }; }
+    if (app.kind === "tab") { switchView(app.tab); return { status: "SUCCESS", message: app.name + " is open." }; }
+    if (app.kind === "external") return openExternal(app.url, app.name, !!opts.aiApproved);
+    return { status: "FAILED", message: "I couldn't open " + app.name + "." };
   }
 
   function openAddSite() {
@@ -979,9 +1082,12 @@
     if (isFull()) exitFullscreen().catch(function () {});
     else enterFullscreen().catch(function () { toast("Full screen not available"); });
   }
-  function openYoutubeNormal(url) {
+  function openYoutubeNormal(url, aiApproved) {
     var u = url || "https://www.youtube.com";
+    if (!/^https:\/\/(www\.)?youtube\.com(?:\/|$)/i.test(u)) return { status: "BLOCKED", message: "That YouTube address is not approved." };
+    if (aiApproved) { window.location.href = u; return { status: "DISPATCHED", message: "Opening YouTube." }; }
     confirmLeave("You are about to leave SEVT and open YouTube. Continue?", function () { window.location.href = u; });
+    return { status: "REQUIRES_USER_ACTION", message: "YouTube is waiting for confirmation." };
   }
 
   /* ---------- YouTube (redirect + fullscreen) ---------- */
@@ -1585,18 +1691,33 @@
   /* ---- AI tool definitions ---- */
   var TOOLS = [
     { name: "navigate_to_tab", description: "Switch to a dashboard tab.", params: { type: "object", properties: { tab: { type: "string", enum: ["home", "youtube", "media", "navigate", "car", "assistant", "settings"] } }, required: ["tab"] } },
-    { name: "open_app", description: "Open an app.", params: { type: "object", properties: { app: { type: "string", enum: ["plexla", "dashboard", "weather"] } }, required: ["app"] } },
+    { name: "open_app", description: "Open an approved SEVT app or saved site by name (YouTube, PLEXLA, GPS, EV Car, Weather, Settings, Home, My Sites).", params: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
     { name: "play_youtube", description: "Play a YouTube video or run a YouTube search.", params: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
     { name: "set_destination", description: "Set a navigation destination.", params: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
     { name: "get_location", description: "Get the car's current GPS position.", params: { type: "object", properties: {} } }
   ];
   function runTool(name, args) {
-    if (name === "navigate_to_tab") { switchView(args.tab); return "Switched to " + args.tab + "."; }
-    if (name === "open_app") { openApp(args.app); return "Opened " + args.app + "."; }
-    if (name === "play_youtube") { openYoutubeNormal("https://www.youtube.com/results?search_query=" + encodeURIComponent(args.query)); return "Searching YouTube for " + args.query + "."; }
-    if (name === "set_destination") { setDestination(args.address); return "Destination set to " + args.address + "."; }
-    if (name === "get_location") { return getLocationText(); }
-    return "Unknown tool";
+    if (name === "navigate_to_tab") {
+      var tab = String((args && args.tab) || "").toLowerCase();
+      if (tab === "youtube") return openYoutubeNormal(null, true);
+      if (["home","media","navigate","car","assistant","settings"].indexOf(tab) === -1) return { status: "FAILED", message: "That tab is not supported." };
+      switchView(tab);
+      return { status: "SUCCESS", message: "Switched to " + tab + "." };
+    }
+    if (name === "open_app") return openApp(args && args.app, { aiApproved: true });
+    if (name === "play_youtube") {
+      var q = String((args && args.query) || "").trim();
+      if (!q) return { status: "FAILED", message: "A YouTube search term is required." };
+      return openYoutubeNormal("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), true);
+    }
+    if (name === "set_destination") {
+      var addr = String((args && args.address) || "").trim();
+      if (!addr) return { status: "FAILED", message: "A destination is required." };
+      setDestination(addr);
+      return { status: "SUCCESS", message: "Destination set to " + addr + "." };
+    }
+    if (name === "get_location") return { status: "SUCCESS", message: getLocationText() };
+    return { status: "FAILED", message: "That command is not supported." };
   }
 
   function aiInvoke(action, data) {
@@ -1670,16 +1791,27 @@
           return Promise.resolve();
         }
         var results = calls.map(function (c) {
-          if (executed[c.id]) return "Already executed.";
+          if (executed[c.id]) return { status: "SUCCESS", message: "Already executed." };
           executed[c.id] = 1;
-          return runTool(c.name, c.args || {});
+          var r = runTool(c.name, c.args || {});
+          return (r && typeof r === "object") ? r : { status: "SUCCESS", message: String(r) };
         });
         hadAction = true;
+        var failedOnly = results.length > 0 && results.every(function (r) {
+          return r.status === "NOT_FOUND" || r.status === "FAILED" || r.status === "BLOCKED";
+        });
+        if (failedOnly) {
+          text = results.map(function (r) { return r.message; }).join(" ");
+          calls = [];
+          if (botEl) botEl.textContent = text;
+          if (cb) cb(text, true);
+          return Promise.resolve();
+        }
         var assistantCalls = calls.map(function (c) {
           return { id: c.id, type: "function", function: { name: c.name, arguments: c.rawArguments != null ? c.rawArguments : JSON.stringify(c.args || {}) } };
         });
         messages.push({ role: "assistant", content: text || null, tool_calls: assistantCalls });
-        calls.forEach(function (c, i) { messages.push({ role: "tool", tool_call_id: c.id, content: results[i] }); });
+        calls.forEach(function (c, i) { messages.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(results[i]) }); });
         guard++;
         return dispatch(messages).then(function (r2) { text = r2.text; calls = r2.calls; return next(); });
       }
@@ -1813,15 +1945,17 @@
   function toggleVoice() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("Voice not supported in this browser"); return; }
-    if (rec) { rec.stop(); return; }
+    if (rec) { siniListenEnd(); rec.stop(); return; }
+    siniAudioEnsure();
     rec = new SR();
     rec.lang = "en-US";
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     $("#micBtn").classList.add("listening");
     rec.onresult = function (e) { var t = e.results[0][0].transcript; $("#chatInput").value = t; sendChat(); };
-    rec.onerror = function () { toast("Voice error"); };
-    rec.onend = function () { $("#micBtn").classList.remove("listening"); rec = null; };
+    rec.onstart = function () { siniListenStart(); };
+    rec.onerror = function () { siniListenError(); toast("Voice error"); };
+    rec.onend = function () { siniListenEnd(); $("#micBtn").classList.remove("listening"); rec = null; };
     rec.start();
   }
 
@@ -2003,7 +2137,15 @@
       '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
       '<div class="field"><label>Big reply bubble (button mode)</label><div style="display:flex;gap:10px"><button class="btn' + (bigBubbleEnabled ? " primary" : "") + '" id="bbOn">On</button><button class="btn' + (bigBubbleEnabled ? "" : " primary") + '" id="bbOff">Off</button></div></div>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiRemoveKey">Remove key</button><button class="btn" id="aiRefresh">Refresh status</button></div>' +
-      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">' + esc(note) + '</div></div>';
+      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">' + esc(note) + '</div></div>' +
+      '<div class="panel" style="margin-top:12px">' + sh("SINI Audio Feedback") +
+      '<div class="field"><label>Enable audio feedback</label><div style="display:flex;gap:10px"><button class="btn' + (SINI_AUDIO.cfg.enabled ? " primary" : "") + '" id="siniOn">On</button><button class="btn' + (SINI_AUDIO.cfg.enabled ? "" : " primary") + '" id="siniOff">Off</button></div></div>' +
+      '<div class="field"><label>Sounds</label><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        ['activation','deactivation','error'].map(function (k) { return '<button class="btn' + (SINI_AUDIO.cfg[k] ? " primary" : "") + '" data-sini-toggle="' + k + '">' + (k === 'activation' ? 'Activation' : k === 'deactivation' ? 'Deactivation' : 'Error') + '</button>'; }).join('') +
+      '</div></div>' +
+      '<div class="field"><label>Feedback volume <span id="siniVolVal">' + Number(SINI_AUDIO.cfg.volume) + '%</span></label><input class="input" id="siniVolume" type="range" min="0" max="100" step="5" value="' + Number(SINI_AUDIO.cfg.volume) + '"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="siniPrevAct">Preview activation</button><button class="btn" id="siniPrevDeact">Preview deactivation</button><button class="btn" id="siniPrevErr">Preview error</button></div>' +
+      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">SINI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>';
     $("#aiSave").addEventListener("click", function () {
       var provider = $("#aiProvider").value;
       var model = $("#aiModel").value.trim() || PROVIDERS[provider].model;
@@ -2040,6 +2182,23 @@
     });
     $("#bbOn").addEventListener("click", function () { setBigBubble(true); });
     $("#bbOff").addEventListener("click", function () { setBigBubble(false); });
+    $("#siniOn").addEventListener("click", function () { SINI_AUDIO.cfg.enabled = true; siniAudioSave(); renderSettingsContent(); });
+    $("#siniOff").addEventListener("click", function () { SINI_AUDIO.cfg.enabled = false; siniAudioSave(); renderSettingsContent(); });
+    Array.prototype.forEach.call(d.querySelectorAll("[data-sini-toggle]"), function (b) {
+      b.addEventListener("click", function () {
+        var k = b.getAttribute("data-sini-toggle");
+        SINI_AUDIO.cfg[k] = !SINI_AUDIO.cfg[k];
+        siniAudioSave(); renderSettingsContent();
+      });
+    });
+    $("#siniVolume").addEventListener("input", function () {
+      SINI_AUDIO.cfg.volume = Math.max(0, Math.min(100, parseInt(this.value, 10) || 0));
+      $("#siniVolVal").textContent = SINI_AUDIO.cfg.volume + "%";
+    });
+    $("#siniVolume").addEventListener("change", function () { siniAudioSave(); });
+    $("#siniPrevAct").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("activation", true); });
+    $("#siniPrevDeact").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("deactivation", true); });
+    $("#siniPrevErr").addEventListener("click", function () { siniAudioEnsure(); siniAudioPlay("error", true); });
   }
   function renderSitesTab(d) {
     d.innerHTML = '<div class="panel">' + sh("Custom sites") + '<div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
@@ -2551,7 +2710,8 @@
       tempUnit: tempUnit, avatarSize: avatarSize, avatarShape: avatarShape, emblem: activeEmblem,
       layouts: layouts || {}, adsEnabled: adsEnabled, hiddenDefaults: hiddenDefaults || [],
       media: load("sevt.media", []), aiGadgetMode: aiGadgetMode, linkOrder: linkOrder || [],
-      bigBubble: bigBubbleEnabled
+      bigBubble: bigBubbleEnabled,
+      siniAudio: { enabled: !!SINI_AUDIO.cfg.enabled, activation: !!SINI_AUDIO.cfg.activation, deactivation: !!SINI_AUDIO.cfg.deactivation, error: !!SINI_AUDIO.cfg.error, volume: Number(SINI_AUDIO.cfg.volume) }
     };
   }
   function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
@@ -2597,6 +2757,7 @@
     Object.keys(_t.vars).forEach(function (k) { _r.style.setProperty(k, _t.vars[k]); });
     if (typeof renderBrand === "function") renderBrand();
     aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "", hasKey: false, backend: false }; save(LS_AI, aiCfg);
+    SINI_AUDIO.cfg = { enabled: true, activation: true, deactivation: true, error: true, volume: 65 }; save("sevt.siniAudio", SINI_AUDIO.cfg);
     timeFormat = "24h"; speedUnit = "kmh"; tempUnit = "C"; avatarSize = "medium"; avatarShape = "circle"; activeEmblem = "";
     try { localStorage.setItem("sevt.timeFormat", "24h"); localStorage.setItem("sevt.speedUnit", "kmh"); localStorage.setItem("sevt.tempUnit", "C"); localStorage.setItem("sevt.avatarSize", "medium"); localStorage.setItem("sevt.avatarShape", "circle"); localStorage.removeItem("sevt.emblem"); } catch (e) {}
     layouts = {}; layout = null; save("sevt.layouts", layouts);
@@ -2927,6 +3088,15 @@
     if (d.aiGadgetMode) { aiGadgetMode = d.aiGadgetMode; try { localStorage.setItem("sevt.aiGadgetMode", aiGadgetMode); } catch (e) {} }
     if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
     if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
+    if (d.siniAudio && typeof d.siniAudio === "object") {
+      var sa = d.siniAudio;
+      if (sa.enabled !== undefined) SINI_AUDIO.cfg.enabled = !!sa.enabled;
+      if (sa.activation !== undefined) SINI_AUDIO.cfg.activation = !!sa.activation;
+      if (sa.deactivation !== undefined) SINI_AUDIO.cfg.deactivation = !!sa.deactivation;
+      if (sa.error !== undefined) SINI_AUDIO.cfg.error = !!sa.error;
+      if (sa.volume !== undefined) SINI_AUDIO.cfg.volume = Math.max(0, Math.min(100, Number(sa.volume) || 0));
+      save("sevt.siniAudio", SINI_AUDIO.cfg);
+    }
     updateAuthUI();
   }
   function loadSettings() { return hydrateAccount(); }
