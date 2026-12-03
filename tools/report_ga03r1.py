@@ -123,7 +123,7 @@ story.append(P("Stage 02A.1 — Implementation and Acceptance Report", S("st", f
 
 meta = [
     ["Document", "Completion report for authorized Stage 02A.1 scope"],
-    ["Implementation commits", "dbbcd1f · 2144a6d · 2f807a3 (branch main)"],
+    ["Implementation commits", "dbbcd1f · 2144a6d · 2f807a3 · 6a15fea (branch main)"],
     ["Baseline commit", "95b1cd6"],
     ["Deployed frontend", "SEVT main.js v51 · PLEXLA v29 · Connector config v5"],
     ["Production website", "https://alzaabixiv.github.io/sevt/"],
@@ -673,7 +673,7 @@ story.append(nt)
 section("O","Git and deployment")
 o_rows=[["Item","Value"],
  ["Baseline","95b1cd6"],
- ["Implementation commits","dbbcd1f (primary), 2144a6d (current-tab guard, v51), 2f807a3 (acceptance tests)"],
+ ["Implementation commits","dbbcd1f (primary), 2144a6d (current-tab guard, v51), 2f807a3 (acceptance tests), 6a15fea (report generator)"],
  ["Branch","main"],
  ["Tag","gate-a0.3-r3.1"],
  ["Deployed commit","2f807a3"],
