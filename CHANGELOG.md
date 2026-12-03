@@ -2,6 +2,14 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Revision 01.9 — Gate A.0.3-R3 — AI Assistant & AutoSync Production
+
+- Reviewed secure AI credential backend; added provider-change guard (new key required) and encryption-configuration failure handling.
+- Production deployment is blocked: migration 0004 and ai-assistant are not applied (function/table 404); exact owner sequence in `supabase/STAGE02_DEPLOYMENT.md`.
+- AI tool-call canonical structure re-verified (2 calls, 0 malformed follow-ups); account AutoSync 49/0 mock two-context; Gate A 59/0; launch/artwork/live 0 FAIL.
+- Frontend remains v49 / PLEXLA v29 / config v5; no Connector, Caddy, DuckDNS, router or Plex changes.
+- Not verified: real cross-device AI/ordinary sync, authenticated production AI settings, physical Tesla.
+
 ## Revision 01.9 — Gate A.0.3-R2 — PLEXLA Artwork Stabilization
 
 - Root cause of navigation-dependent missing posters: immediate `URL.revokeObjectURL` on cache eviction could invalidate artwork still displayed or re-rendered.

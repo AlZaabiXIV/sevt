@@ -456,6 +456,18 @@ Status legend: Complete / Implemented / Partial / Not started. Verification is d
 | OUT-R2-NAV | Ten-category repeated/rapid navigation | Owner acceptance | Verify recovery after eviction |
 | OUT-R2-TESLA | Physical Tesla artwork/carousel | Owner acceptance | Emulation only |
 
+
+## Revision 01.9 — Gate A.0.3-R3: AI Assistant & AutoSync Production
+
+| ID | Requirement | Implementation | Verification | Status |
+|----|-------------|----------------|--------------|--------|
+| R3-BACKEND | Deploy 0004 + ai-assistant + secrets | Source ready; not applied | Production 404 | BLOCKED (owner) |
+| R3-GUARD | Provider change requires new key; encryption failure safe | Complete | deno check | PASS |
+| R3-TOOL | Canonical tool calls, no HTTP 400 | Complete | Mock 2 calls/0 bad | PASS |
+| R3-SYNC | Ordinary AutoSync + ADS isolation | Existing architecture | 49/0 mock two-context | PASS (mock) |
+| R3-PROD | Cross-device AI/credentials | — | No backend | BLOCKED |
+| GA-A1 / Stage03+ | Reserved | Not started | — | — |
+
 ## Reserved — Revision 01.9 Gate A.1 (approved, not started)
 
 | ID | Requirement | Status |
