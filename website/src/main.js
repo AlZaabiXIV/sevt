@@ -1050,7 +1050,10 @@
     if (!app) return { status: "NOT_FOUND", message: "I couldn't find an application called " + String(id || "that") + "." };
     if (app.kind === "plexla") { launchPlexla(app.url); return { status: "DISPATCHED", message: "Opening PLEXLA." }; }
     if (app.kind === "page") { window.location.href = app.url; return { status: "DISPATCHED", message: "Opening " + app.name + "." }; }
-    if (app.kind === "tab") { switchView(app.tab); return { status: "SUCCESS", message: app.name + " is open." }; }
+    if (app.kind === "tab") {
+      if (state.view === app.tab) return { status: "SUCCESS", message: app.name + " is already open." };
+      switchView(app.tab); return { status: "SUCCESS", message: app.name + " is open." };
+    }
     if (app.kind === "external") return openExternal(app.url, app.name, !!opts.aiApproved);
     return { status: "FAILED", message: "I couldn't open " + app.name + "." };
   }
@@ -1701,6 +1704,7 @@
       var tab = String((args && args.tab) || "").toLowerCase();
       if (tab === "youtube") return openYoutubeNormal(null, true);
       if (["home","media","navigate","car","assistant","settings"].indexOf(tab) === -1) return { status: "FAILED", message: "That tab is not supported." };
+      if (state.view === tab) return { status: "SUCCESS", message: "Already on " + tab + "." };
       switchView(tab);
       return { status: "SUCCESS", message: "Switched to " + tab + "." };
     }
