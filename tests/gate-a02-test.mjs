@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9489, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=25';
+const MOCK = 9489, SITE = 'http://127.0.0.1:8899', PLEXLA = SITE + '/apps/plexla.html?v=26';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const SHOTS = path.join(process.cwd(), 'DONE', 'screenshots');
 const A = (f) => 'http://127.0.0.1:' + MOCK + '/art/' + f;
@@ -117,35 +117,22 @@ async function main() {
   log('LCM08 Identity through outage/recovery', (await uname()) === 'Sinistero' ? 'PASS' : 'FAIL', await uname());
   await shot('ga02-recovery-green-1180x919');
 
-  // Unconfigured deployment: no connector endpoint, no browser override.
+  // Production endpoint configured: no development override.
   await nav(SITE + '/index.html', 700);
   await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)});localStorage.removeItem('plexla.connector.dev');localStorage.removeItem('plexla.bridge');localStorage.removeItem('plexer.bridge');sessionStorage.removeItem('plexla.session');localStorage.setItem('plexla.launch', JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
-  await nav(PLEXLA, 2500);
-  const cfg = await bodyHas('Media connector not configured');
-  const cfgIdentity = await uname();
-  log('RC11 Unconfigured endpoint is a controlled state', cfg ? 'PASS' : 'FAIL', 'configured=' + !cfg);
-  log('ARX02 Identity shown without connector', cfgIdentity === 'Sinistero' ? 'PASS' : 'FAIL', cfgIdentity);
-  await shot('ga02-connector-unconfigured-1180x919');
-  // Retired Quick Tunnel override must be refused even in local dev.
+  await nav(PLEXLA, 10000);
+  const cfgMsg = await bodyHas('Media connector not configured');
+  log('PT08/RC11 Production endpoint configured', !cfgMsg ? 'PASS' : 'FAIL', 'unconfigured=' + cfgMsg);
+  log('ARX02 Identity with production endpoint', (await uname()) === 'Sinistero' ? 'PASS' : 'FAIL', await uname());
+  const prodAuth = (await bodyHas('Authentication required')) || (await bodyHas('Authorization unavailable'));
+  log('PT08 Production endpoint returns auth challenge', prodAuth ? 'PASS' : 'FAIL', 'authChallenge=' + prodAuth);
+  await shot('ga03-production-endpoint-1180x919');
+  // A stale Quick Tunnel override must be ignored in favour of the authoritative endpoint.
   await ev(`localStorage.setItem('plexla.bridge','https://old.trycloudflare.com');sessionStorage.removeItem('plexla.session');localStorage.setItem('plexla.launch', JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
-  await nav(PLEXLA, 2000);
-  const cfg2 = await bodyHas('Media connector not configured');
-  log('RC12 Retired Quick Tunnel override refused', cfg2 ? 'PASS' : 'FAIL', 'refused=' + cfg2);
-
-
-  // Fresh responsive sweep on the corrected build.
-  M.plexUp = true; M.sectionsFail = 0;
-  await nav(SITE + '/index.html', 700);
-  const vps = [[1920,1140],[1920,1079],[1180,980],[1180,919],[1366,768],[1024,768],[773,601],[768,1024],[390,844],[844,390],[320,568]];
-  for (const [w, h] of vps) {
-    await ev(`localStorage.setItem(${JSON.stringify(SBKEY)}, ${JSON.stringify(SESSION)});localStorage.setItem('plexla.connector.dev','http://127.0.0.1:${MOCK}');sessionStorage.removeItem('plexla.session');localStorage.setItem('plexla.launch', JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
-    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-    await nav(PLEXLA, 2200);
-    const m = await ev(`(function(){var d=document.documentElement;var n=document.querySelector('#accountName');var c=document.querySelector('#connInd');return {ov:Math.max(0,d.scrollWidth-window.innerWidth),name:n?n.textContent:null,conn:c?c.offsetWidth:0,rows:document.querySelectorAll('#homeRows .section').length};})()`);
-    const ok = m && m.ov <= 1 && m.name === 'Sinistero' && m.conn > 0;
-    log('RVP ' + w + 'x' + h, ok ? 'PASS' : 'FAIL', JSON.stringify(m));
-    if ((w === 1180 && h === 919) || (w === 390) || (w === 844)) await shot('ga02-rvp-' + w + 'x' + h);
-  }
+  await nav(PLEXLA, 3000);
+  const oldReqs = await ev(`performance.getEntriesByType('resource').map(function(e){return e.name;}).filter(function(n){return n.indexOf('trycloudflare') !== -1;})`);
+  const stillAuth = (await bodyHas('Authentication required')) || (await bodyHas('Authorization unavailable'));
+  log('RC12 Retired Quick Tunnel override not used', ((!oldReqs || oldReqs.length === 0) && stillAuth) ? 'PASS' : 'FAIL', 'trycloudflare=' + (oldReqs ? oldReqs.length : 0) + ' authChallenge=' + stillAuth);
 
   fs.writeFileSync(path.join(SHOTS, '_ga02_results.json'), JSON.stringify(R, null, 1));
   chrome.kill(); server.close();

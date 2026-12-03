@@ -1,18 +1,13 @@
 /*
- * PLEXLA deployment configuration.
+ * PLEXLA production deployment configuration.
  *
- * Set endpoint to the public HTTPS hostname of the PLEXLA Media Server Connector
- * after the named Cloudflare Tunnel has been created, for example:
+ * Authoritative permanent endpoint: DuckDNS + Caddy HTTPS on the Media PC.
+ * The Connector stays on 127.0.0.1:4000; only Caddy is public on TCP 443.
  *
- *   endpoint: "https://media.example.com"
- *
- * Leave empty until the connector hostname exists. An empty value makes PLEXLA
- * show a clear "connector not configured" state instead of contacting a retired
- * or unknown server.
- *
- * Do not add a Quick Tunnel URL here. Do not place credentials in this file.
+ * Do not hardcode the public IPv4 address. Do not add a Quick Tunnel URL.
+ * Do not place credentials in this file.
  */
 window.SEVT_CONNECTOR_CONFIG = {
-  endpoint: "",
+  endpoint: "https://plexla-sinistero.duckdns.org",
   version: "2.0.0"
 };

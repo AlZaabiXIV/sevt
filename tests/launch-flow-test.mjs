@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MOCK = 9488, SITE = 'http://127.0.0.1:8899', SEVT = SITE + '/index.html#media', PLEXLA = SITE + '/apps/plexla.html?v=25';
+const MOCK = 9488, SITE = 'http://127.0.0.1:8899', SEVT = SITE + '/index.html#media', PLEXLA = SITE + '/apps/plexla.html?v=26';
 const ART = path.join(process.cwd(), 'tests', '_art');
 const A = (f) => 'http://127.0.0.1:' + MOCK + '/art/' + f;
 const IMG = { m1: A('movie1.png'), s1: A('series1.png'), season: A('season1.png'), land: A('landscape1.png') };
