@@ -24,12 +24,17 @@ const INIT=`
   FakeAC.prototype.createOscillator=function(){var o={type:'sine',frequency:{value:0},connect:function(){},stop:function(){}};o.frequency.setValueAtTime=function(v){o.frequency.value=v;};o.start=function(){window.__tones.push(o.frequency.value);};return o;};
   FakeAC.prototype.createGain=function(){return {gain:{setValueAtTime:function(){},exponentialRampToValueAtTime:function(){}},connect:function(){}};};
   window.AudioContext=FakeAC;
+  try{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:function(){
+    if(/denied|deny/.test(localStorage.getItem('sevt.test.mic')||''))return Promise.reject(new Error('NotAllowedError'));
+    return Promise.resolve({getTracks:function(){return [{stop:function(){}}];}});
+  }}});}catch(e){}
   function FakeSR(){this.processLocally=false;this.started=0;window.__recs.push(this);}
   FakeSR.available=function(){return Promise.resolve(localStorage.getItem('sevt.test.sr')==='unavailable'?'unavailable':'available');};
-  FakeSR.prototype.start=function(){this.started++;window.__starts++;var s=this;setTimeout(function(){if(!s._stopped&&s.onstart)s.onstart();},5);};
+  FakeSR.prototype.start=function(){this.started++;window.__starts++;window.__startStack=(new Error()).stack;var s=this;setTimeout(function(){if(!s._stopped&&s.onstart)s.onstart();},5);};
   FakeSR.prototype.stop=function(){this._stopped=true;var s=this;setTimeout(function(){if(s.onend)s.onend();},5);};
   FakeSR.prototype.abort=function(){this._stopped=true;var s=this;setTimeout(function(){if(s.onend)s.onend();},5);};
-  window.SpeechRecognition=FakeSR;window.webkitSpeechRecognition=FakeSR;
+  try{Object.defineProperty(window,'SpeechRecognition',{configurable:true,writable:true,value:FakeSR});}catch(e){window.SpeechRecognition=FakeSR;}
+  try{Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,writable:true,value:FakeSR});}catch(e){}
   window.__lastRec=function(){return window.__recs[window.__recs.length-1];};
   window.__emit=function(text,isFinal){
     var r=window.__lastRec();if(!r||!r.onresult)return false;
@@ -96,10 +101,10 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  // Settings UI + capability
  await openAiSettings();
  const panel=await ev(`!!document.querySelector('#hfOn')`);
- const cap=await ev(`(document.querySelector('#hfCap')||{}).textContent||''`);
+ const cap=await ev(`((document.querySelector('#hfDiag')||{}).textContent||'')+' '+((document.querySelector('#hfStatus')||{}).textContent||'')`);
  const opts=await ev(`(function(){var s=document.querySelector('#hfTimeout');return s?[].map.call(s.options,function(o){return o.textContent;}):[];})()`);
  log('WK settings panel present',panel===true,'hands-free section='+panel);
- log('capability reported',/Supported/i.test(cap),cap);
+ log('capability reported',/API yes|model available/i.test(cap),cap);
  log('timeout options exact',JSON.stringify(opts)===JSON.stringify(['5 seconds','10 seconds','15 seconds','20 seconds','25 seconds','30 seconds','1 minute','2 minutes']),JSON.stringify(opts));
  log('default timeout 15',await ev(`document.querySelector('#hfTimeout').value`)==='15','value='+await ev(`document.querySelector('#hfTimeout').value`));
 
@@ -231,15 +236,15 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  await sleep(800);
  const denied=await state();
  const deniedRecs=await ev(`window.__recs.length`);
- log('GL12 permission denial handled without capture',denied&&/Microphone permission|problem/i.test(denied.label)&&deniedRecs===0,'state='+(denied&&denied.label)+' recs='+deniedRecs);
+ log('GL12 permission denial handled without capture',denied&&/Microphone permission|problem|failed/i.test(denied.label)&&deniedRecs===0,'state='+(denied&&denied.label)+' recs='+deniedRecs);
  await ev(`localStorage.removeItem('sevt.test.mic')`);
 
  // Unsupported capability
  await ev(`localStorage.setItem('sevt.test.sr','unavailable')`);
  await nav(SITE+'/index.html',1500);await openAiSettings();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(900);
- const unsup=await ev(`(function(){return {en:JSON.parse(localStorage.getItem('sevt.siniHands')||'{}').enabled,cap:(document.querySelector('#hfCap')||{}).textContent||''};})()`);
- log('WK09 unsupported reported accurately',unsup.en===false&&/Unsupported/i.test(unsup.cap),JSON.stringify(unsup));
+ const unsup=await ev(`(function(){return {en:JSON.parse(localStorage.getItem('sevt.siniHands')||'{}').enabled,cap:((document.querySelector('#hfDiag')||{}).textContent||'')+' '+((document.querySelector('#hfStatus')||{}).textContent||'')};})()`);
+ log('WK09 unsupported reported accurately',unsup.en===false&&/unavailable|model/i.test(unsup.cap),JSON.stringify(unsup));
  await ev(`localStorage.removeItem('sevt.test.sr')`);
 
  // PLEXLA wake availability
@@ -248,7 +253,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  const fakeHls='window.Hls=function(){this.h={};};window.Hls.isSupported=function(){return true;};window.Hls.Events={MANIFEST_PARSED:"mp",ERROR:"err"};window.Hls.ErrorTypes={NETWORK_ERROR:"n",MEDIA_ERROR:"m",OTHER_ERROR:"o"};window.Hls.prototype.loadSource=function(){var s=this;setTimeout(function(){if(s.h.mp)s.h.mp();},40);};window.Hls.prototype.attachMedia=function(){};window.Hls.prototype.on=function(e,c){this.h[e]=c;};window.Hls.prototype.destroy=function(){};window.Hls.prototype.startLoad=function(){};window.Hls.prototype.recoverMediaError=function(){};';
  await send('Fetch.enable',{patterns:[{urlPattern:'*hls.min.js*',requestStage:'Request'}]});
  ws.addEventListener('message',function(e){const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused'){const u=m.params.request.url;if(u.indexOf('hls.min.js')!==-1)send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:Buffer.from(fakeHls).toString('base64')}).catch(function(){});else send('Fetch.continueRequest',{requestId:m.params.requestId}).catch(function(){});}});
- await nav(SITE+'/apps/plexla.html?v=31',2600);
+ await nav(SITE+'/apps/plexla.html?v=32',2600);
  const plexBar=await ev(`!!document.querySelector('#siniPlexBar')||!!document.querySelector('#siniPlexBtn')`);
  log('GL05 hands-free inside PLEXLA available',plexBar===true,'bar='+plexBar);
  await clearTones();

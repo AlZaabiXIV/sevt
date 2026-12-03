@@ -23,12 +23,17 @@ const INIT=`
   FakeAC.prototype.createOscillator=function(){var o={frequency:{value:0},connect:function(){},stop:function(){}};o.frequency.setValueAtTime=function(v){o.frequency.value=v;};o.start=function(){window.__tones.push(o.frequency.value);};return o;};
   FakeAC.prototype.createGain=function(){return {gain:{setValueAtTime:function(){},exponentialRampToValueAtTime:function(){}},connect:function(){}};};
   window.AudioContext=FakeAC;
+  try{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:function(){
+    if(localStorage.getItem('sevt.test.mic')==='deny')return Promise.reject(new Error('NotAllowedError'));
+    return Promise.resolve({getTracks:function(){return [{stop:function(){}}];}});
+  }}});}catch(e){}
   function FakeSR(){this.processLocally=false;window.__recs.push(this);}
   FakeSR.available=function(){return Promise.resolve(localStorage.getItem('sevt.test.sr')==='unavailable'?'unavailable':'available');};
   FakeSR.prototype.start=function(){var s=this;setTimeout(function(){if(!s._stopped&&s.onstart)s.onstart();},5);};
   FakeSR.prototype.stop=function(){this._stopped=true;var s=this;setTimeout(function(){if(s.onend)s.onend();},5);};
   FakeSR.prototype.abort=FakeSR.prototype.stop;
-  window.SpeechRecognition=FakeSR;window.webkitSpeechRecognition=FakeSR;
+  try{Object.defineProperty(window,'SpeechRecognition',{configurable:true,writable:true,value:FakeSR});}catch(e){window.SpeechRecognition=FakeSR;}
+  try{Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,writable:true,value:FakeSR});}catch(e){}
   window.__emit=function(text,final){var r=window.__recs[window.__recs.length-1];if(!r||!r.onresult)return false;var res=[{transcript:text}];res.isFinal=final!==false;r.onresult({resultIndex:0,results:[res]});return true;};
   function json(o){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve(o);}});}
   window.fetch=function(url,opts){
@@ -107,7 +112,7 @@ const emit=(t,f)=>ev(`window.__emit(${JSON.stringify(t)},${f===false?false:true}
  const fakeHls='window.Hls=function(){this.h={};};window.Hls.isSupported=function(){return true;};window.Hls.Events={MANIFEST_PARSED:"mp",ERROR:"err"};window.Hls.ErrorTypes={NETWORK_ERROR:"n",MEDIA_ERROR:"m",OTHER_ERROR:"o"};window.Hls.prototype.loadSource=function(){var s=this;setTimeout(function(){if(s.h.mp)s.h.mp();},40);};window.Hls.prototype.attachMedia=function(){};window.Hls.prototype.on=function(e,c){this.h[e]=c;};window.Hls.prototype.destroy=function(){};window.Hls.prototype.startLoad=function(){};window.Hls.prototype.recoverMediaError=function(){};';
  await send('Fetch.enable',{patterns:[{urlPattern:'*hls.min.js*',requestStage:'Request'}]});
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused'){const u=m.request?m.request.url:m.params.request.url;if(u.indexOf('hls.min.js')!==-1)send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:Buffer.from(fakeHls).toString('base64')}).catch(()=>{});else send('Fetch.continueRequest',{requestId:m.params.requestId}).catch(()=>{});}});
- await nav(SITE+'/apps/plexla.html?v=31',2600);
+ await nav(SITE+'/apps/plexla.html?v=32',2600);
  await ev(`document.querySelector('#siniPlexBtn').click()`);await sleep(300);
  await emit('hey sini',true);await sleep(400);
  await shot('ga05-plexla-listening-1180x919');
