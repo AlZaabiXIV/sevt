@@ -122,12 +122,18 @@ serve(async (req) => {
     if (!model) return json(400, { error: "model required" }, origin);
     if (apiKey && apiKey.length > 4096) return json(400, { error: "credential too long" }, origin);
 
-    const { data: existing } = await admin.from("ai_credentials").select("ciphertext,iv").eq("user_id", user.id).maybeSingle();
+    const { data: existing } = await admin.from("ai_credentials").select("ciphertext,iv,provider").eq("user_id", user.id).maybeSingle();
     if (!apiKey && !existing) return json(400, { error: "credential required" }, origin);
+    if (existing && !apiKey && existing.provider !== provider) {
+      return json(400, { error: "a new credential is required when changing providers" }, origin);
+    }
 
     let ciphertext = existing ? existing.ciphertext : "";
     let iv = existing ? existing.iv : "";
-    if (apiKey) { const enc = await encrypt(apiKey); ciphertext = enc.ciphertext; iv = enc.iv; }
+    if (apiKey) {
+      try { const enc = await encrypt(apiKey); ciphertext = enc.ciphertext; iv = enc.iv; }
+      catch { return json(503, { error: "credential encryption is not configured" }, origin); }
+    }
     const { error } = await admin.from("ai_credentials").upsert({
       user_id: user.id, provider, model, base_url: baseUrl, ciphertext, iv, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
