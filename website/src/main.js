@@ -1120,13 +1120,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=29";
+    location.href = url || "apps/plexla.html?v=30";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=29", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=30", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -1196,6 +1196,558 @@
     return { status: "REQUIRES_USER_ACTION", message: "YouTube is waiting for confirmation." };
   }
 
+  /* ---------- Sini: global conversation, media intent and handoff ---------- */
+  var SINI_CONV_KEY = "sevt.sini.conv", SINI_PENDING_KEY = "sevt.sini.pending";
+  var SINI_CMD_KEY = "sevt.sini.cmd", SINI_RESULT_KEY = "sevt.sini.result";
+  var SINI_MEDIA_CHANNEL = "sevt-sini-media";
+
+  function siniLocalTest() { return /^(localhost|127\.0\.0\.1)$/.test(location.hostname); }
+  function siniUid() {
+    if (currentUser) return String(currentUser.id);
+    return siniLocalTest() ? String(localStorage.getItem("sevt.test.uid") || "") : "";
+  }
+  function siniConv() {
+    try {
+      var j = JSON.parse(sessionStorage.getItem(SINI_CONV_KEY) || "null");
+      if (j && String(j.uid) === siniUid() && Array.isArray(j.msgs)) return j;
+    } catch (e) {}
+    return { uid: siniUid(), msgs: [] };
+  }
+  function siniConvPush(role, text) {
+    if (!text) return;
+    var c = siniConv();
+    c.msgs.push({ role: role, text: String(text) });
+    if (c.msgs.length > 14) c.msgs = c.msgs.slice(-14);
+    try { sessionStorage.setItem(SINI_CONV_KEY, JSON.stringify(c)); } catch (e) {}
+  }
+  function siniConvMessages() {
+    return siniConv().msgs.slice(-6).map(function (m) { return { role: m.role, content: m.text }; });
+  }
+  function siniSessionClear() {
+    try { sessionStorage.removeItem(SINI_CONV_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SINI_PENDING_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SINI_CMD_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SINI_RESULT_KEY); } catch (e) {}
+  }
+  function siniPendingGet() {
+    try {
+      var p = JSON.parse(sessionStorage.getItem(SINI_PENDING_KEY) || "null");
+      if (!p || String(p.uid) !== siniUid()) return null;
+      if (Date.now() - Number(p.at || 0) > 10 * 60 * 1000) { siniPendingClear(); return null; }
+      return p;
+    } catch (e) { return null; }
+  }
+  function siniPendingSet(p) {
+    p.uid = siniUid(); p.at = Date.now();
+    try { sessionStorage.setItem(SINI_PENDING_KEY, JSON.stringify(p)); } catch (e) {}
+    return p;
+  }
+  function siniPendingClear() { try { sessionStorage.removeItem(SINI_PENDING_KEY); } catch (e) {} }
+
+  function siniNorm(s) {
+    return String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function siniLev(a, b) {
+    var m = a.length, n = b.length, prev = [], cur = [], i, j;
+    if (!m) return n; if (!n) return m;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      prev = cur.slice();
+    }
+    return prev[n];
+  }
+  function siniTitleHit(want, got) {
+    var a = siniNorm(want), b = siniNorm(got);
+    if (!a || !b) return 0;
+    if (a === b) return 3;
+    if (b.indexOf(a) === 0) return 2;
+    if (b.indexOf(a) !== -1) return 1;
+    var at = a.split(" "), hits = 0;
+    at.forEach(function (w) { if (w.length > 2 && b.indexOf(w) !== -1) hits++; });
+    if (hits === at.length) return 1;
+    if (a.length >= 5 && b.length >= 5 && siniLev(a, b.slice(0, a.length)) <= 2) return 1;
+    return 0;
+  }
+  function siniBridge() {
+    try {
+      if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+        var dev = localStorage.getItem("sevt.media.endpoint");
+        if (dev) return String(dev).replace(/\/$/, "");
+      }
+    } catch (e) {}
+    var cfg = window.SEVT_CONNECTOR_CONFIG || {};
+    return String(cfg.endpoint || "").replace(/\/$/, "");
+  }
+  function siniToken() {
+    return new Promise(function (resolve) {
+      if (siniLocalTest()) {
+        var t0 = localStorage.getItem("sevt.test.token");
+        if (t0) return resolve(t0);
+      }
+      if (!sb || !currentUser) return resolve("");
+      sb.auth.getSession().then(function (r) {
+        resolve((r && r.data && r.data.session && r.data.session.access_token) || "");
+      }).catch(function () { resolve(""); });
+    });
+  }
+  function siniPlex(path) {
+    var bridge = siniBridge();
+    if (!bridge) return Promise.reject(new Error("Media connector is not configured"));
+    return siniToken().then(function (token) {
+      if (!token) throw new Error("Sign in to search your media library");
+      return fetch(bridge + "/plex" + path, { headers: { Accept: "application/json", Authorization: "Bearer " + token } });
+    }).then(function (r) {
+      if (r.status === 401 || r.status === 403) throw new Error("Your media authorization has expired");
+      if (!r.ok) throw new Error("Media server HTTP " + r.status);
+      return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return {}; } });
+    });
+  }
+  function siniItem(raw) {
+    return {
+      key: String(raw.ratingKey || raw.key || ""),
+      type: raw.type || "",
+      title: raw.title || "",
+      year: raw.year || null,
+      series: raw.grandparentTitle || "",
+      season: raw.parentIndex || null,
+      episode: raw.index || null,
+      viewOffset: raw.viewOffset || 0,
+      thumb: raw.thumb || "",
+      media: (raw.Media || []).map(function (m, i) {
+        return { index: i, title: m.title || (m.videoResolution ? m.videoResolution + " version" : "Version " + (i + 1)), resolution: m.videoResolution || "" };
+      })
+    };
+  }
+  function siniMatchTitle(items, title) {
+    return items.map(function (it) { return { it: it, s: siniTitleHit(title, it.title) }; })
+      .filter(function (x) { return x.s > 0; })
+      .sort(function (a, b) { return b.s - a.s; }).map(function (x) { return x.it; });
+  }
+  function siniDedupe(items) {
+    var seen = {};
+    return items.filter(function (x) { if (seen[x.key]) return false; seen[x.key] = 1; return true; });
+  }
+
+  function siniParseIntent(text) {
+    var raw = String(text || "").trim();
+    var s = " " + siniNorm(raw) + " ";
+    var out = { isMedia: false, raw: raw };
+    if (!s.trim()) return out;
+    if (/\bpause\b/.test(s) && !/\bplay\b/.test(s)) { out.isMedia = true; out.control = "pause"; return out; }
+    if (/^( resume| continue| unpause)\b/.test(s) || /\bcontinue playing\b/.test(s)) { out.isMedia = true; out.control = "resume"; return out; }
+    if (/^( stop)\b/.test(s) && /\b(movie|video|playback|episode|player)\b/.test(s)) { out.isMedia = true; out.control = "stop"; return out; }
+    var m = s.match(/(?:skip|seek|jump) forward\s*(\d+)?/);
+    if (m) { out.isMedia = true; out.control = "seek"; out.seconds = parseInt(m[1], 10) || 30; return out; }
+    m = s.match(/(?:go back|rewind|skip back|seek back)\s*(\d+)?/);
+    if (m) { out.isMedia = true; out.control = "seek"; out.seconds = -(parseInt(m[1], 10) || 10); return out; }
+    if (/\bnext episode\b/.test(s)) { out.isMedia = true; out.control = "next"; return out; }
+    if (/\bsubtitles?\b/.test(s)) {
+      out.isMedia = true; out.control = "subtitle";
+      m = s.match(/\b(english|arabic|french|spanish|german|hindi|urdu)\b/);
+      out.language = m ? m[1] : "";
+      out.disable = /\b(off|disable|hide|turn off)\b/.test(s);
+      return out;
+    }
+    if (/\baudio (track|language)\b/.test(s) || /\bswitch (the )?audio\b/.test(s)) {
+      out.isMedia = true; out.control = "audio";
+      m = s.match(/\b(english|arabic|french|spanish|german|hindi|urdu)\b/);
+      out.language = m ? m[1] : "";
+      return out;
+    }
+    if (!/\b(play|watch|resume|start|put on)\b/.test(s)) return out;
+    out.isMedia = true;
+    out.trailer = /\btrailer\b/.test(s);
+    out.musicVideo = /\bmusic video\b/.test(s);
+    out.type = /\bthe movie\b|\bmovie\b/.test(s) ? "movie" : (/\bthe song\b|\bsong\b|\btrack\b/.test(s) ? "song" : "");
+    out.restart = /\bfrom the beginning\b|\bfrom the start\b|\brestart\b/.test(s);
+    out.resume = /\bresume\b|\bcontinue watching\b/.test(s);
+    out.service = /\b(plexla|plexa|flixla|plex)\b/.test(s) ? "plexla" : (/\bspotify\b/.test(s) ? "spotify" : (/\byoutube\b|\byt\b/.test(s) ? "youtube" : ""));
+    var by = raw.match(/\bby\s+([a-z0-9 '&.\-]+)$/i);
+    out.artist = by ? by[1].trim() : "";
+    var se = s.match(/season\s*(\d+).*?episode\s*(\d+)/) || s.match(/\bs\s*(\d+)\s*e\s*(\d+)/);
+    if (se) { out.season = parseInt(se[1], 10); out.episode = parseInt(se[2], 10); }
+    var t = raw.replace(/^\s*(please\s+)?(can you\s+)?(play|watch|resume|start|put on)\s+/i, "");
+    t = t.replace(/\s+(in|on|with|using)\s+(plexla|plexa|flixla|plex|spotify|youtube)\b.*$/i, "");
+    t = t.replace(/\b(the\s+)?(movie|song|track)\b/gi, " ");
+    t = t.replace(/\bmusic video\b|\btrailer\b/gi, " ");
+    t = t.replace(/\bby\s+[a-z0-9 '&.\-]+$/i, " ");
+    t = t.replace(/\bfrom the beginning\b|\bfrom the start\b|\brestart\b/gi, " ");
+    t = t.replace(/\bseason\s*\d+.*$/i, " ");
+    t = t.replace(/\bresume\b|\bcontinue watching\b/gi, " ");
+    t = t.replace(/["“”']/g, "").replace(/\s+/g, " ").trim();
+    out.title = t;
+    return out;
+  }
+
+  function siniIsAffirmative(t) {
+    return /^(yes|yeah|yep|yup|confirm|ok|okay|sure|go ahead|do it|play it|that's the one|that is the one|please do)\b/i.test(String(t).trim());
+  }
+  function siniIsNegative(t) {
+    return /^(no|nope|cancel|never mind|nevermind|stop|not that one|don't|do not)\b/i.test(String(t).trim());
+  }
+  function siniSay(text, botEl, cb, hadAction) {
+    if (botEl) botEl.textContent = text;
+    siniConvPush("assistant", text);
+    if (cb) cb(text, !!hadAction, "ok");
+    return text;
+  }
+
+  function siniSearch(q) {
+    return siniPlex("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
+      var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
+      var all = [];
+      hubs.forEach(function (h) { (h.Metadata || []).forEach(function (it) { all.push(siniItem(it)); }); });
+      return siniDedupe(all);
+    });
+  }
+
+  function siniCandidatesFor(intent, items) {
+    var title = intent.title || "";
+    var movies = siniMatchTitle(items.filter(function (x) { return x.type === "movie"; }), title);
+    var shows = siniMatchTitle(items.filter(function (x) { return x.type === "show"; }), title);
+    var tracks = siniMatchTitle(items.filter(function (x) { return x.type === "track"; }), title);
+    if (intent.artist) {
+      tracks = tracks.filter(function (t) {
+        var hay = siniNorm((t.series || "") + " " + (t.title || ""));
+        return hay.indexOf(siniNorm(intent.artist).split(" ")[0]) !== -1;
+      });
+    }
+    return { movies: siniDedupe(movies), shows: siniDedupe(shows), tracks: siniDedupe(tracks) };
+  }
+
+  function siniRunIntent(intent, botEl, cb) {
+    if (intent.control) return siniMediaControl(intent, botEl, cb);
+    var title = (intent.title || "").trim();
+    if (!title) return siniSay("Which movie or show would you like me to play?", botEl, cb);
+    return siniSearch(title).then(function (items) {
+      var c = siniCandidatesFor(intent, items);
+      // Explicit Spotify music intent
+      if (intent.service === "spotify" || (intent.artist && !intent.trailer)) {
+        if (c.tracks.length) {
+          return siniAskPending({
+            stage: "confirm", action: { kind: "plexla", key: c.tracks[0].key, title: c.tracks[0].title, restart: true },
+            title: c.tracks[0].title, service: "plexla",
+            question: "Spotify playback isn't connected to SEVT yet, but this track is in your PLEXLA library. Would you like me to play it there instead?"
+          }, botEl, cb);
+        }
+        return siniSay("Spotify playback isn't connected to SEVT yet — only the Spotify shortcut is available. I can't start that song automatically.", botEl, cb);
+      }
+      if (intent.trailer || intent.musicVideo) return siniTrailer(intent, c, botEl, cb);
+      if (c.movies.length && c.tracks.length && !intent.type) {
+        return siniAskPending({
+          stage: "type", title: title, service: intent.service || "",
+          movie: c.movies[0] ? { key: c.movies[0].key, title: c.movies[0].title, year: c.movies[0].year } : null,
+          track: c.tracks[0] ? { key: c.tracks[0].key, title: c.tracks[0].title, series: c.tracks[0].series } : null,
+          movies: c.movies.map(function (m) { return { key: m.key, label: String(m.year || "Unknown year"), year: m.year, title: m.title }; }),
+          question: "Did you mean " + (c.movies[0] ? "\u201c" + c.movies[0].title + "\u201d the movie in PLEXLA" : "the movie") +
+            (c.tracks[0] ? ", or \u201c" + c.tracks[0].title + "\u201d" + (c.tracks[0].series ? " by " + c.tracks[0].series : "") + " the song" : "") + "?"
+        }, botEl, cb);
+      }
+      var list = intent.type === "song" ? c.tracks : c.movies;
+      if (intent.type === "song" && !list.length && c.tracks.length) list = c.tracks;
+      if (!list.length && c.shows.length && !intent.type) {
+        if (intent.season && intent.episode) return siniPlayEpisode(c.shows[0], intent, botEl, cb);
+        return siniSay("I found the series \u201c" + c.shows[0].title + "\u201d. Which season and episode should I play?", botEl, cb);
+      }
+      if (!list.length) {
+        var alt = items.filter(function (x) { return x.type === "movie" || x.type === "show"; }).slice(0, 3);
+        var extra = alt.length ? " You have: " + alt.map(function (x) { return x.title; }).join(", ") + "." : "";
+        return siniSay("I couldn't find \u201c" + title + "\u201d in your PLEXLA library." + extra, botEl, cb);
+      }
+      var years = {};
+      list.forEach(function (x) { years[String(x.year || "unknown")] = 1; });
+      if (Object.keys(years).length > 1) {
+        return siniAskPending({
+          stage: "year", title: title, type: intent.type || "movie",
+          options: list.map(function (x) { return { key: x.key, label: String(x.year || "Unknown year"), year: x.year }; }),
+          question: "I found more than one match for \u201c" + title + "\u201d. Which year did you mean: " + Object.keys(years).join(" or ") + "?"
+        }, botEl, cb);
+      }
+      var chosen = list[0];
+      if (chosen.media && chosen.media.length > 1 && chosen.media.some(function (m) { return m.title; })) {
+        return siniAskPending({
+          stage: "edition", title: title, key: chosen.key, restart: intent.restart,
+          options: chosen.media.map(function (m) { return { index: m.index, label: m.title }; }),
+          question: "There are multiple versions of \u201c" + chosen.title + "\u201d. Which one should I play: " + chosen.media.map(function (m) { return m.title; }).join(" or ") + "?"
+        }, botEl, cb);
+      }
+      return siniPlayPlexla(chosen, intent.restart, botEl, cb);
+    }).catch(function (e) {
+      return siniSay(String(e.message || "I couldn't search your media library right now."), botEl, cb);
+    });
+  }
+
+  function siniTrailer(intent, c, botEl, cb) {
+    var title = (intent.title || "").trim();
+    if (!c.movies.length) {
+      return siniSay("I couldn't confirm which film \u201c" + title + "\u201d refers to in your library, so I won't guess at a trailer.", botEl, cb);
+    }
+    var years = {}; c.movies.forEach(function (m) { years[String(m.year || "")] = 1; });
+    if (Object.keys(years).length > 1) {
+      return siniAskPending({
+        stage: "year", intent: "trailer", title: title,
+        options: c.movies.map(function (m) { return { key: m.key, label: String(m.year || "Unknown year"), year: m.year, title: m.title }; }),
+        question: "There are multiple films called \u201c" + title + "\u201d. Which year's trailer do you mean: " + Object.keys(years).join(" or ") + "?"
+      }, botEl, cb);
+    }
+    var movie = c.movies[0];
+    var q = movie.title + (movie.year ? " " + movie.year : "") + (intent.musicVideo ? " music video" : " official trailer");
+    return siniAskPending({
+      stage: "confirm", action: { kind: "youtube", query: q }, title: q,
+      question: "I can open YouTube with a search for \u201c" + q + "\u201d. Would you like me to?"
+    }, botEl, cb);
+  }
+
+  function siniAskPending(p, botEl, cb) {
+    p.id = p.id || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    p.service = p.service || "";
+    siniPendingSet(p);
+    return siniSay(p.question, botEl, cb);
+  }
+
+  function siniPendingAnswer(p, t) {
+    var s = siniNorm(t);
+    if (p.stage === "type") {
+      if (/\b(movie|film|plexla)\b/.test(s)) return { type: "movie" };
+      if (/\b(song|music|track|spotify)\b/.test(s)) return { type: "song" };
+      return null;
+    }
+    if (p.stage === "year") {
+      if (!p.options) return null;
+      for (var i = 0; i < p.options.length; i++) {
+        if (p.options[i].label && s.indexOf(siniNorm(p.options[i].label)) !== -1) return { option: p.options[i] };
+      }
+      return null;
+    }
+    if (p.stage === "edition") {
+      if (!p.options) return null;
+      for (var j = 0; j < p.options.length; j++) {
+        if (s.indexOf(siniNorm(p.options[j].label)) !== -1) return { option: p.options[j] };
+      }
+      return null;
+    }
+    if (p.stage === "episode") {
+      var m = s.match(/season\s*(\d+).*?episode\s*(\d+)/) || s.match(/s\s*(\d+)\s*e\s*(\d+)/) || s.match(/(\d+)\s*(\d+)/);
+      if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
+      return null;
+    }
+    if (p.stage === "confirm") {
+      if (siniIsAffirmative(t)) return { confirm: true };
+      return null;
+    }
+    return null;
+  }
+
+  function siniExecPending(p, ans, botEl, cb) {
+    if (ans.type === "movie") {
+      if (p.movies && p.movies.length > 1) {
+        var years = {}; p.movies.forEach(function (m) { years[String(m.label)] = 1; });
+        if (Object.keys(years).length > 1) {
+          siniPendingSet({ stage: "year", title: p.title, type: "movie", options: p.movies,
+            question: "I found more than one match for “" + p.title + "”. Which year did you mean: " + Object.keys(years).join(" or ") + "?" });
+          return siniSay("I found more than one match for “" + p.title + "”. Which year did you mean: " + Object.keys(years).join(" or ") + "?", botEl, cb);
+        }
+      }
+      var mv = p.movie || null;
+      siniPendingClear();
+      if (mv) return siniPlayKey(mv.key, { restart: false }, botEl, cb, mv.year);
+      return siniSay("I couldn't select the movie. Please try again.", botEl, cb);
+    }
+    if (ans.type === "song") {
+      var tr = p.track;
+      if (tr) {
+        siniPendingSet({ stage: "confirm", action: { kind: "plexla", key: tr.key, title: tr.title, restart: true }, title: tr.title, question: "Would you like me to play the track \u201c" + tr.title + "\u201d from your PLEXLA library?" });
+        return siniSay("Spotify playback isn't connected to SEVT yet. Would you like me to play the track \u201c" + tr.title + "\u201d from your PLEXLA library instead?", botEl, cb);
+      }
+      siniPendingClear();
+      return siniSay("I couldn't find that song in an authorized library.", botEl, cb);
+    }
+    if (ans.option) {
+      if (p.stage === "year") {
+        if (p.intent === "trailer") {
+          var q = (ans.option.title || p.title) + (ans.option.year ? " " + ans.option.year : "") + " official trailer";
+          siniPendingSet({ stage: "confirm", action: { kind: "youtube", query: q }, title: q, question: "I can open YouTube with a search for \u201c" + q + "\u201d. Would you like me to?" });
+          return siniSay("I can open YouTube with a search for \u201c" + q + "\u201d. Would you like me to?", botEl, cb);
+        }
+        siniPendingClear();
+        return siniPlayKey(ans.option.key, { restart: false }, botEl, cb, ans.option.year);
+      }
+      if (p.stage === "edition") {
+        siniPendingClear();
+        return siniPlayKey(p.key, { restart: !!p.restart, mediaIndex: ans.option.index }, botEl, cb);
+      }
+    }
+    if (ans.season && ans.episode && p.showKey) {
+      siniPendingClear();
+      return siniPlayEpisode({ key: p.showKey, title: p.title }, { season: ans.season, episode: ans.episode }, botEl, cb);
+    }
+    if (ans.confirm) {
+      var act = p.action || {};
+      siniPendingClear();
+      if (act.kind === "youtube") {
+        var url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(act.query);
+        var res = openYoutubeNormal(url, true);
+        return siniSay(res.message, botEl, cb, true);
+      }
+      if (act.kind === "plexla") return siniPlayKey(act.key, { restart: !!act.restart, mediaIndex: act.mediaIndex }, botEl, cb, act.year);
+    }
+    return siniSay("I didn't understand that answer. Could you rephrase it?", botEl, cb);
+  }
+
+  function siniPlayEpisode(show, intent, botEl, cb) {
+    return siniPlex("/library/metadata/" + encodeURIComponent(show.key) + "/children").then(function (d) {
+      var seasons = (d.MediaContainer && d.MediaContainer.Metadata) || [];
+      var season = null;
+      for (var i = 0; i < seasons.length; i++) if (Number(seasons[i].index) === Number(intent.season)) season = seasons[i];
+      if (!season) throw new Error("I couldn't find season " + intent.season + " of that series.");
+      return siniPlex("/library/metadata/" + encodeURIComponent(season.ratingKey) + "/children");
+    }).then(function (d2) {
+      var eps = (d2.MediaContainer && d2.MediaContainer.Metadata) || [];
+      var ep = null;
+      for (var i = 0; i < eps.length; i++) if (Number(eps[i].index) === Number(intent.episode)) ep = eps[i];
+      if (!ep) throw new Error("I couldn't find episode " + intent.episode + " in that season.");
+      return siniPlayPlexla(siniItem(ep), false, botEl, cb);
+    }).catch(function (e) { return siniSay(String(e.message || e), botEl, cb); });
+  }
+
+  function siniPlayKey(key, opts, botEl, cb, year) {
+    return siniPlex("/library/metadata/" + encodeURIComponent(key)).then(function (d) {
+      var mc = (d.MediaContainer && d.MediaContainer.Metadata) || [];
+      var raw = mc[0];
+      if (!raw) throw new Error("I couldn't load that media item.");
+      return siniPlayPlexla(siniItem(raw), !!(opts && opts.restart), botEl, cb, opts && opts.mediaIndex);
+    }).catch(function (e) { return siniSay(String(e.message || e), botEl, cb); });
+  }
+
+  function siniPlayPlexla(item, restart, botEl, cb, mediaIndex) {
+    var cmd = {
+      v: 1, uid: siniUid(), at: Date.now(), nonce: "n" + Math.random().toString(36).slice(2, 10),
+      action: "play", ratingKey: String(item.key), mediaIndex: Number(mediaIndex) || 0,
+      restart: !!restart, title: item.title || ""
+    };
+    try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
+    markPlexlaLaunch();
+    siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=30&sini=1"; }, 260);
+    return true;
+  }
+
+  function siniMediaControl(intent, botEl, cb) {
+    var uid = siniUid();
+    var st = null;
+    try { st = JSON.parse(localStorage.getItem("plexla.player") || "null"); } catch (e) {}
+    if (!st || String(st.uid) !== uid || (Date.now() - Number(st.at || 0)) > 20000) {
+      return siniSay("There's no active PLEXLA player right now. Open a movie or episode in PLEXLA first.", botEl, cb);
+    }
+    if (typeof BroadcastChannel === "undefined") {
+      return siniSay("This browser can't send playback controls to PLEXLA. Please open PLEXLA and use its controls.", botEl, cb);
+    }
+    var id = "c" + Date.now().toString(36);
+    var ch = new BroadcastChannel(SINI_MEDIA_CHANNEL);
+    var done = false;
+    function finish(msg) {
+      if (done) return; done = true;
+      try { ch.close(); } catch (e) {}
+      siniSay(msg, botEl, cb);
+    }
+    ch.onmessage = function (e) {
+      var d = e.data || {};
+      if (d.type === "ack" && d.id === id) finish(d.message || "Done.");
+    };
+    ch.postMessage({ type: "control", id: id, uid: uid, op: intent.control, seconds: intent.seconds, language: intent.language, disable: !!intent.disable });
+    setTimeout(function () { finish("PLEXLA didn't respond. Make sure its player is open and try again."); }, 2500);
+    return true;
+  }
+
+  function siniConsumeResult() {
+    var r = null;
+    try { r = JSON.parse(sessionStorage.getItem(SINI_RESULT_KEY) || "null"); } catch (e) {}
+    if (!r || String(r.uid) !== siniUid() || (Date.now() - Number(r.at || 0)) > 10 * 60 * 1000) return;
+    try { sessionStorage.removeItem(SINI_RESULT_KEY); } catch (e) {}
+    siniConvPush("assistant", r.message || "Playback update from PLEXLA.");
+    var dock = document.getElementById("siniDockLog");
+    if (dock) siniDockAppend("bot", r.message || "Playback update from PLEXLA.");
+    if (bigBubbleEnabled) showBigBubble(r.message || "Playback update from PLEXLA.");
+  }
+
+  /* ---- Compact global Sini access control ---- */
+  function siniDockAppend(role, text) {
+    var log = document.getElementById("siniDockLog");
+    if (!log) return null;
+    var m = document.createElement("div");
+    m.className = "msg " + role; m.textContent = text;
+    log.appendChild(m); log.scrollTop = log.scrollHeight;
+    return m;
+  }
+  function siniDockBuild() {
+    if (document.getElementById("siniDock")) return;
+    var wrap = document.createElement("div");
+    wrap.id = "siniDock"; wrap.className = "sini-dock";
+    wrap.innerHTML =
+      '<button class="sini-dock-btn" id="siniDockBtn" aria-label="Open Sini">' +
+        '<span class="sini-dot"></span><span>Sini</span></button>' +
+      '<div class="sini-panel" id="siniPanel" hidden>' +
+        '<div class="sini-head"><b>Sini</b><span class="sub">Your SEVT assistant</span><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
+        '<div class="sini-log" id="siniDockLog"></div>' +
+        '<div class="sini-input"><input class="input" id="siniDockInput" placeholder="Ask Sini\u2026"><button class="mic" id="siniDockMic" aria-label="Voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button class="btn primary" id="siniDockSend">Send</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    document.getElementById("siniDockBtn").addEventListener("click", function () {
+      var p = document.getElementById("siniPanel"); p.hidden = !p.hidden;
+      if (!p.hidden) { siniConsumeResult(); var l = document.getElementById("siniDockLog"); if (l && !l.children.length) siniDockAppend("bot", "Hi, I'm Sini. Ask me to play something from PLEXLA, or tell me what you need."); var i = document.getElementById("siniDockInput"); if (i) i.focus(); }
+    });
+    document.getElementById("siniDockClose").addEventListener("click", function () { document.getElementById("siniPanel").hidden = true; });
+    document.getElementById("siniDockSend").addEventListener("click", siniDockSend);
+    document.getElementById("siniDockInput").addEventListener("keydown", function (e) { if (e.key === "Enter") siniDockSend(); });
+    document.getElementById("siniDockMic").addEventListener("click", function () {
+      listenToAi(function (t, sess) {
+        siniDockAppend("user", t);
+        respond(t, siniDockAppend("bot", "\u2026"), function (text, hadAction, status) {
+          if (sess !== SINI_AUDIO.session) return;
+          if (status === "error") siniListenError(sess, "PROVIDER_FAILURE");
+          else if (status === "command_failure") siniListenError(sess, "COMMAND_FAILURE");
+          else siniListenFinish(sess, hadAction ? "TASK_SUCCESS" : "NORMAL_COMPLETION");
+        });
+      }, document.getElementById("siniDockMic"));
+    });
+  }
+  function siniDockSend() {
+    var i = document.getElementById("siniDockInput"); if (!i) return;
+    var t = i.value.trim(); if (!t) return;
+    i.value = "";
+    siniDockAppend("user", t);
+    respond(t, siniDockAppend("bot", "\u2026"));
+  }
+
+  function siniHandleText(text, botEl, cb) {
+    var t = String(text || "").trim();
+    if (!t) return false;
+    var pend = siniPendingGet();
+    if (pend) {
+      var ans = siniPendingAnswer(pend, t);
+      if (ans) { siniConvPush("user", t); siniExecPending(pend, ans, botEl, cb); return true; }
+      if (siniIsNegative(t)) {
+        siniPendingClear();
+        siniSay("Canceled. Nothing will play.", botEl, cb);
+        return true;
+      }
+      if (siniIsAffirmative(t)) {
+        if (pend.stage === "confirm") { siniConvPush("user", t); siniExecPending(pend, { confirm: true }, botEl, cb); return true; }
+        siniSay("I still need you to choose one of the options first.", botEl, cb);
+        return true;
+      }
+      // A new command replaces the pending request.
+      siniPendingClear();
+    }
+    var intent = siniParseIntent(t);
+    if (intent.isMedia) { siniConvPush("user", t); siniRunIntent(intent, botEl, cb); return true; }
+    return false;
+  }
+
   /* ---------- YouTube (redirect + fullscreen) ---------- */
   function goFullScreenYoutube() {
     // A Better Theater / Fullscreen Tesla mechanism: send the current page
@@ -1222,7 +1774,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=29", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=30", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -1884,14 +2436,18 @@
   }
   var SINI_IDENTITY = "You are Sini, the intelligent AI Assistant integrated into SEVT, which stands for Sinistero Electric Vehicle Tools. Your user-facing name is Sini. SEVT is the platform you operate within, and PLEXLA is its media entertainment application. When users ask your name or identity, introduce yourself as Sini, not SEVT or PLEXLA. Accurately describe your available capabilities and never claim that an action succeeded unless the execution result supports that claim. If asked about your underlying AI provider or model, answer accurately without confusing the provider's identity with your user-facing assistant name. Use tools to control the car when the user asks. Keep replies short and friendly.";
   function respond(userText, botEl, cb) {
+    try { if (siniHandleText(userText, botEl, cb)) return; } catch (e) {}
+    var history = siniConvMessages();
+    siniConvPush("user", userText);
     if (!aiCfg.provider || (!aiCfg.apiKey && !aiCfg.hasKey)) {
       var t0 = commandParser(userText);
       if (botEl) botEl.textContent = t0;
+      siniConvPush("assistant", t0);
       if (cb) cb(t0, false, "ok");
       return;
     }
     var sys = SINI_IDENTITY;
-    var messages = [{ role: "system", content: sys }, { role: "user", content: userText }];
+    var messages = [{ role: "system", content: sys }].concat(history).concat([{ role: "user", content: userText }]);
     dispatch(messages).then(function (res) {
       var text = res.text, calls = res.calls;
       var hadAction = !!(calls && calls.length);
@@ -1900,6 +2456,7 @@
       function next() {
         if (!calls || !calls.length || guard >= 5) {
           if (botEl) botEl.textContent = text || "Done.";
+          siniConvPush("assistant", text || "Done.");
           if (cb) cb(text || "Done.", hadAction, "ok");
           return Promise.resolve();
         }
@@ -1917,6 +2474,7 @@
           text = results.map(function (r) { return r.message; }).join(" ");
           calls = [];
           if (botEl) botEl.textContent = text;
+          siniConvPush("assistant", text);
           if (cb) cb(text, true, "command_failure");
           return Promise.resolve();
         }
@@ -1931,9 +2489,10 @@
       next().catch(function (e) {
         var em = hadAction ? "Action completed, but the AI follow-up failed: " + e.message : "Error: " + e.message;
         if (botEl) botEl.textContent = em;
+        siniConvPush("assistant", em);
         if (cb) cb(em, hadAction, "error");
       });
-    }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; if (cb) cb(em, false, "error"); });
+    }).catch(function (e) { var em = "Sorry, I couldn't reach the AI (" + e.message + "). Check your key in Settings."; if (botEl) botEl.textContent = em; siniConvPush("assistant", em); if (cb) cb(em, false, "error"); });
   }
 
   function dispatch(messages) {
@@ -3375,7 +3934,7 @@
     var ti = $("#toSignin"); if (ti) ti.addEventListener("click", function (e) { e.preventDefault(); openAuth("signin"); });
     var fp = $("#forgotPass"); if (fp) fp.addEventListener("click", function (e) { e.preventDefault(); forgotPassword(); });
     var fu = $("#forgotUser"); if (fu) fu.addEventListener("click", function (e) { e.preventDefault(); forgotUsername(); });
-    var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
+    var so = $("#authSignOut"); if (so) so.addEventListener("click", function () { siniSessionClear(); if (sb) sb.auth.signOut(); closeAuth(); toast("Signed out"); });
     var am = $("#authModal"); if (am) am.addEventListener("click", function (e) { if (e.target === this) closeAuth(); });
     var af = $("#suAvatarFile"); if (af) af.addEventListener("change", function (e) { handleAvatarUpload(e.target.files && e.target.files[0]); });
 
@@ -3513,7 +4072,7 @@
         else if (act === "themes") openTheme();
         else if (act === "settings") switchView("settings");
         else if (act === "syncnow") syncNow();
-        else if (act === "signout") { resetSyncSession(); if (sb) sb.auth.signOut(); toast("Signed out"); }
+        else if (act === "signout") { resetSyncSession(); siniSessionClear(); if (sb) sb.auth.signOut(); toast("Signed out"); }
       });
     });
   }
@@ -3713,6 +4272,7 @@
       if (location.hash.indexOf("#nav=") === 0) switchView("navigate");
       else if (location.hash === "#media") switchView("media");
       else switchView("home");
+      try { siniDockBuild(); siniConsumeResult(); } catch (e) {}
     });
   }
   try { window.__sevtSyncInfo = function () { return syncDiagnostics(); }; } catch (e) {}

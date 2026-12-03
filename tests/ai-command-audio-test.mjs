@@ -11,12 +11,12 @@ const srv=http.createServer((q,r)=>{
   if(q.method!=='POST'||q.url.indexOf('/v1/chat/completions')!==0){r.statusCode=404;return r.end();}
   let b='';q.on('data',c=>b+=c);q.on('end',()=>{
     const body=JSON.parse(b||'{}');S.calls++;
-    if(body.messages.length<=2){
-      const t=(body.messages[1].content||'').toLowerCase();
+    if(!body.messages.some(x=>x.role==='tool')){
+      const t=((body.messages.filter(x=>x.role==='user').pop()||{}).content||'').toLowerCase();
       const app=t.indexOf('nothing')!==-1?'nonsense':'settings';
       return r.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,tool_calls:[{id:'c'+S.calls,type:'function',function:{name:'open_app',arguments:JSON.stringify({app:app})}}]}}]}));
     }
-    const tc=body.messages[2]&&body.messages[2].tool_calls&&body.messages[2].tool_calls[0];
+    const asst=body.messages.filter(x=>x.role==='assistant').pop();const tc=asst&&asst.tool_calls&&asst.tool_calls[0];
     if(!tc||tc.type!=='function'||!tc.function){S.bad++;r.statusCode=400;return r.end('{"error":{"message":"bad tool call"}}');}
     r.end(JSON.stringify({choices:[{message:{role:'assistant',content:'Done.'}}]}));
   });

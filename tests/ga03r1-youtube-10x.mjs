@@ -20,7 +20,7 @@ const srv=http.createServer((q,r)=>{
   let b='';q.on('data',c=>b+=c);q.on('end',()=>{
     const m=JSON.parse(b||'{}').messages||[];
     if(!m.some(x=>x.role==='tool')){
-      const t=(m[1]&&m[1].content)||'';
+      const t=((m.filter(x=>x.role==='user').pop()||{}).content||'');
       return r.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,tool_calls:[{id:'c1',type:'function',function:{name:'open_app',arguments:JSON.stringify({app:appFor(t)})}}]}}]}));
     }
     let say='Done.';try{say=JSON.parse(m[m.length-1].content).message||say;}catch{}

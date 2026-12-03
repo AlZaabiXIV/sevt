@@ -10,7 +10,7 @@ const srv=http.createServer((q,r)=>{
   if(q.method==='OPTIONS'){r.statusCode=204;return r.end();}
   let b='';q.on('data',c=>b+=c);q.on('end',()=>{
     const body=JSON.parse(b||'{}');const m=body.messages||[];
-    const user=(m[1]&&m[1].content||'').toLowerCase();
+    const user=((m.filter(x=>x.role==='user').pop()||{}).content||'').toLowerCase();
     if(user.includes('provider failure')){r.statusCode=500;return r.end('{"error":{"message":"upstream down"}}');}
     if(!m.some(x=>x.role==='tool')){
       if(user.includes('open gps'))return r.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,tool_calls:[{id:'c1',type:'function',function:{name:'open_app',arguments:JSON.stringify({app:'gps'})}}]}}]}));

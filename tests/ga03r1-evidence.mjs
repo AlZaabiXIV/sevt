@@ -11,7 +11,7 @@ const srv=http.createServer((q,r)=>{
   let b='';q.on('data',c=>b+=c);q.on('end',()=>{
     const body=JSON.parse(b||'{}');const msgs=body.messages||[];
     if(!msgs.some(m=>m.role==='tool')){
-      const t=(msgs[1]&&msgs[1].content||'').toLowerCase();
+      const t=((msgs.filter(x=>x.role==='user').pop()||{}).content||'').toLowerCase();
       r.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,tool_calls:[{id:'c1',type:'function',function:{name:'open_app',arguments:JSON.stringify({app:appFor(t)})}}]}}]}));
       return;
     }
