@@ -1,0 +1,5 @@
+SEVT Speech Server 2.0.0
+Copyright Sinistero Electric Vehicle Tools.
+Dependencies: Vosk (Apache-2.0), aiohttp (Apache-2.0).
+Speech model: vosk-model-small-en-us-0.15 (Apache-2.0), source https://alphacephei.com/vosk/models
+The model is downloaded by download-model.ps1 and verified by SHA-256; it is not bundled in this archive.

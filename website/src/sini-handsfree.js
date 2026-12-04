@@ -23,7 +23,10 @@
   var testUntil = 0, testActive = false, restarts = [], backoffTimer = null, submitToken = 0, gen = 0;
   var lastError = "", lastDetail = "", installBusy = false, diag = {};
   var activeEngine = "", central = { ws: null, stream: null, ctx: null, node: null, retries: 0, timer: null };
-  var EMBEDDED_SCRIPT = "vendor/vosk/vosk.js", EMBEDDED_MODEL = "speech-models/vosk-model-small-en-us-0.15.tar.gz";
+  var embedded = { model: null, rec: null, blob: "", version: "" };
+  function assetBase() { return location.pathname.indexOf("/apps/") !== -1 ? "../" : ""; }
+  var EMBEDDED_SCRIPT = assetBase() + "vendor/vosk/vosk.js";
+  var EMBEDDED_MANIFEST = assetBase() + "speech-models/manifest.json";
 
   var LABELS = {
     OFF: "Wake word off",
@@ -85,6 +88,31 @@
     });
     return out;
   }
+  var PHONETIC = {
+    "sini": ["sini", "siney", "cini", "cinny", "seeny", "see nee", "see knee", "sinee", "city", "sitting", "sitty"],
+    "sin": ["sin", "sign", "seen", "sen", "sinn", "sing"]
+  };
+  function lev(a, b) {
+    var m = a.length, n = b.length, prev = [], cur = [], i, j;
+    if (!m) return n; if (!n) return m;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      prev = cur.slice();
+    }
+    return prev[n];
+  }
+  function nameHit(rest, nmRaw) {
+    var nm = String(nmRaw).toLowerCase().replace(/[^a-z0-9؀-ۿ ]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!nm) return 0;
+    if (rest === nm || rest.indexOf(nm + " ") === 0) return nm.length;
+    if (nm.indexOf(" ") !== -1) return 0;
+    var first = rest.split(" ")[0];
+    if ((PHONETIC[nm] || []).indexOf(first) !== -1) return first.length;
+    if (nm.length >= 5 && first.length >= 4 && Math.abs(first.length - nm.length) <= 2 && lev(first, nm) <= 2) return first.length;
+    return 0;
+  }
   function wakeMatch(text) {
     var t = String(text || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]+/g, " ").replace(/\s+/g, " ").trim();
     if (!t) return null;
@@ -94,10 +122,10 @@
       var rest = t.slice(prefixes[i].length + 1);
       var names = wakeNames().slice().sort(function (a, b) { return b.length - a.length; });
       for (var j = 0; j < names.length; j++) {
-        var nm = String(names[j]).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]+/g, " ").replace(/\s+/g, " ").trim();
-        if (!nm) continue;
-        if (rest === nm) return { rest: "", name: names[j] };
-        if (rest.indexOf(nm + " ") === 0) return { rest: rest.slice(nm.length + 1).trim(), name: names[j] };
+        var used = nameHit(rest, names[j]);
+        if (used) {
+          return { rest: rest.slice(used).trim(), name: names[j] };
+        }
       }
     }
     return null;
@@ -422,6 +450,17 @@
   }
 
   /* ---------------- activation ---------------- */
+  function validateCentralUrl(raw) {
+    var u;
+    try { u = new URL(String(raw || "")); } catch (e) { throw new Error("Invalid speech-server address."); }
+    if (u.username || u.password) throw new Error("The speech-server address must not contain credentials.");
+    var local = /^(localhost|127\.0\.0\.1)$/.test(u.hostname);
+    if (!local && u.protocol !== "https:") throw new Error("The speech server must use HTTPS.");
+    if (!local && u.hostname !== "plexla-sinistero.duckdns.org") throw new Error("Untrusted speech-server host. Only the approved SEVT endpoint is allowed.");
+    var path = u.pathname.replace(/\/+$/, "");
+    if (path !== "/speech") throw new Error("The speech-server path must be /speech.");
+    return u.origin + path;
+  }
   function getSpeechToken() {
     try {
       if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
@@ -467,6 +506,11 @@
     try { if (central.ctx) central.ctx.close(); } catch (e) {}
     central.ctx = null;
     clearTimeout(central.timer);
+    try { if (embedded.rec) embedded.rec.remove(); } catch (e) {}
+    try { if (embedded.model) embedded.model.terminate(); } catch (e) {}
+    embedded.rec = null; embedded.model = null;
+    try { if (embedded.blob) URL.revokeObjectURL(embedded.blob); } catch (e) {}
+    embedded.blob = "";
   }
   function startAudio(onFrame) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("Microphone is unavailable."));
@@ -484,10 +528,9 @@
       return true;
     });
   }
-  function connectCentral(ticket) {
+  function connectCentral(base, ticket) {
     return new Promise(function (resolve, reject) {
-      var base = String(prefs.centralUrl || "").replace(/\/+$/, "").replace(/^http/i, "ws");
-      var ws = new WebSocket(base + "/speech/ws?ticket=" + encodeURIComponent(ticket));
+      var ws = new WebSocket(base.replace(/^http/i, "ws") + "/ws?ticket=" + encodeURIComponent(ticket));
       central.ws = ws;
       var settled = false;
       var timer = setTimeout(function () { if (!settled) { settled = true; try { ws.close(); } catch (e) {} reject(new Error("Server did not become ready.")); } }, 9000);
@@ -511,27 +554,32 @@
           central.retries = (central.retries || 0) + 1;
           if (central.retries <= 3) {
             setState("CHECKING", "Reconnecting to the speech server…");
-            central.timer = setTimeout(function () { activateCentral(true); }, 1000 * Math.pow(2, central.retries - 1));
+            central.timer = setTimeout(function () { activateCentral(); }, 1000 * Math.pow(2, central.retries - 1));
           } else setState("FAILED", "The central speech server is unavailable.");
         }
       };
     });
   }
-  function activateCentral(isRetry) {
+  function activateCentral() {
     if (!centralConsent()) {
       busy = false; desired = false; prefs.enabled = false; savePrefs();
       setState("FAILED", "Remote recognition needs explicit consent on this device.");
       return Promise.resolve({ ok: false });
     }
-    if (!prefs.centralUrl) {
+    var base;
+    try { base = validateCentralUrl(prefs.centralUrl); }
+    catch (e) { busy = false; desired = false; prefs.enabled = false; savePrefs(); setState("FAILED", e.message); return Promise.resolve({ ok: false }); }
+    if (!base) {
       busy = false; desired = false; setState("FAILED", "No central speech-server address is configured.");
       return Promise.resolve({ ok: false });
     }
+    prefs.centralUrl = base;
+    desired = true;
     activeEngine = "central";
     setState("CHECKING");
     return getSpeechToken().then(function (token) {
       if (!token) throw new Error("Sign in to authorize the speech server.");
-      return fetch(prefs.centralUrl + "/speech/ticket", {
+      return fetch(base + "/ticket", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
         body: JSON.stringify({ device: String(navigator.userAgent || "").slice(0, 60) })
@@ -540,7 +588,7 @@
       if (!r.ok) throw new Error(r.status === 401 ? "Speech-server authentication failed." : "Speech server HTTP " + r.status);
       return r.json();
     }).then(function (j) {
-      return connectCentral(j.ticket);
+      return connectCentral(base, j.ticket);
     }).then(function () {
       return permissionState().then(function (p) {
         if (p === "denied") throw new Error("Microphone permission is blocked.");
@@ -563,29 +611,83 @@
       return { ok: false, reason: String(e) };
     });
   }
+  async function sha256Hex(buf) {
+    var d = await crypto.subtle.digest("SHA-256", buf);
+    return Array.prototype.map.call(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  async function prepareEmbeddedModel() {
+    var mr = await fetch(EMBEDDED_MANIFEST, { cache: "no-store" });
+    if (!mr.ok) throw new Error("The SEVT Embedded model package is not published on this deployment. Use the Central Speech Server or Native recognition.");
+    var manifest = await mr.json();
+    var archiveUrl = new URL(manifest.archive, mr.url).toString();
+    var cache = null;
+    try { cache = await caches.open("sevt-vosk-v1"); } catch (e) {}
+    var buf = null;
+    if (cache) {
+      var hit = await cache.match(archiveUrl);
+      if (hit) {
+        var ab = await hit.arrayBuffer();
+        if (await sha256Hex(ab) === manifest.sha256) buf = ab;
+        else await cache.delete(archiveUrl);
+      }
+    }
+    if (!buf) {
+      setState("DOWNLOADING", "Downloading the speech model…");
+      var r = await fetch(archiveUrl, { cache: "no-store" });
+      if (!r.ok) throw new Error("The embedded speech model could not be downloaded (HTTP " + r.status + ").");
+      var total = Number(r.headers.get("content-length") || manifest.bytes || 0);
+      if (r.body && r.body.getReader) {
+        var reader = r.body.getReader(), chunks = [], got = 0;
+        while (true) {
+          var step = await reader.read();
+          if (step.done) break;
+          chunks.push(step.value); got += step.value.length;
+          if (total) {
+            var pct = Math.min(99, Math.floor(got / total * 100));
+            setState("DOWNLOADING", "Downloading the speech model… " + pct + "%");
+          }
+        }
+        var all = new Uint8Array(got), off = 0;
+        chunks.forEach(function (c) { all.set(c, off); off += c.length; });
+        buf = all.buffer;
+      } else buf = await r.arrayBuffer();
+      var hash = await sha256Hex(buf);
+      if (hash !== manifest.sha256) throw new Error("Speech model verification failed. The download was corrupted; try again.");
+      if (cache) { try { await cache.put(archiveUrl, new Response(buf, { headers: { "Content-Type": "application/gzip" } })); } catch (e) {} }
+    }
+    embedded.version = manifest.version || "";
+    try { localStorage.setItem("sevt.voskModelVersion", embedded.version); } catch (e) {}
+    return buf;
+  }
   function activateEmbedded() {
     activeEngine = "embedded";
     setState("CHECKING");
     return loadScript(EMBEDDED_SCRIPT).then(function (ok) {
       if (!ok || !window.Vosk) {
-        throw new Error("The SEVT Embedded model package is not published on this deployment (vendor/vosk). Use the Central Speech Server or Native recognition.");
+        throw new Error("The SEVT Embedded runtime is not published on this deployment (vendor/vosk). Use the Central Speech Server or Native recognition.");
       }
-      setState("DOWNLOADING", "Preparing the embedded recognition model…");
-      return window.Vosk.createModel(EMBEDDED_MODEL);
+      return prepareEmbeddedModel();
+    }).then(function (buf) {
+      setState("VERIFYING", "Model verified. Initializing recognition…");
+      var blob = new Blob([buf], { type: "application/gzip" });
+      embedded.blob = URL.createObjectURL(blob);
+      return window.Vosk.createModel(embedded.blob, -1);
     }).then(function (model) {
+      embedded.model = model;
       setState("INITIALIZING");
-      var rec = new window.Vosk.KaldiRecognizer(model, 16000);
+      var rec = new model.KaldiRecognizer(16000);
+      embedded.rec = rec;
       rec.on("result", function (m) {
-        try { var j = JSON.parse(m.result || "{}"); if (j.text) feedTranscript(j.text, true); } catch (e) {}
+        try { var j = m.result || {}; if (j.text) feedTranscript(j.text, true); } catch (e) {}
       });
       rec.on("partialresult", function (m) {
-        try { var j = JSON.parse(m.partialresult || m.result || "{}"); if (j.partial) feedTranscript(j.partial, false); } catch (e) {}
+        try { var j = m.result || {}; if (j.partial) feedTranscript(j.partial, false); } catch (e) {}
       });
       return permissionState().then(function (p) {
         if (p === "denied") throw new Error("Microphone permission is blocked.");
         setState("REQUESTING_PERMISSION");
         return startAudio(function (frame, rate) {
-          try { rec.acceptWaveform(toPcm16(downsample(frame, rate, 16000))); } catch (e) {}
+          try { rec.acceptWaveformFloat(downsample(frame, rate, 16000), 16000); } catch (e) {}
         });
       }).then(function () {
         busy = false; running = true; prefs.enabled = true; savePrefs();
@@ -651,11 +753,13 @@
     return detect().then(function (c) {
       cap.permission = "";
       if (pref === "auto") {
-        var nf = 0; try { nf = Number(sessionStorage.getItem("sevt.nativeInstallFailedAt") || 0); } catch (e) {}
         if (c.api && c.available && c.model === "available") return nativeContinue(c);
-        if (centralConsent() && prefs.centralUrl) { busy = false; return activateCentral(); }
-        if (nf && Date.now() - nf < 10 * 60 * 1000 && centralConsent() && prefs.centralUrl) { busy = false; return activateCentral(); }
-        if (window.Vosk) { busy = false; return activateEmbedded(); }
+        busy = false;
+        return activateEmbedded().then(function (r) {
+          if (r && r.ok) return r;
+          if (centralConsent() && prefs.centralUrl) return activateCentral();
+          return r;
+        });
       }
       return nativeContinue(c);
     }).catch(function (e) {
@@ -735,6 +839,12 @@
     setCentralConsent: function (on) { setCentralConsent(!!on); if (!on) { stopRemote(); if (activeEngine === "central") disable("Remote microphone consent revoked."); } return centralConsent(); },
     getCentralConsent: function () { return centralConsent(); },
     _injectTranscript: function (text, final) { feedTranscript(String(text || ""), final !== false); },
+    _embedFeed: function (f32) {
+      try { if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !embedded.rec) return false; embedded.rec.acceptWaveformFloat(f32, 16000); return true; } catch (e) { return false; }
+    },
+    _embedFinalize: function () {
+      try { if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !embedded.rec) return false; embedded.rec.retrieveFinalResult(); return true; } catch (e) { return false; }
+    },
     getPersona: function () { return { name: persona.name, aliases: persona.aliases.slice(), prefix: persona.prefix }; },
     setPersona: function (p) {
       var name = sanitizeName(p && p.name) || "Sini";

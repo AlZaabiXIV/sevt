@@ -1,15 +1,13 @@
-# Rollback — SEVT Speech Server
+# Rollback — SEVT Speech Server v2.0.0
 
-No existing PLEXLA/Plex/Caddy artefact is overwritten by this package.
+Nothing in this package overwrites Plex, PLEXLA, Caddy certificates or the existing site routes.
 
-1. **MEDIA PC — PowerShell (Administrator)**: stop and remove the service
-
+1. **MEDIA PC — PowerShell (Administrator)**
 ```powershell
-nssm stop SEVTSpeech
-nssm remove SEVTSpeech confirm
+cd C:\SEVT\speech-server
+.\uninstall.ps1
 ```
-
-2. Remove the Caddy `speech` route and reload Caddy (`caddy reload`), restoring the previous Caddyfile from your backup.
-3. Delete `C:\SEVT\speech-server` and the downloaded model folder.
-4. **MAIN PC — Browser**: Settings → AI → Speech Recognition Engine → Native or Automatic; untick remote consent.
-5. No database, Supabase, Plex, Connector or media data is affected; no rollback is required for them.
+2. Remove the `handle /speech/*` block from the Caddyfile, validate, then reload/restart Caddy.
+3. Delete `C:\SEVT\speech-server` (includes .venv and models) if desired.
+4. **MAIN PC — Browser**: Settings → AI → engine Native/Automatic; untick remote consent.
+5. No Supabase, Plex, Connector or media rollback is required.

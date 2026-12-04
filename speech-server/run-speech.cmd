@@ -1,0 +1,11 @@
+@echo off
+set "PORT=8781"
+set "HOST=127.0.0.1"
+set "ALLOWED_ORIGINS=https://alzaabixiv.github.io"
+set "SUPABASE_URL=https://hambdrilihbarknynxic.supabase.co"
+set "SUPABASE_ANON=%SEVT_SPEECH_SUPABASE_ANON%"
+set "TICKET_SECRET=%SEVT_SPEECH_TICKET_SECRET%"
+set "VOSK_MODEL=%~dp0models\vosk-model-small-en-us-0.15"
+set "MAX_SESSIONS=8"
+set "MAX_SESSIONS_PER_USER=2"
+"%~dp0.venv\Scripts\python.exe" "%~dp0server.py"

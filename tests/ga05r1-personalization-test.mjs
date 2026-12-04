@@ -85,7 +85,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await send('Page.enable');await send('Runtime.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:INIT});
  await send('Emulation.setDeviceMetricsOverride',{width:1180,height:919,deviceScaleFactor:1,mobile:false});
  await nav(SITE+'/index.html',1400);
- await ev(`localStorage.setItem(${JSON.stringify(SBKEY)},${JSON.stringify(SESSION)});localStorage.setItem('sevt.test.uid','u1');localStorage.setItem('sevt.test.token','fixture');localStorage.removeItem('sevt.siniHands');localStorage.removeItem('sevt.siniPersona');localStorage.removeItem('sevt.test.sr');localStorage.removeItem('sevt.test.mic');localStorage.removeItem('sevt.test.noStart');localStorage.removeItem('sevt.test.noSR');localStorage.removeItem('sevt.test.dlAt');localStorage.removeItem('sevt.test.installFail');localStorage.setItem('sevt.ai',JSON.stringify({provider:'custom',apiKey:'t',model:'t',baseUrl:'http://127.0.0.1:${PROV}/v1'}))`);
+ await ev(`localStorage.setItem(${JSON.stringify(SBKEY)},${JSON.stringify(SESSION)});localStorage.setItem('sevt.test.uid','u1');localStorage.setItem('sevt.test.token','fixture');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}));localStorage.removeItem('sevt.siniPersona');localStorage.removeItem('sevt.test.sr');localStorage.removeItem('sevt.test.mic');localStorage.removeItem('sevt.test.noStart');localStorage.removeItem('sevt.test.noSR');localStorage.removeItem('sevt.test.dlAt');localStorage.removeItem('sevt.test.installFail');localStorage.setItem('sevt.ai',JSON.stringify({provider:'custom',apiKey:'t',model:'t',baseUrl:'http://127.0.0.1:${PROV}/v1'}))`);
  await nav(SITE+'/index.html',1800);
 
  // Downloadable model -> install workflow
@@ -184,7 +184,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  log('PN09/PN15 multiword + malicious input sanitized',val.c.name==='Hey Buddy'&&!/[<>]/.test(val.c.aliases[0]||''),JSON.stringify(val.c));
 
  // Restore default identity; unrelated prefs preserved
- await ev(`localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:5}))`);
+ await ev(`localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:5,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfRestore').click()`);await sleep(600);
  per=await ev(`window.SiniHandsFree.getPersona()`);
@@ -207,7 +207,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`localStorage.removeItem('sevt.test.noSR')`);
 
  // Unavailable model
- await ev(`localStorage.setItem('sevt.test.sr','unavailable');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15}))`);
+ await ev(`localStorage.setItem('sevt.test.sr','unavailable');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(900);
  s=await state();
@@ -215,7 +215,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`localStorage.removeItem('sevt.test.sr')`);
 
  // Cancel activation during initialization
- await ev(`localStorage.setItem('sevt.test.noStart','1');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15}))`);
+ await ev(`localStorage.setItem('sevt.test.noStart','1');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(700);
  const cancelBtn=await ev(`!!document.querySelector('#hfCancel')`);
@@ -227,7 +227,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`localStorage.removeItem('sevt.test.noStart')`);
 
  // Downloading model completes then activates
- await ev(`localStorage.setItem('sevt.test.sr','downloading');localStorage.removeItem('sevt.test.dlAt');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15}))`);
+ await ev(`localStorage.setItem('sevt.test.sr','downloading');localStorage.removeItem('sevt.test.dlAt');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(3400);
  let dl=await state();
@@ -235,7 +235,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`document.querySelector('#hfStop').click()`);await sleep(300);
 
  // Installation failure
- await ev(`localStorage.setItem('sevt.test.sr','downloadable');localStorage.removeItem('sevt.test.dlAt');localStorage.setItem('sevt.test.installFail','1');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15}))`);
+ await ev(`localStorage.setItem('sevt.test.sr','downloadable');localStorage.removeItem('sevt.test.dlAt');localStorage.setItem('sevt.test.installFail','1');localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(900);
  if(await ev(`!!document.querySelector('#hfInstall')`)) await ev(`document.querySelector('#hfInstall').click()`);
@@ -245,7 +245,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`localStorage.removeItem('sevt.test.installFail')`);
 
  // Duplicate installation prevented
- await ev(`localStorage.setItem('sevt.test.sr','downloadable');localStorage.removeItem('sevt.test.dlAt');window.__installs=0;localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15}))`);
+ await ev(`localStorage.setItem('sevt.test.sr','downloadable');localStorage.removeItem('sevt.test.dlAt');window.__installs=0;localStorage.setItem('sevt.siniHands',JSON.stringify({enabled:false,continuous:true,timeout:15,engine:'native'}))`);
  await nav(SITE+'/index.html',1500);await openAi();
  await ev(`document.querySelector('#hfOn').click()`);await sleep(800);
  if(await ev(`!!document.querySelector('#hfInstall')`)) { await ev(`document.querySelector('#hfInstall').click()`); await ev(`document.querySelector('#hfInstall')&&document.querySelector('#hfInstall').click()`); }
@@ -255,7 +255,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
 
  // PLEXLA personalized name
  await ev(`localStorage.setItem('sevt.siniPersona',JSON.stringify({name:'Sin',aliases:[],prefix:'hey'}));localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
- await nav(SITE+'/apps/plexla.html?v=33',2600);
+ await nav(SITE+'/apps/plexla.html?v=34',2600);
  const plexName=await ev(`(function(){var b=document.querySelector('#siniPlexBtn span:last-child');return b?b.textContent:'';})()`);
  log('SY04 PLEXLA custom name',plexName==='Sin','name='+plexName);
  await shot('ga05r1-plexla-name-1180x919');

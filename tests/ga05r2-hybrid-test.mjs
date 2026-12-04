@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const SITE='http://127.0.0.1:8899', SPORT=8792;
 const R=[];const log=(id,ok,e)=>{R.push({id,ok,e});console.log(`[${ok?'PASS':'FAIL'}] ${id} :: ${e}`);};
-const server=spawn(process.execPath,['server.js'],{cwd:path.join(process.cwd(),'speech-server'),env:Object.assign({},process.env,{PORT:String(SPORT),DEV_AUTH:'1',TICKET_SECRET:'test',ALLOWED_ORIGINS:SITE}),stdio:['ignore','pipe','pipe']});
+const server=spawn('python',['server.py'],{cwd:path.join(process.cwd(),'speech-server'),env:Object.assign({},process.env,{PORT:String(SPORT),DEV_AUTH:'1',TICKET_SECRET:'test',ALLOWED_ORIGINS:SITE,VOSK_MODEL:path.join(process.cwd(),'speech-server','models','vosk-model-small-en-us-0.15')}),stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',d=>process.stdout.write('[speech] '+d));
 server.stderr.on('data',d=>process.stdout.write('[speech:err] '+d));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -64,7 +64,7 @@ const openAi=async()=>{await ev(`document.querySelector('.tab[data-view="setting
  log('EN selector present',JSON.stringify(opts)===JSON.stringify(['auto','native','embedded','central']),JSON.stringify(opts));
 
  // Central engine activation with consent
- await ev(`(function(){var s=document.querySelector('#engPref');s.value='central';s.dispatchEvent(new Event('change',{bubbles:true}));var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:${SPORT}';u.dispatchEvent(new Event('change',{bubbles:true}));var c=document.querySelector('#centralConsent');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await ev(`(function(){var s=document.querySelector('#engPref');s.value='central';s.dispatchEvent(new Event('change',{bubbles:true}));var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:${SPORT}/speech';u.dispatchEvent(new Event('change',{bubbles:true}));var c=document.querySelector('#centralConsent');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await sleep(400);
  await ev(`document.querySelector('#hfOn').click()`);await sleep(2200);
  let s=await state(), e=await eng();
@@ -95,7 +95,7 @@ const openAi=async()=>{await ev(`document.querySelector('.tab[data-view="setting
 
  // Central offline
  await ev(`localStorage.setItem('sevt.siniCentralConsent','1')`);
- await ev(`(function(){var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:8799';u.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await ev(`(function(){var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:8799/speech';u.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await ev(`document.querySelector('#hfOn').click()`);await sleep(1800);
  s=await state();
  log('SV09/EN05 offline central reported',s.active===false&&s.state==='FAILED'&&/unavailable|failed|HTTP/i.test(s.detail||''),s.state+' '+s.detail);
@@ -118,21 +118,42 @@ const openAi=async()=>{await ev(`document.querySelector('.tab[data-view="setting
  await ev(`localStorage.removeItem('sevt.test.installFail')`);
 
  // Switch to central after failure
- await ev(`(function(){var s=document.querySelector('#engPref');s.value='central';s.dispatchEvent(new Event('change',{bubbles:true}));var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:${SPORT}';u.dispatchEvent(new Event('change',{bubbles:true}));var c=document.querySelector('#centralConsent');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await ev(`(function(){var s=document.querySelector('#engPref');s.value='central';s.dispatchEvent(new Event('change',{bubbles:true}));var u=document.querySelector('#centralUrl');u.value='http://127.0.0.1:${SPORT}/speech';u.dispatchEvent(new Event('change',{bubbles:true}));var c=document.querySelector('#centralConsent');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await ev(`document.querySelector('#hfOn').click()`);await sleep(2200);
  s=await state();
  log('EN05 authorized fallback after native failure',s.active===true&&s.state==='WAKE_STANDBY','state='+s.state);
 
- // Embedded package absent is reported, Tap preserved
+ // Embedded real engine: automatic download, verify, init, actual audio inference
  await ev(`document.querySelector('#hfOff').click()`);await sleep(300);
  await ev(`(function(){var s=document.querySelector('#engPref');s.value='embedded';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
- await ev(`document.querySelector('#hfOn').click()`);await sleep(1800);
- s=await state();
+ await ev(`document.querySelector('#hfOn').click()`);
+ for(let i=0;i<45;i++){await sleep(1000);s=await state();if(s.state==='WAKE_STANDBY'||s.state==='FAILED')break;}
+ log('EM01/EM02/EM05 embedded model downloaded and initialized',s.state==='WAKE_STANDBY'&&s.active===true,s.state+' '+s.detail);
+ await shot('ga05r2-embedded-ready-1180x919');
+ await ev(`(async function(){
+   var HS=window.SiniHandsFree; var ctx=new OfflineAudioContext(1,1,16000);
+   var ab=await fetch('test-audio/hey_sini.wav').then(function(r){return r.arrayBuffer();});
+   var audio=await ctx.decodeAudioData(ab); var d=audio.getChannelData(0);
+   for(var i=0;i<d.length;i+=4096){ HS._embedFeed(d.slice(i,i+4096)); await new Promise(function(r){setTimeout(r,2);}); }
+   HS._embedFeed(new Float32Array(16000)); HS._embedFinalize();
+ })()`);
+ await sleep(2500);
+ const embState=await state();
+ const embTones=await ev(`window.__tones.slice()`);
+ log('AC01/AC02 real embedded inference + wake',embState.conv===true&&embTones.indexOf(440)!==-1,'conv='+embState.conv+' tones='+JSON.stringify(embTones));
+ await shot('ga05r2-embedded-acoustic-1180x919');
+ await ev(`window.SiniHandsFree.stopConversation('test')`);await sleep(400);
+
+ // Cache reuse
+ await nav(SITE+'/index.html',1500);await openAi();
+ const t0=Date.now();
+ await ev(`document.querySelector('#hfOn').click()`);
+ for(let i=0;i<20;i++){await sleep(500);s=await state();if(s.state==='WAKE_STANDBY'||s.state==='FAILED')break;}
+ const reuseMs=Date.now()-t0;
+ const cacheKeys=await ev(`caches.open('sevt-vosk-v1').then(function(c){return c.keys();}).then(function(k){return k.length;})`);
+ log('EM06 cached model reused',s.state==='WAKE_STANDBY'&&cacheKeys>=1,'ms='+reuseMs+' cache='+cacheKeys);
  await ev(`document.querySelector('.tab[data-view=\"assistant\"]').click()`);await sleep(400);
- const tap=await ev(`!!document.querySelector('#micBtn')||!!document.querySelector('.ai-talk')`);
- log('EM09 embedded missing package reported',s.state==='FAILED'&&/not published|vendor\/vosk/i.test(s.detail||''),s.state+' '+s.detail);
- await shot('ga05r2-embedded-missing-1180x919');
- log('EN10 Tap to Talk preserved',tap===true,'tap='+tap);
+ log('EN10 Tap to Talk preserved',(await ev(`!!document.querySelector('#micBtn')||!!document.querySelector('.ai-talk')`))===true,'tap');
 
  // Engine preference persists; persona preserved
  await nav(SITE+'/index.html',1500);await sleep(600);

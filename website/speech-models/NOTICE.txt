@@ -1,0 +1,3 @@
+Vosk small English model 0.15 — Apache License 2.0
+Source: https://alphacephei.com/vosk/models
+Redistributed unmodified as a gzip tar archive for the SEVT Embedded Recognition engine.

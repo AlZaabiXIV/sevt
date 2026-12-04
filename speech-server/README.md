@@ -1,110 +1,82 @@
-# SEVT Speech Server v1.0.0
+# SEVT Speech Server v2.0.0 (Windows, Python + Vosk)
 
-Private recognition service for the **MEDIA PC**. It runs beside — never inside — Plex, the PLEXLA Connector, Caddy and the AI backend.
-It never stores ambient audio and never receives AI provider keys.
+Private speech-recognition service for the **MEDIA PC**. Runs beside — never inside — Plex, the PLEXLA Connector and Caddy.
+It binds to `127.0.0.1:8781`; TLS is terminated by the existing Caddy proxy. Audio is never stored.
 
-Status: **package prepared, not installed**. Nothing in this folder has been deployed to the Media PC.
+**Status: package complete and tested on the development machine; not installed on the Media PC.**
 
-## What it does
-
-- `GET /health` — service, recognizer, model and session count.
-- `POST /speech/ticket` — exchanges a Supabase access token (Bearer) for a 60-second, single-purpose ticket. Origin allow-list enforced.
-- `WS /speech/ws?ticket=…` — ready event, PCM16 16 kHz mono audio frames, `partial`/`final` transcript events. Max frame 64 KB, 2 sessions per user, 8 total.
-- Vosk model is loaded once from `VOSK_MODEL`. Without Vosk the server can run only with `DEV_AUTH=1` and a mock recognizer (tests); production refuses sessions.
-
-## Files
+## Components
 
 | File | Purpose |
 |---|---|
-| `server.js` | service |
-| `package.json` / `package-lock.json` | dependencies (`ws`; optional `vosk`) |
-| `config.example.json` | configuration template (no secrets) |
-| `healthcheck.js` | one-shot health check |
-| `install.ps1` | **template** for a scheduled task (owner runs it) |
-| `ROLLBACK.md` | rollback |
+| `server.py` | aiohttp HTTP + WebSocket service, Vosk recognition |
+| `requirements.txt` | pinned `vosk==0.3.45`, `aiohttp==3.14.5` |
+| `download-model.ps1` | downloads the official Apache-2.0 model and verifies SHA-256 |
+| `install.ps1` | venv, dependencies, model, secrets, scheduled task |
+| `run-speech.cmd` | service environment wrapper (no secrets in git) |
+| `healthcheck.py` | one-shot health check |
+| `uninstall.ps1` / `ROLLBACK.md` | removal and rollback |
+| `config.example.json` | reference values (no secrets) |
 
-## MEDIA PC — prerequisites
+## Model
 
-- Windows 10/11, Node.js ≥ 18 (64-bit).
-- **MEDIA PC — PowerShell (Administrator)**, install dependencies:
+`vosk-model-small-en-us-0.15` — Apache-2.0, 39.3 MB zip / 68 MB extracted, English (en-US), 16 kHz.
+Source: https://alphacephei.com/vosk/models
+ZIP SHA-256: `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`
+The server needs the extracted folder; `download-model.ps1` verifies the archive before extraction.
+A gzip tar archive of the same model is also published for the browser engine (`speech-models/`), SHA-256
+`5afb035f49f1bfb87b90aef0e0bb48be2127e897f7aad8aa3992efe8d63f7323`.
+
+## MEDIA PC — installation (requires owner approval)
+
+**MEDIA PC — PowerShell (Administrator)**
 
 ```powershell
+# 1. Copy this folder to C:\SEVT\speech-server
 cd C:\SEVT\speech-server
-npm install --omit=dev
-npm install vosk   # optional; required for real recognition
+# 2. Install (public anon key only; never the service-role key)
+.\install.ps1 -SupabaseAnon "<public anon key>" -Origin "https://alzaabixiv.github.io"
+# 3. Start
+Start-ScheduledTask SEVTSpeech
+# 4. Verify
+.\.venv\Scripts\python.exe healthcheck.py
 ```
 
-- Download the Apache-2.0 model **vosk-model-small-en-us-0.15** (~40 MB) from https://alphacephei.com/vosk/models and extract to
-  `C:\SEVT\speech-server\models\vosk-model-small-en-us-0.15`.
-- Generate a ticket secret locally (do not paste it into the repository):
+Expected health: `ok=true`, `recognizer=vosk`, `model=C:\SEVT\speech-server\models\vosk-model-small-en-us-0.15`.
 
-```powershell
-$bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-[Convert]::ToHexString($bytes)
-```
+The installer creates machine environment variables `SEVT_SPEECH_TICKET_SECRET`, `SEVT_SPEECH_SUPABASE_ANON`, `SEVT_SPEECH_ORIGIN`.
+They are read by `run-speech.cmd`; the random ticket secret is never written to the repository or frontend.
 
-Set it only as an environment variable of the service.
+## Production mode
 
-## Configuration (environment variables)
+With `DEV_AUTH` unset:
 
-| Variable | Meaning |
-|---|---|
-| `PORT` | internal port (default 8781) |
-| `HOST` | bind address; keep `127.0.0.1` |
-| `ALLOWED_ORIGINS` | comma list, e.g. `https://alzaabixiv.github.io` |
-| `SUPABASE_URL` / `SUPABASE_ANON` | token verification (anon key only) |
-| `TICKET_SECRET` | random 32-byte hex; required in production |
-| `VOSK_MODEL` | absolute model folder |
-| `MAX_SESSIONS`, `MAX_SESSIONS_PER_USER` | limits |
-| `DEV_AUTH` | `1` only for local tests (accepts `dev:<uid>`, mock recognizer) |
+- `dev:` tokens are rejected.
+- `{type:"test"}` text injection returns `test injection disabled` (Vosk mode).
+- If the model cannot load, `recognizer=unavailable`, `/health` reports `ok=false`, and WebSocket sessions are refused.
+- Audio frames must be PCM16 16 kHz mono, max 64 KB.
+- Tickets are single-use, HMAC-SHA256 signed, expire in 60 s, and are bound to the authenticated account.
+- Origin allow-list and per-user/total session limits are enforced.
 
-## HTTPS / WSS via existing Caddy (proposal only)
+## Caddy (proposal — do not overwrite the existing config)
 
-Add a *separate* route; do not modify existing PLEXLA routes:
+Inside the existing site block (path preserved; do **not** use `handle_path`):
 
 ```
-speech.plexla-sinistero.duckdns.org {
+handle /speech/* {
     reverse_proxy 127.0.0.1:8781
 }
 ```
 
-or, on the existing host, a path route:
-
-```
-handle_path /speech/* {
-    reverse_proxy 127.0.0.1:8781
-}
-```
-
-Caddy terminates TLS; the Node process stays loopback-only. No new router port forwarding is required if port 443 is already forwarded.
-Configure the frontend "Central speech server address" as `https://<host>/speech` (or the dedicated host without `/speech`).
-
-## Running without a console window
-
-Use NSSM (recommended) or a Task Scheduler task with "Run whether user is logged on or not". Example with NSSM:
-
-```powershell
-nssm install SEVTSpeech "C:\Program Files\nodejs\node.exe" "C:\SEVT\speech-server\server.js"
-nssm set SEVTSpeech AppEnvironmentExtra PORT=8781 HOST=127.0.0.1 ALLOWED_ORIGINS=https://alzaabixiv.github.io TICKET_SECRET=<secret> SUPABASE_ANON=<anon> VOSK_MODEL=C:\SEVT\speech-server\models\vosk-model-small-en-us-0.15
-nssm start SEVTSpeech
-```
-
-Verify from the MEDIA PC:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8781/health
-```
-
-Expected: `ok=true`, `recognizer=vosk`, `model` path, `sessions=0`.
-
-## Update
-
-1. Stop the service.
-2. Replace `server.js` / dependencies from the new release.
-3. Start, run health check.
-4. If health fails, follow ROLLBACK.md.
+Validate with `caddy validate --config <Caddyfile>`. Reload with `caddy reload` if the admin endpoint is enabled; otherwise restart the
+existing Caddy task/service (documented in ROLLBACK.md). No new port forwarding is required; 8781 stays loopback-only.
 
 ## Frontend
 
-Settings → AI → Speech Recognition Engine → **Central Speech Server**, enter the URL, tick **Remote microphone consent**, press On. The settings page shows connection result and the active engine.
+Settings → AI → Speech Recognition Engine → **Central Speech Server**, URL `https://plexla-sinistero.duckdns.org/speech`, tick the
+device-local remote consent, press On. Only the approved host/path is accepted by the frontend.
+
+## Health and recovery
+
+`GET /health` returns recognizer, model path, session counts. The service restarts via the scheduled task; the browser retries with
+bounded backoff (1/2/4 s, max three attempts) and reports “Central speech server unavailable” without looping.

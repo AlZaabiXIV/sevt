@@ -26,3 +26,14 @@ desktop.ini
 # Test/CLI scratch
 .vg*/
 supabase/.temp/
+
+# Local test/scratch
+.runtime/
+.tmpv/
+.vg*/
+website/test-audio/
+website/_vosk_test.html
+speech-server/models/
+speech-server/node_modules/
+speech-server/.venv/
+speech-server/__pycache__/
