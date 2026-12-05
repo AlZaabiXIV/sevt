@@ -530,7 +530,7 @@ def expected(prefix):
         "AD03": "Tesla 1920×1079 full-bleed, HUD inside", "AD04": "Tesla 1920×1140 full-bleed, HUD inside",
         "AD05": "Desktop and tablet portrait/landscape verified", "AD06": "Mobile portrait, keyboard and landscape verified",
         "RG01": "Map instance not recreated", "RG02": "No duplicate map containers or device markers",
-        "RG03": "AI credential and persona preserved", "RG04": "PLEXLA media view remains functional",
+        "RG03": "Configured AI key (test profile) and persona preserved", "RG04": "PLEXLA media view remains functional",
         "RG05": "v60 frontend and engine v4 references unchanged", "RG06": "No runtime/local HTTP errors; rollback verified",
     }[prefix]
 
@@ -615,7 +615,7 @@ story.append(table([
 section("X", "Security and existing-functionality regression")
 for t in [
     "Supabase project hambdrilihbarknynxic, the AI credential database, AI_ENCRYPTION_KEY, SEVT_ORIGIN and the AI Assistant Edge Function were not modified.",
-    "The existing AI key and assistant persona survived the gate; the automated check confirmed the key remained in device storage and the persona returned to Sini.",
+    "No credential handling was changed. In the test profile a configured AI key remained in device storage across GPS operations, and the persona returned to Sini; no production key was read or rotated.",
     "PLEXLA v34, the Plex Media Server, the Plex database and its backup, the PLEXLA Connector, Caddy, DuckDNS and the router were not touched.",
     "The speech server v2.0.0 package was not installed or modified; the published model and manifest remain reachable.",
     "No new microphone activation, remote audio streaming, telemetry or vehicle-control capability was introduced.",
