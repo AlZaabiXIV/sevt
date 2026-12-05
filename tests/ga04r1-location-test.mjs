@@ -248,7 +248,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  const abu=await ev(`(function(){var l=document.querySelector('#chatLog');return l?l.innerText:'';})()`);
  log('global weather consistency on Assistant page',/Abu Dhabi/.test(abu),abu.split('\\n').pop());
 
- log('wake word not implemented',!/Hey, Sini/i.test(await ev(`document.body.innerText`)),'no wake-word UI');
+ log('wake word not implemented',!/Hey, May/i.test(await ev(`document.body.innerText`)),'no wake-word UI');
 
  ch.kill();
  console.log('SUMMARY',R.length,'checks,',R.filter(x=>!x.ok).length,'FAIL');

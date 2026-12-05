@@ -128,7 +128,7 @@ const INIT = `
   await send('Page.addScriptToEvaluateOnNewDocument', { source: INIT });
   await setVp(1180, 919);
   await nav(SITE + '/index.html', 1800);
-  await ev(`localStorage.setItem('sevt.ai',JSON.stringify({provider:'openai',model:'gpt-4o-mini',apiKey:'sk-test-not-real',hasKey:true}));localStorage.removeItem('sevt.test.geo');localStorage.removeItem('sevt.test.route');localStorage.setItem('sevt.siniPersona',JSON.stringify({name:'Sini',aliases:[],prefix:'hey'}));`);
+  await ev(`localStorage.setItem('sevt.ai',JSON.stringify({provider:'openai',model:'gpt-4o-mini',apiKey:'sk-test-not-real',hasKey:true}));localStorage.removeItem('sevt.test.geo');localStorage.removeItem('sevt.test.route');localStorage.removeItem('sevt.siniPersona');`);
   await nav(SITE + '/index.html', 1600);
 
   // ---------- A. Immersive map layout ----------
@@ -282,8 +282,8 @@ const INIT = `
   const personaBefore = await ev(`(function(){return window.SiniHandsFree?JSON.stringify(SiniHandsFree.getPersona()):'none';})()`);
   await ev(`(function(){if(window.SiniHandsFree)SiniHandsFree.setPersona({name:'Tesla',aliases:['Bro'],prefix:'hey'});})()`);
   const personaSet = await ev(`(function(){return window.SiniHandsFree?SiniHandsFree.getPersona().name+'|'+SiniHandsFree.getPersona().aliases.join(','):'none';})()`);
-  await ev(`(function(){if(window.SiniHandsFree)SiniHandsFree.setPersona({name:'Sini',aliases:[],prefix:'hey'});})()`);
-  log('AI04 personalized assistant identity remains preserved', /Sini/.test(personaBefore) && /^Tesla\|Bro$/.test(personaSet) && (await ev(`SiniHandsFree.getPersona().name`)) === 'Sini', personaBefore + ' -> ' + personaSet);
+  await ev(`(function(){if(window.SiniHandsFree)SiniHandsFree.setPersona({name:'May',aliases:[],prefix:'hey',isCustomName:false});})()`);
+  log('AI04 personalized assistant identity remains preserved', /May/.test(personaBefore) && /^Tesla\|Bro$/.test(personaSet) && (await ev(`SiniHandsFree.getPersona().name`)) === 'May', personaBefore + ' -> ' + personaSet);
   log('AI05 embedded recognition and Tap to Talk remain available', await ev(`typeof window.SiniHandsFree`) === 'object' && await visible('#siniDockMic'), 'SiniHandsFree=' + await ev(`typeof window.SiniHandsFree`));
   await clickSel('.tab[data-view="home"]'); await sleep(500);
   await askDock('Navigate me to Mall of the Emirates.');
@@ -357,14 +357,14 @@ const INIT = `
   log('RG02 no duplicate map or location watchers', mapContainers === 1 && posDots <= 1, 'containers=' + mapContainers + ' posDots=' + posDots);
   const aiCred = await ev(`(function(){try{var j=JSON.parse(localStorage.getItem('sevt.ai')||'{}');return j.apiKey||'';}catch(e){return '';}})()`);
   const personaNow = await ev(`window.SiniHandsFree.getPersona().name`);
-  log('RG03 existing account credentials and authentication preserved', /sk-test-not-real/.test(aiCred) && personaNow === 'Sini', 'ai key preserved=' + !!aiCred + ' persona=' + personaNow);
+  log('RG03 existing account credentials and authentication preserved', /sk-test-not-real/.test(aiCred) && personaNow === 'May', 'ai key preserved=' + !!aiCred + ' persona=' + personaNow);
   await clickSel('.tab[data-view="media"]'); await sleep(600);
   const mediaTxt = await ev(`document.getElementById('view-media').innerText`);
   log('RG04 existing PLEXLA and other SEVT applications remain functional', /PLEXLA/.test(mediaTxt) && !(await ev(`document.body.classList.contains('ine-immersive')`)), 'media view contains PLEXLA');
   const mainSrc = await ev(`(function(){var s=document.querySelector('script[src*="main.js"]');return s?s.getAttribute('src'):'';})()`);
   const hfSrc = await ev(`(function(){var s=document.querySelector('script[src*="sini-handsfree.js"]');return s?s.getAttribute('src'):'';})()`);
-  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=60/.test(mainSrc) && /sini-handsfree\.js\?v=4/.test(hfSrc), mainSrc + ' | ' + hfSrc);
-  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=60/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
+  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=61/.test(mainSrc) && /sini-handsfree\.js\?v=5/.test(hfSrc), mainSrc + ' | ' + hfSrc);
+  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=61/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
   await clickSel('.tab[data-view="navigate"]'); await sleep(900);
 
   fs.writeFileSync(path.join(OUT, '_b01_results.json'), JSON.stringify(R, null, 2));

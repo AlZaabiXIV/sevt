@@ -108,7 +108,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  // Wake test with actual phrase
  await ev(`document.querySelector('#hfTest').click()`);await sleep(700);
  await clearTones();
- await emit('hey sini',true);await sleep(500);
+ await emit('hey may',true);await sleep(500);
  const testStatus=await ev(`(document.querySelector('#hfStatus')||{}).textContent||''`);
  let t=await tones();
  log('WK01/WK10 test recognizes phrase without commands',/Recognized/i.test(testStatus)&&t.indexOf(440)!==-1,testStatus+' tones='+JSON.stringify(t));
@@ -179,7 +179,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
 
  // Validation: empty, unicode, multiword, malicious
  const val=await ev(`(function(){var HS=window.SiniHandsFree;var a=HS.setPersona({name:'',aliases:[],prefix:'hey'});var b=HS.setPersona({name:'  نور  ',aliases:[],prefix:'hello'});var c=HS.setPersona({name:'Hey Buddy',aliases:['<img src=x onerror=1>'],prefix:'any'});return {a:a,b:b,c:c};})()`);
- log('PN04 empty name restores default',val.a.name==='Sini',JSON.stringify(val.a));
+ log('PN04 empty name restores default',val.a.name==='May',JSON.stringify(val.a));
  log('PN08 unicode name accepted',val.b.name==='نور',JSON.stringify(val.b));
  log('PN09/PN15 multiword + malicious input sanitized',val.c.name==='Hey Buddy'&&!/[<>]/.test(val.c.aliases[0]||''),JSON.stringify(val.c));
 
@@ -189,12 +189,12 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
  await ev(`document.querySelector('#hfRestore').click()`);await sleep(600);
  per=await ev(`window.SiniHandsFree.getPersona()`);
  const to=await ev(`JSON.parse(localStorage.getItem('sevt.siniHands')||'{}').timeout`);
- log('PN11/PN12 restore default preserves other prefs',per.name==='Sini'&&per.aliases.length===0&&per.prefix==='hey'&&to===5,JSON.stringify(per)+' timeout='+to);
+ log('PN11/PN12 restore default preserves other prefs',per.name==='May'&&per.aliases.length===0&&per.prefix==='hey'&&to===5,JSON.stringify(per)+' timeout='+to);
  await shot('ga05r1-restored-default-1180x919');
 
  // Persistence
  await nav(SITE+'/index.html',1500);await sleep(600);
- log('SY07 personalization persists',(await ev(`window.SiniHandsFree.getPersona().name`))==='Sini','name='+await ev(`window.SiniHandsFree.getPersona().name`));
+ log('SY07 personalization persists',(await ev(`window.SiniHandsFree.getPersona().name`))==='May','name='+await ev(`window.SiniHandsFree.getPersona().name`));
 
  // Unsupported API (no constructor)
  await ev(`localStorage.setItem('sevt.test.noSR','1')`);
@@ -255,7 +255,7 @@ const setMode=(k,v)=>ev(`localStorage.setItem(${JSON.stringify('sevt.test.'+k)},
 
  // PLEXLA personalized name
  await ev(`localStorage.setItem('sevt.siniPersona',JSON.stringify({name:'Sin',aliases:[],prefix:'hey'}));localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now(),uid:'u1'}))`);
- await nav(SITE+'/apps/plexla.html?v=34',2600);
+ await nav(SITE+'/apps/plexla.html?v=35',2600);
  const plexName=await ev(`(function(){var b=document.querySelector('#siniPlexBtn span:last-child');return b?b.textContent:'';})()`);
  log('SY04 PLEXLA custom name',plexName==='Sin','name='+plexName);
  await shot('ga05r1-plexla-name-1180x919');

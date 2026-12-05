@@ -1132,13 +1132,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=34";
+    location.href = url || "apps/plexla.html?v=35";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=34", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=35", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -1644,7 +1644,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=34&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=35&sini=1"; }, 260);
     return true;
   }
 
@@ -1710,6 +1710,8 @@
   function siniApplyPersonaUI() {
     var nm = siniName();
     var t = document.querySelector(".sini-head b"); if (t) t.textContent = nm;
+    var dn = document.getElementById("siniDockName"); if (dn) dn.textContent = nm;
+    var db = document.getElementById("siniDockBtn"); if (db) db.setAttribute("aria-label", "Open " + nm);
     var di = document.getElementById("siniDockInput"); if (di) di.placeholder = "Ask " + nm + "…";
     var ai = document.getElementById("gAiInput"); if (ai) ai.placeholder = "Ask " + nm + "…";
     var h = document.querySelector("#view-assistant h1"); if (h) h.textContent = nm;
@@ -1720,9 +1722,9 @@
     var HS = window.SiniHandsFree;
     var p = HS ? HS.getPrefs() : { enabled: false, continuous: true, timeout: 15 };
     var st = HS ? HS.status() : { state: "OFF", label: "Unavailable", canInstall: false };
-    var per = HS ? HS.getPersona() : { name: "Sini", aliases: [], prefix: "hey" };
+    var per = HS ? HS.getPersona() : { name: siniName(), aliases: [], prefix: "hey" };
     var dg = HS ? HS.diagnostics() : {};
-    var phrases = HS ? HS.wakePhrases() : ["Hey, Sini!"];
+    var phrases = HS ? HS.wakePhrases() : ["Hey, " + per.name + "!"];
     var opts = [5,10,15,20,25,30,60,120].map(function (v) {
       return '<option value="' + v + '"' + (Number(p.timeout) === v ? " selected" : "") + '>' + (v === 60 ? "1 minute" : v === 120 ? "2 minutes" : v + " seconds") + '</option>';
     }).join("");
@@ -1759,7 +1761,7 @@
       '<div class="field"><label>Wake-phrase prefix</label><select class="input" id="hfPrefix">' + prefixes + '</select></div>' +
       '<div class="field"><label>Recognized wake phrases</label><div class="input" id="hfPreview" style="display:flex;align-items:center">' + esc(phrases.join("  ·  ")) + '</div></div>' +
       '<div class="field"><label>Identity preview</label><div class="input" id="hfIdentityPreview" style="display:flex;align-items:center">' + esc("Hi! I’m " + per.name + ", your intelligent assistant within SEVT.") + '</div></div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="hfSavePersona">Save personalization</button><button class="btn" id="hfRestore">Restore default identity</button></div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="hfSavePersona">Save personalization</button><button class="btn" id="hfRestore">Reset to Default</button></div></div>';
   }
   function siniHandsInit() {
     if (!window.SiniHandsFree) return;
@@ -1784,8 +1786,8 @@
     var wrap = document.createElement("div");
     wrap.id = "siniDock"; wrap.className = "sini-dock";
     wrap.innerHTML =
-      '<button class="sini-dock-btn" id="siniDockBtn" aria-label="Open Sini">' +
-        '<span class="sini-dot"></span><span>Sini</span><span class="sini-live" id="siniLive"></span></button>' +
+      '<button class="sini-dock-btn" id="siniDockBtn" aria-label="Open ' + esc(siniName()) + '">' +
+        '<span class="sini-dot"></span><span id="siniDockName">' + esc(siniName()) + '</span><span class="sini-live" id="siniLive"></span></button>' +
       '<div class="sini-panel" id="siniPanel" hidden>' +
         '<div class="sini-head"><b>' + siniName() + '</b><span class="sub">Your SEVT assistant</span><span class="sini-state" id="siniState">Wake word off</span><button class="sini-micoff" id="siniMicOff" title="Turn off wake microphone">Mic off</button><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
         '<div class="sini-log" id="siniDockLog"></div>' +
@@ -2222,7 +2224,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=34", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=35", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -3443,7 +3445,8 @@
   }
   function siniName() {
     try { if (window.SiniHandsFree) return SiniHandsFree.getPersona().name; } catch (e) {}
-    return "Sini";
+    try { if (window.SEVT_ASSISTANT) return SEVT_ASSISTANT.defaultName(); } catch (e) {}
+    return "Assistant";
   }
   function siniIdentity() {
     var nm = String(siniName()).replace(/"/g, "'");
@@ -3980,7 +3983,7 @@
         siniApplyPersonaUI(); saveSettings(); renderSettingsContent(); toast("Personalization saved");
       });
       $("#hfRestore").addEventListener("click", function () {
-        HS.restorePersona(); siniApplyPersonaUI(); saveSettings(); renderSettingsContent(); toast("Default identity restored");
+        HS.restorePersona(); siniApplyPersonaUI(); saveSettings(); renderSettingsContent(); toast("Reset to " + siniName() + " (default)");
       });
     }
   }
@@ -4497,7 +4500,7 @@
       bigBubble: bigBubbleEnabled,
       siniAudio: { enabled: !!SINI_AUDIO.cfg.enabled, activation: !!SINI_AUDIO.cfg.activation, deactivation: !!SINI_AUDIO.cfg.deactivation, error: !!SINI_AUDIO.cfg.error, volume: Number(SINI_AUDIO.cfg.volume) },
       siniHands: window.SiniHandsFree ? SiniHandsFree.getPrefs() : { enabled: false, continuous: true, timeout: 15 },
-      siniPersona: window.SiniHandsFree ? SiniHandsFree.getPersona() : { name: "Sini", aliases: [], prefix: "hey" }
+      siniPersona: window.SiniHandsFree ? SiniHandsFree.getPersona() : { name: siniName(), aliases: [], prefix: "hey" }
     };
   }
   function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
@@ -4876,7 +4879,11 @@
     if (d.linkOrder) { linkOrder = d.linkOrder; try { localStorage.setItem("sevt.linkOrder", JSON.stringify(linkOrder)); } catch (e) {} }
     if (d.bigBubble !== undefined) { bigBubbleEnabled = d.bigBubble; try { localStorage.setItem("sevt.bigBubble", bigBubbleEnabled ? "1" : "0"); } catch (e) {} }
     if (d.siniPersona && window.SiniHandsFree) {
-      SiniHandsFree.setPersona({ name: d.siniPersona.name, aliases: d.siniPersona.aliases, prefix: d.siniPersona.prefix });
+      // Old sync payloads without a schema marker cannot prove whether "Sini"
+      // was the system default or a deliberate choice. applySyncedPersona keeps
+      // custom values, migrates explicit defaults, and never lets an ambiguous
+      // legacy default overwrite the current May/custom identity.
+      SiniHandsFree.applySyncedPersona(d.siniPersona);
       siniApplyPersonaUI();
     }
     if (d.siniHands && window.SiniHandsFree) {

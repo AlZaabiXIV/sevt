@@ -313,7 +313,7 @@ async function openAssistant(){await ev(`(function(){var b=document.querySelecto
  await nav(SITE+'/index.html',1600);
  await openAssistant();
  const greet=await ev(`document.querySelector('#chatLog').innerText`);
- log('RG01 Sini identity preserved',/I'm Sini/i.test(greet)&&!/I'm SEVT/i.test(greet),greet.slice(0,70));
+ log('RG01 default identity preserved',/I'm May/i.test(greet)&&!/I'm SEVT/i.test(greet),greet.slice(0,70));
 
  ch.kill();srv.close();psrv.close();
  console.log('SUMMARY',R.length,'checks,',R.filter(x=>!x.ok).length,'FAIL');

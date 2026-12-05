@@ -13,6 +13,10 @@
   "use strict";
   var SR = global.SpeechRecognition || global.webkitSpeechRecognition;
   var KEY = "sevt.siniHands", PKEY = "sevt.siniPersona";
+  var AC = global.SEVT_ASSISTANT || {};
+  function acDefaultName() { return AC.defaultName ? AC.defaultName() : "Assistant"; }
+  function acSchema() { return AC.SCHEMA_VERSION || 2; }
+  function acLegacyName() { return AC.LEGACY_DEFAULT_NAME || "Sini"; }
   var LANGS = ["en-US"];
   var DEFAULTS = { enabled: false, continuous: true, timeout: 15, engine: "auto", centralUrl: "" };
   var VALID = [5, 10, 15, 20, 25, 30, 60, 120];
@@ -53,7 +57,7 @@
 
   /* ---------------- personalization ---------------- */
   function sanitizeName(v) {
-    return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 32);
+    return AC.sanitizeName ? AC.sanitizeName(v) : String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 32);
   }
   function sanitizeAliases(v) {
     var arr = Array.isArray(v) ? v : String(v || "").split(",");
@@ -67,15 +71,49 @@
     });
     return out.slice(0, 8);
   }
-  function loadPersona() {
-    try {
-      var j = JSON.parse(localStorage.getItem(PKEY) || "null") || {};
-      var name = sanitizeName(j.name) || "Sini";
-      var prefix = ["hey", "hi", "hello", "any"].indexOf(String(j.prefix).toLowerCase()) !== -1 ? String(j.prefix).toLowerCase() : "hey";
-      return { name: name, aliases: sanitizeAliases(j.aliases), prefix: prefix };
-    } catch (e) { return { name: "Sini", aliases: [], prefix: "hey" }; }
+  function personaRecord(name, aliases, prefix, isCustomName) {
+    return {
+      name: name, aliases: aliases, prefix: prefix,
+      isCustomName: !!isCustomName, schemaVersion: acSchema()
+    };
   }
-  function savePersona() { try { localStorage.setItem(PKEY, JSON.stringify(persona)); } catch (e) {} }
+  function persistPersona(p) {
+    try { localStorage.setItem(PKEY, JSON.stringify(personaRecord(p.name, p.aliases, p.prefix, p.isCustomName))); } catch (e) {}
+  }
+  function loadPersona() {
+    var raw = null, stored = false;
+    try {
+      raw = JSON.parse(localStorage.getItem(PKEY) || "null");
+      stored = !!(raw && typeof raw === "object");
+    } catch (e) { raw = null; }
+    raw = raw || {};
+    var name = sanitizeName(raw.name);
+    var aliases = sanitizeAliases(raw.aliases);
+    var prefix = ["hey", "hi", "hello", "any"].indexOf(String(raw.prefix).toLowerCase()) !== -1 ? String(raw.prefix).toLowerCase() : "hey";
+    var schema = Number(raw.schemaVersion || 0);
+    if (!stored || !name) return personaRecord(acDefaultName(), aliases, prefix, false);
+    if (raw.isCustomName === true) return personaRecord(name, aliases, prefix, true);
+    if (schema >= acSchema() && raw.isCustomName === false) {
+      // A record explicitly written as a system default. A legacy default name
+      // stored this way is identifiable and is migrated to the current default.
+      var migrated = (name === acLegacyName()) ? acDefaultName() : name;
+      var out = personaRecord(migrated, aliases, prefix, false);
+      if (migrated !== name) persistPersona(out);
+      return out;
+    }
+    if (name === acLegacyName()) {
+      // Legacy storage cannot prove whether "Sini" was a system default or an
+      // intentional choice. Preserve the saved value and record it as custom so
+      // future migrations never silently overwrite it.
+      var preserved = personaRecord(name, aliases, prefix, true);
+      persistPersona(preserved);
+      return preserved;
+    }
+    var custom = personaRecord(name, aliases, prefix, true);
+    persistPersona(custom);
+    return custom;
+  }
+  function savePersona() { try { localStorage.setItem(PKEY, JSON.stringify(personaRecord(persona.name, persona.aliases, persona.prefix, persona.isCustomName))); } catch (e) {} }
   function prefixList() { return persona.prefix === "any" ? ["hey", "hi", "hello"] : [persona.prefix]; }
   function wakeNames() { return [persona.name].concat(persona.aliases); }
   function escRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -89,6 +127,7 @@
     return out;
   }
   var PHONETIC = {
+    "may": ["may", "mai", "mae", "mei", "mey"],
     "sini": ["sini", "siney", "cini", "cinny", "seeny", "see nee", "see knee", "sinee", "city", "sitting", "sitty"],
     "sin": ["sin", "sign", "seen", "sen", "sinn", "sing"]
   };
@@ -845,18 +884,53 @@
     _embedFinalize: function () {
       try { if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !embedded.rec) return false; embedded.rec.retrieveFinalResult(); return true; } catch (e) { return false; }
     },
-    getPersona: function () { return { name: persona.name, aliases: persona.aliases.slice(), prefix: persona.prefix }; },
+    defaultName: function () { return acDefaultName(); },
+    resolveName: function (v) { return sanitizeName(v) || acDefaultName(); },
+    getPersona: function () {
+      return {
+        name: persona.name, aliases: persona.aliases.slice(), prefix: persona.prefix,
+        isCustomName: !!persona.isCustomName, schemaVersion: acSchema()
+      };
+    },
     setPersona: function (p) {
-      var name = sanitizeName(p && p.name) || "Sini";
-      var aliases = sanitizeAliases(p && p.aliases);
-      var prefix = ["hey", "hi", "hello", "any"].indexOf(String(p && p.prefix).toLowerCase()) !== -1 ? String(p.prefix).toLowerCase() : "hey";
-      persona = { name: name, aliases: aliases, prefix: prefix };
+      p = p || {};
+      var rawName = sanitizeName(p.name);
+      var name = rawName || acDefaultName();
+      var aliases = sanitizeAliases(p.aliases);
+      var prefix = ["hey", "hi", "hello", "any"].indexOf(String(p.prefix).toLowerCase()) !== -1 ? String(p.prefix).toLowerCase() : "hey";
+      // An explicit save is a custom preference; reset/default writes pass
+      // isCustomName:false so later migrations do not mistake it for a user choice.
+      var custom = p.isCustomName === false ? false : !!rawName;
+      persona = personaRecord(name, aliases, prefix, custom);
       savePersona();
       // No restart is required: matching happens on the transcript. Pending
       // commands are untouched and no microphone activation occurs.
       return this.getPersona();
     },
-    restorePersona: function () { return this.setPersona({ name: "Sini", aliases: [], prefix: "hey" }); },
+    applySyncedPersona: function (p) {
+      if (!p || typeof p !== "object") return { applied: false, reason: "empty" };
+      var name = sanitizeName(p.name);
+      if (!name) return { applied: false, reason: "invalid" };
+      var schema = Number(p.schemaVersion || 0);
+      if (schema >= acSchema()) {
+        if (p.isCustomName === false) {
+          var target = (name === acLegacyName()) ? acDefaultName() : name;
+          this.setPersona({ name: target, aliases: p.aliases, prefix: p.prefix, isCustomName: false });
+          return { applied: true, migrated: target !== name };
+        }
+        this.setPersona(p);
+        return { applied: true };
+      }
+      if (name === acLegacyName()) {
+        // Unmarked legacy default: cannot be distinguished from an intentional
+        // "Sini". Never let outdated sync data overwrite May or a custom name.
+        return { applied: false, reason: "ambiguous-legacy-default" };
+      }
+      // Any other legacy name is clearly a personalized value.
+      this.setPersona(p);
+      return { applied: true, legacyCustom: true };
+    },
+    restorePersona: function () { return this.setPersona({ name: acDefaultName(), aliases: [], prefix: "hey", isCustomName: false }); },
     wakePhrases: wakePhrases,
     identityName: function () { return persona.name; },
     setPrefs: function (p) {

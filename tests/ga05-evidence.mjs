@@ -112,7 +112,7 @@ const emit=(t,f)=>ev(`window.__emit(${JSON.stringify(t)},${f===false?false:true}
  const fakeHls='window.Hls=function(){this.h={};};window.Hls.isSupported=function(){return true;};window.Hls.Events={MANIFEST_PARSED:"mp",ERROR:"err"};window.Hls.ErrorTypes={NETWORK_ERROR:"n",MEDIA_ERROR:"m",OTHER_ERROR:"o"};window.Hls.prototype.loadSource=function(){var s=this;setTimeout(function(){if(s.h.mp)s.h.mp();},40);};window.Hls.prototype.attachMedia=function(){};window.Hls.prototype.on=function(e,c){this.h[e]=c;};window.Hls.prototype.destroy=function(){};window.Hls.prototype.startLoad=function(){};window.Hls.prototype.recoverMediaError=function(){};';
  await send('Fetch.enable',{patterns:[{urlPattern:'*hls.min.js*',requestStage:'Request'}]});
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused'){const u=m.request?m.request.url:m.params.request.url;if(u.indexOf('hls.min.js')!==-1)send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:Buffer.from(fakeHls).toString('base64')}).catch(()=>{});else send('Fetch.continueRequest',{requestId:m.params.requestId}).catch(()=>{});}});
- await nav(SITE+'/apps/plexla.html?v=34',2600);
+ await nav(SITE+'/apps/plexla.html?v=35',2600);
  await ev(`document.querySelector('#siniPlexBtn').click()`);await sleep(300);
  await emit('hey sini',true);await sleep(400);
  await shot('ga05-plexla-listening-1180x919');

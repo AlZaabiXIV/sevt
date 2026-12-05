@@ -17,9 +17,9 @@ const INIT=`
   var real=window.fetch.bind(window);
   window.__reqs=[];
   function fake(url){
-    if(/generativelanguage\\.googleapis\\.com/.test(url))return {candidates:[{content:{parts:[{text:"My name is Sini, your intelligent assistant within SEVT."}]}}]};
-    if(/api\\.anthropic\\.com/.test(url))return {content:[{type:"text",text:"My name is Sini, your intelligent assistant within SEVT."}]};
-    if(/api\\.openai\\.com|api\\.deepseek\\.com|127\\.0\\.0\\.1:9499/.test(url))return {choices:[{message:{role:"assistant",content:"My name is Sini, your intelligent assistant within SEVT."}}]};
+    if(/generativelanguage\\.googleapis\\.com/.test(url))return {candidates:[{content:{parts:[{text:"My name is May, your intelligent assistant within SEVT."}]}}]};
+    if(/api\\.anthropic\\.com/.test(url))return {content:[{type:"text",text:"My name is May, your intelligent assistant within SEVT."}]};
+    if(/api\\.openai\\.com|api\\.deepseek\\.com|127\\.0\\.0\\.1:9499/.test(url))return {choices:[{message:{role:"assistant",content:"My name is May, your intelligent assistant within SEVT."}}]};
     return null;
   }
   window.fetch=function(url,opts){
@@ -64,18 +64,18 @@ function sysOf(provider,body){
   const greet=await ev(`(function(){var l=document.querySelector('#chatLog');return l?l.innerText:'';})()`);
   const head=await ev(`document.querySelector('#view-assistant h1')?document.querySelector('#view-assistant h1').textContent:''`);
   if(prov==='openai'){
-    log('ID11 greeting identifies Sini',/Hi, I'm Sini/i.test(greet)&&!/Hi, I'm SEVT/i.test(greet),greet.slice(0,80));
-    log('Assistant page heading',head==='Sini','h1='+head);
+    log('ID11 greeting identifies May',/Hi, I'm May/i.test(greet)&&!/Hi, I'm SEVT/i.test(greet),greet.slice(0,80));
+    log('Assistant page heading',head==='May','h1='+head);
   }
   await ev(`(function(){var i=document.querySelector('#chatInput');i.value="what's your name?";document.querySelector('#chatSend').click();return 'ok';})()`);
   await sleep(900);
   const reqs=await ev(`window.__reqs.slice(-1)`);
   const req=reqs&&reqs[0];
   const sys=sysOf(prov,req&&req.body);
-  const good=sys.indexOf('Sini')!==-1&&sys.indexOf('Sinistero Electric Vehicle Tools')!==-1&&sys.indexOf('You are SEVT')===-1&&sys.indexOf('PLEXLA')!==-1;
+  const good=sys.indexOf('May')!==-1&&sys.indexOf('Sinistero Electric Vehicle Tools')!==-1&&sys.indexOf('You are SEVT')===-1&&sys.indexOf('PLEXLA')!==-1;
   log(`ID06-10 ${prov} identity instruction`,!!good,`sys=${sys.slice(0,90)}...`);
   const reply=await ev(`(function(){var l=document.querySelector('#chatLog');return l?l.innerText.slice(-120):'';})()`);
-  log(`ID01/02 ${prov} mocked identity reply`,/Sini/.test(reply),reply.replace(/\\n/g,' | ').slice(-90));
+  log(`ID01/02 ${prov} mocked identity reply`,/May/.test(reply),reply.replace(/\\n/g,' | ').slice(-90));
   if(prov==='custom'){
     log('ID03/04 identity instruction distinguishes SEVT and PLEXLA',/SEVT is the platform/.test(sys)&&/PLEXLA is its media entertainment application/.test(sys),'distinction present');
     log('ID05 provider/model accuracy instruction',/underlying AI provider or model/.test(sys),'instruction present');
@@ -93,13 +93,13 @@ function sysOf(provider,body){
  const abody=areq&&areq[0]&&areq[0].body;
  const ausr=abody&&abody.messages?abody.messages.filter(m=>m.role==='user').map(m=>m.content).join(' '):'';
  const asys=sysOf('custom',abody);
- log('ID16 Arabic question reaches assistant with identity',/اسمك/.test(ausr)&&/Sini/.test(asys),'arabic='+/اسمك/.test(ausr)+' user='+ausr.slice(0,40)+' keys='+Object.keys(abody||{}).join(','));
+ log('ID16 Arabic question reaches assistant with identity',/اسمك/.test(ausr)&&/May/.test(asys),'arabic='+/اسمك/.test(ausr)+' user='+ausr.slice(0,40)+' keys='+Object.keys(abody||{}).join(','));
 
  // Homepage gadget identity (chat mode placeholder)
  await ev(`localStorage.setItem('sevt.gadgets',JSON.stringify({ai:true}));localStorage.setItem('sevt.aiGadgetMode','chat')`);
  await nav(SITE+'/index.html',1600);
  const ph=await ev(`(function(){var i=document.querySelector('#gAiInput');return i?i.placeholder:'';})()`);
- log('ID14 homepage gadget uses Sini identity',/Ask Sini/.test(ph),'placeholder='+ph);
+ log('ID14 homepage gadget uses May identity',/Ask May/.test(ph),'placeholder='+ph);
  const title=await ev(`document.title`);
  await ev(`(function(){var b=document.querySelector('.tab[data-view="media"]');if(b)b.click();})()`);await sleep(500);
  const bodyText=await ev(`document.body.innerText`);

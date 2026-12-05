@@ -119,7 +119,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
 
  // Wake activation
  await clearTones();
- await emit('hey sini',true);await sleep(350);
+ await emit('hey may',true);await sleep(350);
  let t=await tones();
  log('WK03 wake recognized with ascending chime',seq(t,[440,554,698]),JSON.stringify(t));
  let s2=await state();
@@ -146,7 +146,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  // Duplicate wake
  await sleep(300);
  await clearTones();
- await emit('hey sini',true);await sleep(60);await emit('hey sini',true);await sleep(300);
+ await emit('hey may',true);await sleep(60);await emit('hey may',true);await sleep(300);
  t=await tones();
  log('WK06 duplicate wake prevented',t.filter(f=>f===440).length===1,JSON.stringify(t));
  await ev(`window.SiniHandsFree.stopConversation('test')`);await sleep(500);
@@ -162,7 +162,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  await sleep(500);
  log('TM01 timeout 5 seconds persists',(await ev(`JSON.parse(localStorage.getItem('sevt.siniHands')||'{}').timeout`))===5,'timeout='+await ev(`JSON.parse(localStorage.getItem('sevt.siniHands')||'{}').timeout`));
  await ev(`document.querySelector('#siniDockBtn').click()`);await sleep(200);
- await emit('hey sini',true);await sleep(250);
+ await emit('hey may',true);await sleep(250);
  await emit('what is the weather in Dubai',true);await sleep(900);
  const before=await tones();
  await sleep(5600);
@@ -173,7 +173,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
 
  // Timer paused during processing (6s fetch vs 5s timeout)
  await ev(`localStorage.setItem('sevt.test.weatherDelay','6000')`);
- await emit('hey sini',true);await sleep(250);
+ await emit('hey may',true);await sleep(250);
  await emit('what is the weather today',true);
  await sleep(5500);
  let mid=await tones();
@@ -185,7 +185,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  await ev(`localStorage.removeItem('sevt.test.weatherDelay')`);
 
  // Clarification continuity (media)
- await emit('hey sini',true);await sleep(250);
+ await emit('hey may',true);await sleep(250);
  await emit('play ghost',true);await sleep(1400);
  let dock=await ev(`document.querySelector('#siniDockLog').innerText`);
  log('CV04 movie/song clarification',/movie in PLEXLA/i.test(dock)&&/song/i.test(dock),dock.split('\n').pop());
@@ -196,7 +196,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  log('CV08 cancel pending action',/Canceled/i.test(await ev(`document.querySelector('#siniDockLog').innerText`)),'canceled');
 
  // Explicit stop
- await emit('hey sini',true);await sleep(250);
+ await emit('hey may',true);await sleep(250);
  await clearTones();
  await emit('stop listening',true);await sleep(600);
  t=await tones();
@@ -216,7 +216,7 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  // Wake-word test does not execute commands
  await openAiSettings();
  await ev(`document.querySelector('#hfTest').click()`);await sleep(600);
- await emit('hey sini open gps',true);await sleep(500);
+ await emit('hey may open gps',true);await sleep(500);
  const testLabel=await ev(`(document.querySelector('#hfStatus')||{}).textContent||''`);
  const testView=await ev(`(function(){var v=document.getElementById('view-navigate');return v?!(v.hidden):false;})()`);
  log('WK11 test does not execute commands',/Recognized/i.test(testLabel)&&testView===false,'label='+testLabel+' gps='+testView);
@@ -254,11 +254,13 @@ function seq(a,e){return a.length===e.length&&a.every((v,i)=>v===e[i]);}
  const fakeHls='window.Hls=function(){this.h={};};window.Hls.isSupported=function(){return true;};window.Hls.Events={MANIFEST_PARSED:"mp",ERROR:"err"};window.Hls.ErrorTypes={NETWORK_ERROR:"n",MEDIA_ERROR:"m",OTHER_ERROR:"o"};window.Hls.prototype.loadSource=function(){var s=this;setTimeout(function(){if(s.h.mp)s.h.mp();},40);};window.Hls.prototype.attachMedia=function(){};window.Hls.prototype.on=function(e,c){this.h[e]=c;};window.Hls.prototype.destroy=function(){};window.Hls.prototype.startLoad=function(){};window.Hls.prototype.recoverMediaError=function(){};';
  await send('Fetch.enable',{patterns:[{urlPattern:'*hls.min.js*',requestStage:'Request'}]});
  ws.addEventListener('message',function(e){const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused'){const u=m.params.request.url;if(u.indexOf('hls.min.js')!==-1)send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:Buffer.from(fakeHls).toString('base64')}).catch(function(){});else send('Fetch.continueRequest',{requestId:m.params.requestId}).catch(function(){});}});
- await nav(SITE+'/apps/plexla.html?v=34',2600);
+ await nav(SITE+'/apps/plexla.html?v=35',2600);
  const plexBar=await ev(`!!document.querySelector('#siniPlexBar')||!!document.querySelector('#siniPlexBtn')`);
  log('GL05 hands-free inside PLEXLA available',plexBar===true,'bar='+plexBar);
+ const plexName=await ev(`(function(){var b=document.querySelector('#siniPlexBtn');var s=b?b.querySelector('span:last-child'):null;return s?s.textContent:'';})()`);
+ log('MAY-PLEXLA default name shown in PLEXLA',plexName==='May','name='+plexName);
  await clearTones();
- await emit('hey sini',true);await sleep(400);
+ await emit('hey may',true);await sleep(400);
  t=await tones();
  const plexState=await ev(`(document.querySelector('#siniPlexState')||{}).textContent||''`);
  log('GL05 PLEXLA wake activation',seq(t,[440,554,698])&&/Listening/i.test(plexState),'state='+plexState+' tones='+JSON.stringify(t));

@@ -2,6 +2,15 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.1a — Official Assistant Name: May
+
+- Official default Assistant Name is now **May**, replacing Sini, in one shared `src/assistant-config.js` consumed by SEVT, the hands-free engine and PLEXLA.
+- New/missing/invalid names resolve to May; Reset to Default restores May immediately in the bottom-right indicator, settings and assistant surfaces.
+- Persona records now carry `isCustomName` and `schemaVersion`. Explicit legacy defaults migrate to May; unmarked legacy `Sini` is preserved because it cannot be distinguished from an intentional choice, and outdated cloud `Sini` payloads cannot overwrite May or a custom name.
+- AutoSync carries the current name across devices; custom names (Hind/Lulu/Jarvis) survive reload, sign-out/in and hydration.
+- Wake phrases follow the effective name (`Hey, May!`); phonetics for May added. Regression: 18/18 name checks, 48/48 Gate B.0.1, 49/49 AutoSync and all existing suites.
+- Frontend `main.js?v=61`, `sini-handsfree.js?v=5`, `assistant-config.js?v=1`, PLEXLA `v=35`. No database, credential, Plex, Caddy, DuckDNS or router changes.
+
 ## Part 02 — Revision 02.1 — Gate B.0.1 — Immersive Navigation Experience
 
 - GPS is now a full-viewport immersive map: the SEVT header and tab strip are removed while GPS is open, replaced by floating Back/Home, search, recenter, layers, zoom, route overview and reduce controls.
