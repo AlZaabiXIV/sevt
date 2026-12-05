@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive Dashboard — S3XY Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#101318; --bg-2:#171b22; --tile:#1c212b; --stroke:#2a313d;
+  --text:#edf0f4; --text-2:#9aa4b2; --accent:#e82127; --ok:#3ecf8e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font:16px/1.6 "IBM Plex Sans","Segoe UI",Arial,sans-serif;color:var(--text);
+  background:radial-gradient(900px 420px at 50% -8%, rgba(62,207,142,.06), transparent 60%), var(--bg);
+  min-height:100dvh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.topbar{display:flex;align-items:center;gap:18px;padding:18px 28px}
+.back{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--tile);border:1px solid var(--stroke);border-radius:10px;
+  color:var(--text);text-decoration:none;padding:10px 18px;font-size:.95rem;font-weight:600;cursor:pointer;
+  transition:background .18s ease-out;
+}
+.back:hover{background:#232a36}
+.back svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gps-pill{margin-left:auto;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);
+  display:inline-flex;align-items:center;gap:8px}
+.gps-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--text-2)}
+.gps-pill.locked{color:var(--ok)}
+.gps-pill.locked::before{background:var(--ok)}
+.gps-pill.denied{color:var(--accent)}
+.gps-pill.denied::before{background:var(--accent)}
+main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:10px 28px 36px;display:flex;flex-direction:column;align-items:center}
+.speed-wrap{text-align:center;margin:8px 0 26px}
+.speed{
+  font-family:"Chakra Petch","Segoe UI",Arial,sans-serif;font-weight:700;
+  font-size:clamp(90px, 18vw, 190px);line-height:1;font-variant-numeric:tabular-nums;
+}
+.speed .unit{font-size:.32em;font-weight:600;color:var(--text-2);letter-spacing:.08em;margin-left:10px}
+.speed-sub{margin-top:6px;color:var(--text-2);font-size:1rem;letter-spacing:.14em;text-transform:uppercase}
+.unit-toggle{
+  margin-top:16px;background:var(--tile);border:1px solid var(--stroke);border-radius:10px;color:var(--text);
+  padding:10px 22px;font:600 .95rem "IBM Plex Sans",Arial,sans-serif;cursor:pointer;transition:background .18s ease-out;
+}
+.unit-toggle:hover{background:#232a36}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;width:100%}
+.card{background:var(--tile);border:1px solid var(--stroke);border-radius:14px;padding:18px 20px}
+.card .label{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--text-2);margin-bottom:8px}
+.card .value{font-family:"Chakra Petch","Segoe UI",Arial,sans-serif;font-size:1.45rem;font-weight:600;font-variant-numeric:tabular-nums}
+.card .value small{color:var(--text-2);font-size:.8rem;font-family:"IBM Plex Sans",Arial,sans-serif;margin-left:4px}
+.banner{
+  width:100%;max-width:520px;text-align:center;background:var(--bg-2);border:1px solid var(--stroke);
+  border-radius:14px;padding:22px;color:var(--text-2);margin-bottom:26px;
+}
+.banner button{margin-top:12px;background:var(--accent);border:0;border-radius:8px;color:#fff;
+  padding:10px 22px;font:600 .95rem "IBM Plex Sans",Arial,sans-serif;cursor:pointer}
+.banner button:hover{filter:brightness(1.1)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="../index.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Launcher
+  </a>
+  <span class="gps-pill" id="gpsPill">Searching</span>
+</div>
+<main>
+  <div class="banner" id="banner" hidden>
+    <div id="bannerText"></div>
+    <button id="retryBtn" type="button">Retry</button>
+  </div>
+
+  <div class="speed-wrap">
+    <div class="speed"><span id="speedValue">--</span><span class="unit" id="speedUnit">km/h</span></div>
+    <div class="speed-sub" id="headingText">Heading —</div>
+  </div>
+
+  <button class="unit-toggle" id="unitBtn" type="button">Switch to mph</button>
+
+  <div class="cards">
+    <div class="card"><div class="label">Latitude</div><div class="value" id="lat">—</div></div>
+    <div class="card"><div class="label">Longitude</div><div class="value" id="lon">—</div></div>
+    <div class="card"><div class="label">Altitude</div><div class="value" id="alt">—</div></div>
+    <div class="card"><div class="label">GPS accuracy</div><div class="value" id="acc">—</div></div>
+  </div>
+</main>
+<script>
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  var state = { unit: "kmh", last: null };
+
+  var COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  var KMH_PER_MS = 3.6, MPH_PER_MS = 2.23694;
+
+  function setUnit(u) {
+    state.unit = u;
+    el("speedUnit").textContent = u === "mph" ? "mph" : "km/h";
+    el("unitBtn").textContent = u === "mph" ? "Switch to km/h" : "Switch to mph";
+    try { localStorage.setItem("dash-unit", u); } catch (e) {}
+    if (state.lastPos) onPos(state.lastPos);
+  }
+
+  el("unitBtn").addEventListener("click", function () {
+    setUnit(state.unit === "mph" ? "kmh" : "mph");
+  });
+
+  try {
+    var saved = localStorage.getItem("dash-unit");
+    if (saved === "mph" || saved === "kmh") setUnit(saved);
+  } catch (e) {}
+
+  function setStatus(cls, text) {
+    var pill = el("gpsPill");
+    pill.className = "gps-pill" + (cls ? " " + cls : "");
+    pill.textContent = text;
+  }
+
+  function showBanner(text) {
+    el("bannerText").textContent = text;
+    el("banner").hidden = false;
+  }
+  function hideBanner() { el("banner").hidden = true; }
+
+  var watchId = null;
+  function start() {
+    hideBanner();
+    setStatus("", "Searching");
+    var params = new URLSearchParams(location.search);
+    var lat = parseFloat(params.get("lat"));
+    var lon = parseFloat(params.get("lon"));
+    if (!isNaN(lat) && !isNaN(lon)) {
+      onPos({
+        timestamp: Date.now(),
+        coords: {
+          latitude: lat,
+          longitude: lon,
+          speed: parseFloat(params.get("speed")),
+          heading: parseFloat(params.get("heading")),
+          altitude: parseFloat(params.get("alt")),
+          accuracy: 5
+        }
+      });
+      return;
+    }
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    if (!navigator.geolocation) {
+      setStatus("denied", "Unavailable");
+      showBanner("This browser does not expose GPS. Open the page in the Tesla browser.");
+      return;
+    }
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, {
+      enableHighAccuracy: true, maximumAge: 1000, timeout: 20000
+    });
+  }
+
+  function onPos(pos) {
+    state.lastPos = pos;
+    hideBanner();
+    setStatus("locked", "GPS locked");
+    var c = pos.coords;
+    var v;
+    if (typeof c.speed === "number" && !isNaN(c.speed)) {
+      v = c.speed * (state.unit === "mph" ? MPH_PER_MS : KMH_PER_MS);
+    } else if (state.last) {
+      var dt = (pos.timestamp - state.last.t) / 1000;
+      var dLat = (c.latitude - state.last.lat) * 111320;
+      var dLon = (c.longitude - state.last.lon) * 111320 * Math.cos(c.latitude * Math.PI / 180);
+      var d = Math.sqrt(dLat * dLat + dLon * dLon);
+      v = dt > 0 ? (d / dt) * (state.unit === "mph" ? MPH_PER_MS : KMH_PER_MS) : 0;
+    } else {
+      v = 0;
+    }
+    state.last = { t: pos.timestamp, lat: c.latitude, lon: c.longitude };
+    el("speedValue").textContent = Math.max(0, Math.round(v));
+    if (typeof c.heading === "number" && !isNaN(c.heading) && c.heading >= 0) {
+      var idx = Math.round(c.heading / 22.5) % 16;
+      el("headingText").textContent = "Heading " + COMPASS[idx] + " " + Math.round(c.heading) + "°";
+    } else {
+      el("headingText").textContent = "Heading —";
+    }
+    el("lat").textContent = c.latitude.toFixed(5);
+    el("lon").textContent = c.longitude.toFixed(5);
+    el("alt").textContent = (typeof c.altitude === "number" && !isNaN(c.altitude)) ? c.altitude.toFixed(0) + " m" : "—";
+    el("acc").textContent = (typeof c.accuracy === "number") ? "±" + Math.round(c.accuracy) + " m" : "—";
+  }
+
+  function onErr(err) {
+    if (err.code === err.PERMISSION_DENIED) {
+      setStatus("denied", "Blocked");
+      showBanner("Location permission was denied. Allow location for this site in the browser, then retry.");
+    } else if (err.code === err.POSITION_UNAVAILABLE) {
+      setStatus("", "No fix");
+      showBanner("No GPS fix yet. Make sure the car has a clear sky view, then retry.");
+    } else {
+      setStatus("", "Searching");
+      showBanner("Still searching for GPS…");
+    }
+  }
+
+  el("retryBtn").addEventListener("click", start);
+  start();
+})();
+</script>
+</body>
+</html>
