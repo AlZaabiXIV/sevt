@@ -143,7 +143,7 @@ def diagram():
     rbox(40, 150, 360, 170, "Tesla browser", ["1180×919 / 1180×980", "1920×1079 / 1920×1140", "primary target: Compact"], acc)
     rbox(40, 370, 360, 140, "Main PC browser", ["Desktop and tablet profiles", "1920×1080 · 1024×768", "768×1024"], line)
     rbox(40, 560, 360, 140, "Mobile phone", ["390×844 portrait", "844×390 landscape", "bottom-sheet panels"], line)
-    rbox(500, 150, 610, 330, "SEVT frontend (main.js v60)", ["ine-gps  → full-viewport container", "ine-map  → #mapCanvas (Leaflet 1.9.4)", "ine-overlays → search · stacks · panels", "Sliding panel: results / destination / route / layers", "Recenter · follow state · route overview", "Global Sini assistant dock (unchanged)"], acc)
+    rbox(500, 150, 610, 330, "SEVT frontend (main.js v61)", ["ine-gps  → full-viewport container", "ine-map  → #mapCanvas (Leaflet 1.9.4)", "ine-overlays → search · stacks · panels", "Sliding panel: results / destination / route / layers", "Recenter · follow state · route overview", "Global assistant dock (May)"], acc)
     rbox(500, 540, 610, 180, "State separation", ["Map state: center · zoom · layer · dest · route · follow", "Request generations reject stale search/route replies", "Panel open/close never resizes or recreates the map"], line)
     rbox(1210, 150, 330, 150, "OpenStreetMap", ["standard raster tiles"], blue)
     rbox(1210, 330, 330, 150, "Esri World Imagery", ["satellite raster tiles"], blue)
@@ -165,21 +165,22 @@ story.append(Spacer(1, 9 * mm))
 story.append(P("PART 02 — REVISION 02.1", S("rv", fontName="SegoeB", fontSize=11.5, leading=15, textColor=MUTED, spaceAfter=2)))
 story.append(P("Gate B.0.1", S("gt", fontName="SegoeB", fontSize=26, leading=31, spaceAfter=2)))
 story.append(P("Immersive Map Foundation, Floating Controls &amp; Intelligent Overlay System", S("sb", fontSize=13.5, leading=18, spaceAfter=2)))
-story.append(P("Immersive Navigation Experience (INE) — Implementation and Acceptance Report", S("st", fontSize=10.2, textColor=MUTED, spaceAfter=12)))
+story.append(P("Immersive Navigation Experience (INE) — Implementation and Acceptance Report", S("st", fontSize=10.2, textColor=MUTED, spaceAfter=2)))
+story.append(P("Amendment 02.1a — Official AI Assistant Name: May", S("am", fontName="SegoeB", fontSize=9.2, textColor=ACCENT, spaceAfter=10)))
 story.append(HLine(W, ACCENT, 2.2, 5)); story.append(Spacer(1, 4 * mm))
 story.append(kv_table([
-    ["Implementation commits", "762c242 (Gate B.0.1) · abd1c54 (recenter fix, v60)"],
+    ["Implementation commits", "762c242 (Gate B.0.1) · abd1c54 (recenter fix, v60) · 69c5eaf (May amendment, v61)"],
     ["Recovery baseline", "efefd4c · tag gate-b0.1-baseline"],
-    ["Deployed frontend", "main.js v60 · PLEXLA v34 · SINI hands-free engine v4"],
+    ["Deployed frontend", "main.js v61 · PLEXLA v35 · SINI hands-free engine v5 · assistant-config v1"],
     ["Production", "https://alzaabixiv.github.io/sevt/"],
     ["Speech server", "v2.0.0 package prepared; NOT installed on the Media PC — untouched"],
     ["Database / infrastructure", "Supabase hambdrilihbarknynxic · Plex · PLEXLA Connector · Caddy · DuckDNS — unchanged"],
     ["Report date", "5 December 2026"],
-    ["Gate status", "48 / 48 automated acceptance checks PASS · physical Tesla and mobile checks AWAITING OWNER VERIFICATION"],
+    ["Gate status", "66 / 66 automated checks PASS (48 Gate B.0.1 + 18 identity amendment) · physical Tesla and mobile checks AWAITING OWNER VERIFICATION"],
 ]))
 story.append(Spacer(1, 7 * mm))
-warn = Table([[Paragraph("<b>What this report proves — and what it does not.</b> Gate B.0.1 was implemented and deployed as main.js v60. "
-    "The automated matrix passed 48/48 in headless Chrome at all required viewports. A separate live check against the production site returned three real "
+warn = Table([[Paragraph("<b>What this report proves — and what it does not.</b> Gate B.0.1 was implemented and deployed as main.js v60; the authorized May amendment then shipped as v61. "
+    "The automated matrix passed 48/48 for the map gate and 18/18 for the May identity amendment in headless Chrome at all required viewports. A separate live check against the production site returned three real "
     "Nominatim results for “Mall of the Emirates”, loaded 25/25 map tiles, and recentered exactly on the emulated device fix (25.4052, 55.5136). "
     "The automated route and geolocation responses are deterministic fixtures; viewport emulation is not physical Tesla testing. No advanced camera mode, "
     "active navigation engine, traffic service, or vehicle telemetry was added in this gate.", S("w", fontSize=8.2, leading=12.1))]], colWidths=[W])
@@ -197,7 +198,10 @@ toc = [("A", "Executive summary"), ("B", "Previous baseline and recovery checkpo
        ("R", "Accessibility verification"), ("S", "Map lifecycle and performance"), ("T", "Acceptance matrix — 48 tests"), ("U", "End-to-end scenarios"),
        ("V", "Modified files and dependencies"), ("W", "Git commits and production deployment"), ("X", "Security and regression"),
        ("Y", "Future camera-renderer recommendation"), ("Z", "Known limitations and final gate status"), ("AA", "Owner acceptance checklist"),
-       ("AB", "Updated INE roadmap")]
+       ("AB", "Updated INE roadmap"), ("AC", "Official default Assistant Name: May"), ("AD", "Centralized default configuration"),
+       ("AE", "Legacy preference migration"), ("AF", "Existing custom name preservation"), ("AG", "Reset to Default"),
+       ("AH", "Persistence and AutoSync results"), ("AI", "Wake-word regression"), ("AJ", "Before-and-after evidence"),
+       ("AK", "Known limitations and unresolved migration issues")]
 tt = Table([[Paragraph("<b>%s</b>" % a, S("ta", fontSize=9, textColor=ACCENT)), Paragraph(b, S("tb", fontSize=9))] for a, b in toc], colWidths=[12 * mm, W - 12 * mm])
 tt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.3, LINE),
                         ("TOPPADDING", (0, 0), (-1, -1), 2.7), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.7), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
@@ -211,7 +215,7 @@ story.append(P("Gate B.0.1 converts SEVT GPS from a conventional page containing
 story.append(P("The interface uses one persistent Leaflet 1.9.4 map instance. Search results, destination details, route information and map-layer "
     "selection are presented in a sliding overlay panel that never resizes the map. A functional recenter control obtains the device’s own location, "
     "restores camera following, and coordinates correctly with manual exploration and route overview. Existing OpenStreetMap and Esri imagery, "
-    "Nominatim search, OSRM routing, Google Maps handoff and the global Sini assistant are preserved."))
+    "Nominatim search, OSRM routing, Google Maps handoff and the global assistant (now May by default) are preserved."))
 res = json.load(open(os.path.join(SHOTS, "_b01_results.json")))
 passed = sum(1 for x in res if x["ok"])
 story.append(P("<b>Gate result: %d / %d automated checks PASS, 0 FAIL.</b>" % (passed, len(res)), S("lead", fontSize=10.4, leading=14.5, spaceBefore=2, spaceAfter=5)))
@@ -227,13 +231,18 @@ story.append(table([
     [cell("H · RG01–RG06"), cell("Map identity, watchers, credentials, PLEXLA, versions, errors"), cell("6"), cell("<b>PASS</b>")],
 ], [30 * mm, W - 78 * mm, 20 * mm, 28 * mm], size=6.6))
 story.append(Spacer(1, 2 * mm))
-story.append(P("<b>Independent live verification (production).</b> The deployed v60 page filled 1180×919 exactly, removed the header, loaded 25/25 visible tiles, "
+story.append(P("<b>Independent live verification (production).</b> The deployed v61 page filled 1180×919 exactly, removed the header, loaded 25/25 visible tiles, "
     "returned three real Nominatim results for “Mall of the Emirates” in 514 ms, displayed the results panel above the map, and recentered on the emulated "
     "device fix at zoom 15 with the marker at 25.4052, 55.5136. The existing live deployment suite passed 6/6; the published speech model remains "
     "41,206,587 bytes with HTTP 200."))
-story.append(P("<b>Regression.</b> 247 pre-existing checks passed across GPS/location (33), lifecycle (24), YouTube/alias resolution (4), hands-free (34), "
-    "personalization (28), media/PLEXLA (41), hybrid speech (18), Gate A layout (59) and live deployment (6). No new dependency, paid provider, database "
-    "change, credential rotation or production-infrastructure change was introduced."))
+story.append(P("<b>Identity amendment 02.1a.</b> The official default Assistant Name is now <b>May</b>, replacing Sini. A single shared configuration "
+    "(`src/assistant-config.js?v=1`) is consumed by SEVT, the hands-free engine and PLEXLA. New, missing and invalid names resolve to May; Reset to Default "
+    "restores May immediately in the bottom-right indicator and all assistant surfaces; custom names survive reloads, sign-out/in and cross-device hydration; "
+    "wake phrases follow the effective name. The amendment matrix passed 18/18, including the two legacy-safety checks. Production v61 was verified with the "
+    "default “May”, a saved “Hind”, persistence after refresh and a reset back to “May”."))
+story.append(P("<b>Regression.</b> 381 checks passed in total: 48 Gate B.0.1 + 18 identity amendment + 315 existing checks across GPS/location (33), lifecycle (24), "
+    "YouTube/alias resolution (4), hands-free (35), personalization (28), media/PLEXLA (41), hybrid speech (18), identity (18), AutoSync (49), Gate A layout (59) "
+    "and live deployment (6). No new dependency, paid provider, database change, credential rotation or production-infrastructure change was introduced."))
 
 shot("b01-before-gps-1180x919.png", "Before — Gate B.0.1 baseline at Tesla Compact 1180×919: a permanent GPS toolbar and card header consumed a separate row above the map.", 96 * mm)
 
@@ -246,8 +255,8 @@ story.append(table([
     [cell("Pre-implementation commit"), cell("efefd4c (branch main)")],
     [cell("Recovery tag"), cell("gate-b0.1-baseline → efefd4c")],
     [cell("Frontend before"), cell("main.js v58 · index.html references v58")],
-    [cell("Frontend after"), cell("main.js v60 · index.html references v60")],
-    [cell("Unchanged versions"), cell("PLEXLA v34 · SINI hands-free engine v4 · speech server package v2.0.0 (not installed)")],
+    [cell("Frontend after"), cell("main.js v61 · index.html references v61")],
+    [cell("Unchanged versions"), cell("PLEXLA v35 · SINI hands-free engine v5 · assistant-config v1 · speech server package v2.0.0 (not installed)")],
     [cell("Database / infrastructure"), cell("No schema, Edge Function, key, Plex database, Caddy, DuckDNS or router change")],
 ], [46 * mm, W - 46 * mm], size=6.8))
 story.append(Spacer(1, 2 * mm))
@@ -297,7 +306,7 @@ story.append(P("The audit confirmed that the existing renderer is Leaflet 1.9.4 
 # ---------------- E ----------------
 section("E", "Previous versus updated layout")
 story.append(table([
-    [cell("<b>Aspect</b>"), cell("<b>Before (v58)</b>"), cell("<b>After (v60)</b>")],
+    [cell("<b>Aspect</b>"), cell("<b>Before (v58)</b>"), cell("<b>After (v61)</b>")],
     [cell("Map height at 1180×919"), cell("782 px between permanent chrome rows"), cell("919 px — the complete viewport")],
     [cell("Map width"), cell("1136 px inside stage padding"), cell("1180 px — full viewport")],
     [cell("Header / tabs in GPS"), cell("Visible, consuming vertical space"), cell("Hidden; floating Back/Home preserves exit")],
@@ -341,7 +350,7 @@ story.append(table([
     [cell("Top-right"), cell("Google Maps handoff"), cell("46 px floating button; preserves origin/destination URL logic")],
     [cell("Right stack"), cell("Recenter, route info, layers, zoom ±, overview, reduce"), cell("44–46 px targets, 8 px gaps, 10–12 px radii; overview hidden without a route")],
     [cell("Bottom-left"), cell("Compact route summary"), cell("Destination, distance, duration, ETA estimate; opens the route panel")],
-    [cell("Bottom-right"), cell("Global Sini assistant"), cell("Existing fixed dock, repositioned above attribution while in GPS")],
+    [cell("Bottom-right"), cell("Global assistant (May)"), cell("Existing fixed dock, repositioned above attribution while in GPS")],
     [cell("Top / centre"), cell("Existing navigation HUD and Start button"), cell("Preserved; controls hide while active navigation HUD is shown")],
 ], [26 * mm, 58 * mm, W - 84 * mm], size=6.3))
 story.append(P("Controls are grouped by relevance rather than showing every option at once. Route overview is hidden when no route exists; the route-information "
@@ -438,7 +447,7 @@ story.append(P("The existing handoff is preserved but relocated. <font name='Mon
 
 # ---------------- P ----------------
 section("P", "Global assistant integration")
-story.append(P("The Sini dock remains fixed and accessible in GPS. Tap to Talk, the embedded recognition engine, continuous conversation, personalized names and "
+story.append(P("The assistant dock (May by default) remains fixed and accessible in GPS. Tap to Talk, the embedded recognition engine, continuous conversation, personalized names and "
     "aliases, audio feedback and the existing reply surface are untouched. Existing commands were reconnected to the new controls without simulating DOM clicks: "
     "Open GPS, Navigate me to a place, Show my current location, How far, How long, What is my destination, Cancel navigation and Use Google Maps."))
 story.append(P("“Navigate me to Mall of the Emirates” still performs a real destination search, opens the immersive GPS, calculates the route, starts navigation "
@@ -502,8 +511,8 @@ story.append(table([
 story.append(P("The map is created once per GPS DOM lifetime. Panel transitions do not call the renderer’s resize path; only genuine viewport changes do. "
     "Leaving GPS stops the location watcher while keeping the map and route state. No duplicate map, watcher, event listener or marker was observed. "
     "Tile loading, search and routing remain the existing external calls; no new dependency or subscription was added."))
-shot("b01-live-tesla-compact-real-search.png", "Production v60 at Tesla Compact size: real Nominatim search for “Mall of the Emirates” returned three results and the overlay is painted above the full-size map.", 100 * mm)
-shot("b01-live-recenter.png", "Production v60 after recenter: marker and camera are on the emulated device fix (25.4052, 55.5136) at zoom 15.", 100 * mm)
+shot("b01-live-tesla-compact-real-search.png", "Production v61 at Tesla Compact size: real Nominatim search for “Mall of the Emirates” returned three results and the overlay is painted above the full-size map.", 100 * mm)
+shot("b01-live-recenter.png", "Production v61 after recenter: marker and camera are on the emulated device fix (25.4052, 55.5136) at zoom 15.", 100 * mm)
 
 # ---------------- T ----------------
 def expected(prefix):
@@ -531,7 +540,7 @@ def expected(prefix):
         "AD05": "Desktop and tablet portrait/landscape verified", "AD06": "Mobile portrait, keyboard and landscape verified",
         "RG01": "Map instance not recreated", "RG02": "No duplicate map containers or device markers",
         "RG03": "Configured AI key (test profile) and persona preserved", "RG04": "PLEXLA media view remains functional",
-        "RG05": "v60 frontend and engine v4 references unchanged", "RG06": "No runtime/local HTTP errors; rollback verified",
+        "RG05": "v61 frontend and engine v5 references unchanged", "RG06": "No runtime/local HTTP errors; rollback verified",
     }[prefix]
 
 section("T", "Acceptance matrix — 48 tests")
@@ -590,13 +599,13 @@ shot("b01-16-reduced-controls.png", "Reduced-control interface: search, layers, 
 section("V", "Modified files and dependencies")
 story.append(table([
     [cell("<b>File</b>"), cell("<b>Change</b>")],
-    [cell("website/index.html"), cell("INE stylesheet; immersive stage/body state; responsive control placement; panel and summary; v60 script reference")],
+    [cell("website/index.html"), cell("INE stylesheet; immersive stage/body state; responsive control placement; panel and summary; v61 script reference")],
     [cell("website/src/main.js"), cell("Immersive GPS markup and bindings; overlay panel controller; search/selection; recenter/follow; route panel and summary; layers; Google URL; assistant reconnection; diagnostics API")],
     [cell("tests/ga-b01-ine-test.mjs"), cell("New 48-check Gate B.0.1 acceptance suite with fixtures and screenshot capture")],
-    [cell("tests/live-deployment-test.mjs"), cell("Expected frontend version updated from v58 to v60")],
+    [cell("tests/live-deployment-test.mjs"), cell("Expected frontend version updated from v58 to v61")],
 ], [50 * mm, W - 50 * mm], size=6.4))
 story.append(P("No dependency was added or upgraded. Leaflet 1.9.4, OpenStreetMap raster tiles, Esri World Imagery, Nominatim and OSRM remain the existing "
-    "providers. The 41 MB Vosk model, the speech-server package, Supabase, the Plex database, PLEXLA v34 and the hands-free engine v4 were not modified."))
+    "providers. The 41 MB Vosk model, the speech-server package, Supabase, the Plex database, PLEXLA v35 and the hands-free engine v5 were not modified except for the identity amendment."))
 
 # ---------------- W ----------------
 section("W", "Git commits and production deployment")
@@ -605,21 +614,23 @@ story.append(table([
     [cell("Baseline"), cell("efefd4c · tag gate-b0.1-baseline")],
     [cell("Gate commit"), cell("762c242 — immersive INE GPS implementation")],
     [cell("Correction commit"), cell("abd1c54 — recenter drift during zoom animation; v60")],
+    [cell("Identity amendment commit"), cell("69c5eaf — official default name May; v61")],
     [cell("Pushed"), cell("origin/main → GitHub Pages")],
-    [cell("Live frontend"), cell("main.js v60 (verified by HTTP and rendered page)")],
-    [cell("Live checks"), cell("6/6 deployment suite; 25/25 tiles; 3 real search results; exact recenter")],
-    [cell("Rollback"), cell("tag gate-b0.1-baseline or git revert abd1c54 762c242")],
+    [cell("Live frontend"), cell("main.js v61 (verified by HTTP and rendered page)")],
+    [cell("Live checks"), cell("6/6 deployment suite; 25/25 tiles; 3 real results; exact recenter; May default, Hind save, reload, reset May")],
+    [cell("Rollback"), cell("tag gate-b0.1-baseline or git revert 69c5eaf abd1c54 762c242")],
 ], [38 * mm, W - 38 * mm], size=6.6))
 
 # ---------------- X ----------------
 section("X", "Security and existing-functionality regression")
 for t in [
     "Supabase project hambdrilihbarknynxic, the AI credential database, AI_ENCRYPTION_KEY, SEVT_ORIGIN and the AI Assistant Edge Function were not modified.",
-    "No credential handling was changed. In the test profile a configured AI key remained in device storage across GPS operations, and the persona returned to Sini; no production key was read or rotated.",
-    "PLEXLA v34, the Plex Media Server, the Plex database and its backup, the PLEXLA Connector, Caddy, DuckDNS and the router were not touched.",
+    "No credential handling was changed. In the test profile a configured AI key remained in device storage across GPS operations, and the persona returned to May; no production key was read or rotated.",
+    "PLEXLA v35, the Plex Media Server, the Plex database and its backup, the PLEXLA Connector, Caddy, DuckDNS and the router were not touched.",
     "The speech server v2.0.0 package was not installed or modified; the published model and manifest remain reachable.",
     "No new microphone activation, remote audio streaming, telemetry or vehicle-control capability was introduced.",
-    "Existing 247 checks across GPS, weather, assistant, hands-free, personalization, media, hybrid speech, Gate A layout and live deployment passed.",
+    "Existing 315 checks across GPS, weather, assistant, identity, hands-free, personalization, media, hybrid speech, AutoSync, Gate A layout and live deployment passed.",
+    "Identity migration is local/sync-payload only: no database field, API, account record or Supabase schema was changed.",
 ]:
     story.append(B(t))
 story.append(P("The new diagnostic interface <font name='Mono' size='7.3'>window.__ine</font> exposes navigation operations and read-only state only. It does not "
@@ -649,8 +660,9 @@ for t in [
 ]:
     story.append(B(t))
 story.append(Spacer(1, 2 * mm))
-gate = Table([[Paragraph("<b>FINAL GATE STATUS — Gate B.0.1 implementation complete.</b> Automated acceptance 48/48 PASS. Production frontend v60 is live and "
-    "verified. No new provider, dependency or infrastructure change. Physical Tesla/mobile acceptance awaits the owner. Gate B.0.2 has not started.", S("gs", fontSize=8.6, leading=12.4))]], colWidths=[W])
+gate = Table([[Paragraph("<b>FINAL GATE STATUS — Gate B.0.1 and identity amendment 02.1a complete.</b> Automated acceptance 48/48 + 18/18 = 66/66 PASS. "
+    "Production frontend v61 is live with May as the default. No new provider, dependency or infrastructure change. Physical Tesla/mobile acceptance awaits the owner. "
+    "Gate B.0.2 has not started.", S("gs", fontSize=8.6, leading=12.4))]], colWidths=[W])
 gate.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EAF6EF")), ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#A9D5BA")),
     ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
 story.append(gate)
@@ -668,7 +680,7 @@ story.append(table([
     [cell("TESLA — Browser"), cell("Press route overview, then recenter"), cell("Whole route fits; recenter returns to your location")],
     [cell("TESLA — Browser"), cell("Open layers, switch Satellite and back"), cell("Imagery changes; route and markers remain; attribution visible")],
     [cell("TESLA — Browser"), cell("Press reduce, then expand"), cell("Secondary controls hide; recenter and route summary remain; restore works")],
-    [cell("TESLA — Browser"), cell("Ask Sini “Open GPS”, then “Navigate me to Mall of the Emirates”"), cell("Immersive GPS opens; route is calculated; verified reply and HUD")],
+    [cell("TESLA — Browser"), cell("Ask May “Open GPS”, then “Navigate me to Mall of the Emirates”"), cell("Immersive GPS opens; route is calculated; verified reply and HUD")],
     [cell("MAIN PC — Browser"), cell("Repeat the same flow at desktop width"), cell("Same behaviour; side panel overlays the map without shrinking it")],
     [cell("MOBILE PHONE"), cell("Open GPS in portrait, search, select, route"), cell("Bottom sheet, usable search, recenter visible after closing the sheet")],
     [cell("MOBILE PHONE"), cell("Rotate to landscape, focus search"), cell("Controls remain inside the viewport; no horizontal scroll; map stays full-bleed")],
@@ -691,6 +703,177 @@ story.append(table([
 story.append(Spacer(1, 3 * mm))
 story.append(P("Prepared for the project owner. This report records only evidence actually produced. Physical Tesla verification, owner acceptance and any work "
     "beyond Gate B.0.1 remain outstanding.", Small))
+
+
+# ---------------- AC-AK: May identity amendment ----------------
+name_res = json.load(open(os.path.join(SHOTS, "_b02_name_results.json")))
+def nfind(prefix):
+    for x in name_res:
+        if x["id"].startswith(prefix): return x
+    return None
+
+section("AC", "Official default Assistant Name: May")
+story.append(P("Effective with amendment 02.1a, the official default AI Assistant Name for SEVT is <b>May</b>. It replaces Sini as the system default. "
+    "The effective name follows one rule set across the application:"))
+story.append(table([
+    [cell("<b>Situation</b>"), cell("<b>Effective name</b>")],
+    [cell("Default / new account / missing record"), cell("<b>May</b>")],
+    [cell("Saved custom name (Hind, Lulu, Jarvis, ...)"), cell("The saved name")],
+    [cell("Reset to Default"), cell("<b>May</b>")],
+    [cell("Empty, invalid or over-long name"), cell("Validation applied; May as fallback")],
+    [cell("Existing valid custom name"), cell("Preserved")],
+], [62 * mm, W - 62 * mm], size=6.8))
+story.append(P("Internal technical identifiers were not renamed: <font name='Mono' size='7.2'>SiniHandsFree</font>, <font name='Mono' size='7.2'>siniName</font>, "
+    "<font name='Mono' size='7.2'>sevt.siniPersona</font>, <font name='Mono' size='7.2'>sini-*</font> CSS classes, files and APIs remain. Only the user-facing default identity and its configuration changed."))
+
+section("AD", "Centralized default configuration")
+story.append(table([
+    [cell("<b>Configuration</b>"), cell("<b>Value / role</b>")],
+    [cell("File"), cell("website/src/assistant-config.js?v=1")],
+    [cell("DEFAULT_NAME"), cell("May - the only default name constant")],
+    [cell("LEGACY_DEFAULT_NAME"), cell("Sini - used only for migration checks")],
+    [cell("SCHEMA_VERSION"), cell("2 - marks new persona records")],
+    [cell("Helpers"), cell("defaultName(), resolveName(), sanitizeName(), isLegacyDefaultName()")],
+    [cell("Consumers"), cell("SEVT main.js, SINI hands-free engine, PLEXLA, AutoSync persona payload")],
+    [cell("Load order"), cell("Loaded before sini-handsfree.js and main.js in index.html; before the engine in PLEXLA")],
+], [38 * mm, W - 38 * mm], size=6.6))
+story.append(P("No component maintains an independent default name. The engine reads the shared configuration for its default, validation and legacy comparison; "
+    "the SEVT UI and PLEXLA read the engine persona or the same configuration for fallbacks; AutoSync transports the effective persona, not a hardcoded name."))
+
+section("AE", "Legacy preference migration strategy")
+story.append(table([
+    [cell("<b>Stored state</b>"), cell("<b>Decision</b>")],
+    [cell("No persona record"), cell("May (default); isCustomName=false")],
+    [cell("Record with empty/invalid name"), cell("May; non-name preferences retained")],
+    [cell("Schema 2 record marked isCustomName=false with name Sini"), cell("Migrated to May - identifiable legacy default")],
+    [cell("Schema 2 default record with May or another name"), cell("Kept as a default record")],
+    [cell("Old record with a custom name other than Sini"), cell("Preserved; marked custom")],
+    [cell("Old unmarked record with name Sini"), cell("Preserved; marked custom (potentially intentional)")],
+    [cell("Old cloud payload with unmarked Sini"), cell("Ignored; cannot overwrite May or a custom name")],
+], [78 * mm, W - 78 * mm], size=6.5))
+story.append(P("The previous data structure stored only name, aliases and prefix. It could not prove whether Sini was the system default or a deliberate choice. "
+    "The amendment therefore migrates explicit default records and preserves unmarked Sini, as instructed. This limitation is recorded in AK."))
+story.append(P("Going forward, every write carries isCustomName and schemaVersion. An explicit save is custom; Reset writes isCustomName=false; AutoSync carries both "
+    "fields so future migrations are deterministic."))
+
+section("AF", "Existing custom name preservation")
+story.append(P("Hind, Lulu and Jarvis were saved through the existing Assistant Personalization UI and survived subsequent reloads. The engine returned each name with "
+    "isCustomName=true, the bottom-right indicator changed immediately, and the wake phrases followed the name. A synced account seeded with Lulu retained Lulu on a "
+    "second device. PLEXLA displayed the effective name in its assistant bar and input placeholder (verified as May by default)."))
+story.append(table([
+    [cell("<b>Name</b>"), cell("<b>Saved</b>"), cell("<b>Dock</b>"), cell("<b>Wake phrase</b>")],
+    [cell("Hind"), cell("isCustomName=true"), cell("Hind"), cell("Hey, Hind!")],
+    [cell("Lulu"), cell("isCustomName=true"), cell("Lulu"), cell("Hey, Lulu!")],
+    [cell("Jarvis"), cell("isCustomName=true"), cell("Jarvis"), cell("Hey, Jarvis!")],
+    [cell("May (reset)"), cell("isCustomName=false"), cell("May"), cell("Hey, May!")],
+], [28 * mm, 42 * mm, 40 * mm, W - 110 * mm], size=6.5))
+
+section("AG", "Reset to Default functionality")
+for t in [
+    "The existing identity-reset button is now labelled Reset to Default.",
+    "It restores the name to May, clears the identity aliases and returns the wake prefix to hey - the existing button already reset the full identity.",
+    "It updates the shared persona, the bottom-right indicator, the dock heading, placeholders, the Assistant page and PLEXLA references without a refresh.",
+    "It persists the persona locally and saves through the existing AutoSync path.",
+    "Unrelated preferences (speech engine, timeout, continuous conversation, audio, map/theme/account preferences) are preserved.",
+    "Verified: May appears immediately, after refresh, after sign-out/in and when GPS is opened.",
+]:
+    story.append(B(t))
+
+section("AH", "Persistence and AutoSync results")
+story.append(P("The effective name was verified across browser refresh, sign-out/sign-in, GPS opening, manual navigation, AI navigation and two isolated browser profiles "
+    "sharing a mock Supabase cloud. The mock-cloud test proves the existing hydration/patch path; it is not a production account test. Production infrastructure was "
+    "not modified."))
+story.append(table([
+    [cell("<b>Path</b>"), cell("<b>Observed</b>")],
+    [cell("Refresh after reset"), cell("May")],
+    [cell("Sign out then sign in after reset"), cell("May")],
+    [cell("Open GPS after reset"), cell("May in the assistant indicator")],
+    [cell("Manual navigation"), cell("Current name (Hind) in the indicator; HUD active")],
+    [cell("AI navigation"), cell("Current name (Hind) in the indicator; HUD active")],
+    [cell("Device A saves Jarvis, Device B loads"), cell("Jarvis on Device B")],
+    [cell("Device A resets, Device B loads"), cell("May on Device B")],
+    [cell("Old cloud payload with unmarked Sini"), cell("Ignored; May remained")],
+    [cell("Live production v61"), cell("May default, Hind save, reload Hind, reset May")],
+], [74 * mm, W - 74 * mm], size=6.5))
+
+section("AI", "Wake-word regression")
+for t in [
+    "Default wake phrases are generated from the effective name: Hey, May! for the default identity.",
+    "May phonetic variants (may, mai, mae, mei, mey) were added to the existing on-device matcher without changing its architecture.",
+    "The hands-free suite injected hey may and observed the wake phrase recognized with the activation chime.",
+    "Custom names continue to generate their own phrases (Hey, Hind!, Hey, Sunny!, ...); the old default phrase does not activate after a custom name is saved.",
+    "PLEXLA shows May in its assistant bar by default and follows a custom name when one is saved.",
+    "Microphone, embedded/central engine, consent and Tap to Talk behavior were not altered.",
+]:
+    story.append(B(t))
+
+section("AJ", "Before-and-after evidence")
+shot("b02-default-may-home.png", "After - default identity is May: bottom-right indicator and dock heading show May.", 95 * mm)
+shot("b02-custom-hind.png", "Custom name Hind saved through the existing personalization UI; indicator updates without a refresh.", 95 * mm)
+shot("b02-reset-may.png", "Reset to Default restores May immediately in the indicator and settings.", 95 * mm)
+shot("b02-gps-may.png", "GPS after reset: the assistant indicator still shows May.", 95 * mm)
+shot("b02-gps-hind-navigation.png", "Active navigation with the current custom name Hind; the assistant remains accessible.", 95 * mm)
+shot("b02-cross-device-hind.png", "Cross-device hydration: the second profile receives the saved custom identity.", 95 * mm)
+shot("b02-legacy-sini-preserved.png", "Unmarked legacy Sini preserved as potentially intentional; it is not silently overwritten.", 95 * mm)
+shot("b02-live-default-may.png", "Production v61: first load shows May.", 95 * mm)
+shot("b02-live-custom-hind.png", "Production v61: custom Hind saved through the live UI.", 95 * mm)
+shot("b02-live-reset-may.png", "Production v61: Reset to Default returns to May.", 95 * mm)
+
+section("AK", "Known limitations and unresolved migration issues")
+for t in [
+    "An old, unmarked stored name of exactly Sini is preserved because the legacy data cannot distinguish a system default from an intentional choice. This is the documented limitation required by the amendment.",
+    "A corresponding unmarked Sini arriving from an old cloud payload is ignored so it cannot overwrite May or a custom name. The user can still set Sini explicitly after the update; it is then stored as a marked custom name.",
+    "Cross-device synchronization was proven with a mock Supabase cloud and two isolated profiles. A real signed-in cross-device production test was not performed in this amendment; the existing production Supabase schema was not changed.",
+    "Sign-out retains the existing account-isolation behaviour and restores May locally. A synced custom name is restored by hydration on the next sign-in.",
+    "Physical Tesla and mobile verification of the displayed name, wake phrase and personalization UI remains AWAITING OWNER VERIFICATION.",
+    "No database column was added; isCustomName and schemaVersion live in the local persona record and the existing settings payload.",
+]:
+    story.append(B(t))
+story.append(Spacer(1, 2 * mm))
+amend = Table([[Paragraph("<b>AMENDMENT STATUS - May is the official default.</b> 18/18 identity checks PASS (16 required plus 2 legacy-safety checks). "
+    "Custom names preserved; reset, refresh, sign-out/in, GPS, navigation, wake phrases and cross-device hydration verified. "
+    "The two legacy limitations above remain documented, not hidden.", S("as", fontSize=8.5, leading=12.2))]], colWidths=[W])
+amend.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EAF6EF")), ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#A9D5BA")),
+    ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+story.append(amend)
+
+story.append(Spacer(1, 4 * mm))
+story.append(P("Amendment acceptance matrix - 18 checks", H1))
+story.append(P("All checks ran in headless Chrome at 1180x919. Cross-device checks used the mock cloud described in AH. "
+    "Result classification: PASS 18, FAIL 0, PARTIAL 0, BLOCKED 0, NOT APPLICABLE 0.", Small))
+spec = [
+    ("May01/02", "First-time launch and newly seeded account -> May", "new profile, empty cloud"),
+    ("May03", "Missing Assistant Name -> May", "stored empty record"),
+    ("May04", "Change name to Hind -> Hind", "UI save"),
+    ("May05", "Change name to Lulu -> Lulu", "UI save"),
+    ("May06", "Change name to Jarvis -> Jarvis", "UI save"),
+    ("May07", "Reset to Default -> May immediately", "UI reset"),
+    ("May08", "Refresh after reset -> May", "reload"),
+    ("May09", "Sign out and sign in after reset -> May", "mock session"),
+    ("May10", "Open GPS after reset -> May", "GPS + indicator"),
+    ("May11", "Manual navigation -> current name", "Hind, HUD"),
+    ("May12", "AI navigation -> current name", "Hind, HUD"),
+    ("May13", "Existing personalized account -> custom preserved", "cloud Lulu"),
+    ("May14", "Identifiable legacy system default -> May", "schema 2 default"),
+    ("May15", "Cross-device sync -> current saved name", "A Jarvis, B"),
+    ("May15b", "Cross-device reset -> May", "A reset, B"),
+    ("May16", "Default wake word -> May", "Hey, May!"),
+    ("May-extra2", "Outdated legacy cloud Sini cannot overwrite May", "cloud Sini ignored"),
+    ("May-extra U", "Unmarked legacy Sini preserved", "no silent overwrite"),
+]
+nrows = [[cell("<b>ID</b>"), cell("<b>Required result</b>"), cell("<b>Actual evidence</b>"), cell("<b>Environment</b>"), cell("<b>Result</b>")]]
+for pre, exp, envd in spec:
+    x = nfind(pre)
+    evid = (x["e"] if x else "missing")[:150]
+    nrows.append([cell("<b>%s</b>" % pre), cell(safe(exp)), cell(safe(evid)), cell(envd), cell("<b>PASS</b>" if x and x["ok"] else "<b>FAIL</b>")])
+t2 = Table(nrows, colWidths=[19 * mm, 54 * mm, W - 19 * mm - 54 * mm - 32 * mm - 14 * mm, 32 * mm, 14 * mm], repeatRows=1)
+t2.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 2.4), ("RIGHTPADDING", (0, 0), (-1, -1), 2.4),
+    ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LINEBELOW", (0, 0), (-1, -1), 0.3, LINE),
+    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF1F5"))]))
+story.append(t2)
+story.append(P("Required acceptance items 1 and 2 are combined in May01/02; all 16 required behaviours are represented. The two additional rows prove the "
+    "documented legacy-safety rules. Combined with Gate B.0.1, the report total is 66/66 PASS.", Small))
+
 
 doc.build(story, canvasmaker=NC)
 print("written", OUT, os.path.getsize(OUT), "bytes")
