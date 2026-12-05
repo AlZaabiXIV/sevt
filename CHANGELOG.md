@@ -2,6 +2,16 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.1 — Gate B.0.1 — Immersive Navigation Experience
+
+- GPS is now a full-viewport immersive map: the SEVT header and tab strip are removed while GPS is open, replaced by floating Back/Home, search, recenter, layers, zoom, route overview and reduce controls.
+- Search results, destination details, route information and map layers use one sliding overlay panel that never resizes or recreates the Leaflet map.
+- Functional recenter with follow/free-explore state, device marker with accuracy circle, and a 520 ms post-animation correction (fixes live drift during zoom).
+- Real OSRM route metadata, compact route summary, route overview, Google Maps handoff and assistant navigation commands preserved; personalized wake names untouched.
+- Verified 48/48 Gate B.0.1 checks, 247/247 existing regression checks and 6/6 live deployment checks; live real Nominatim search returned 3 results.
+- Frontend `main.js?v=60`; PLEXLA v34 and hands-free engine v4 unchanged. No database, credential, Plex, Caddy, DuckDNS or router changes.
+- Physical Tesla/mobile acceptance remains with the owner; Gate B.0.2 not started.
+
 ## Revision 01.9 — Gate A.0.3-R3 — AI Assistant & AutoSync Production
 
 - Reviewed secure AI credential backend; added provider-change guard (new key required) and encryption-configuration failure handling.
