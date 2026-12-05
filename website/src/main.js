@@ -2819,7 +2819,7 @@
     try {
       ineWatchId = navigator.geolocation.watchPosition(function (pos) {
         ineSetPos({ lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy, source: "current" });
-        if (INE.follow === "FOLLOW_CURRENT_LOCATION" && !navActive && navMap) {
+        if (INE.follow === "FOLLOW_CURRENT_LOCATION" && !navActive && navMap && !navMap._animatingZoom) {
           navMap.panTo([pos.coords.latitude, pos.coords.longitude], { animate: true, duration: 0.6 });
         }
       }, function () {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
@@ -2836,9 +2836,20 @@
     return siniGetLocation({ forceFresh: true, highAccuracy: true, maxAge: 60 * 1000, timeout: 15000 })
       .then(function (loc) {
         ineSetPos(loc);
-        navMap.setView([loc.lat, loc.lon], Math.max(navMap.getZoom(), 15), { animate: true });
+        var z = Math.max(navMap.getZoom(), 15);
+        navMap.setView([loc.lat, loc.lon], z, { animate: true });
         INE.follow = "FOLLOW_CURRENT_LOCATION";
         ineStartWatch();
+        // Guarantee an exact final fix even if a location update arrived mid-zoom.
+        setTimeout(function () {
+          if (!navMap || INE.follow !== "FOLLOW_CURRENT_LOCATION") return;
+          try {
+            var c = navMap.getCenter();
+            if (Math.abs(c.lat - loc.lat) > 0.00002 || Math.abs(c.lng - loc.lon) > 0.00002) {
+              navMap.setView([loc.lat, loc.lon], navMap.getZoom(), { animate: false });
+            }
+          } catch (e) {}
+        }, 520);
         var last = loc.source === "last-known";
         toast(last ? "Centered on your last known location" : "Centered on your current location");
         ineStatus(last ? "Centered on your last known location." : "Centered on your current location.");
