@@ -300,12 +300,16 @@
   /* ---------- Tabs / routing ---------- */
   function switchView(name) {
     if (name === "youtube") { openYoutubeNormal(); return; }
+    var leavingNav = state.view === "navigate" && name !== "navigate";
     state.view = name;
     if (name !== "car" && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (name !== "home" && gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
+    if (leavingNav) { try { ineStopWatch(); } catch (e) {} }
+    document.body.classList.toggle("ine-immersive", name === "navigate");
     $$(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-view") === name); });
     $$(".view").forEach(function (v) { v.hidden = v.id !== "view-" + name; });
     renderView(name);
+    if (name === "navigate") setTimeout(function () { if (navMap) { try { navMap.invalidateSize(); } catch (e) {} } try { updateIneChrome(); } catch (e) {} }, 60);
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
   var fsBtn = $("#fsBtn");
@@ -2064,7 +2068,11 @@
       var dest = list[0];
       if (want === "search") {
         switchView("navigate");
-        return siniMapReady().then(function () { setDest(dest.lat, dest.lon, dest.name); return siniSay("I found " + dest.name + " and placed it on the map. Say \u201cnavigate\u201d if you want a route.", botEl, cb); });
+        return siniMapReady().then(function () {
+          setDest(dest.lat, dest.lon, dest.name, dest.display);
+          ineOpenPanel("DESTINATION");
+          return siniSay("I found " + dest.name + " and placed it on the map. Say \u201cnavigate\u201d if you want a route.", botEl, cb);
+        });
       }
       var originP = opts.origin ? Promise.resolve(opts.origin) : siniGetLocation({ forceFresh: true, highAccuracy: true, maxAge: 60 * 1000, timeout: 15000 });
       return originP.then(function (origin) {
@@ -2113,11 +2121,21 @@
     }
     if (intent.type === "cancel") {
       exitNavMode();
+      clearRoute();
+      navSummary = null; navReady = false;
+      if (INE.panel === "ROUTE") ineClosePanel();
+      updateIneChrome();
       siniNavPendingClear();
       return siniSay("Navigation canceled.", botEl, cb);
     }
     if (intent.type === "current") {
+      switchView("navigate");
       return siniGetLocation({}).then(function (loc) {
+        ineSetPos(loc);
+        if (navMap) navMap.setView([loc.lat, loc.lon], Math.max(navMap.getZoom(), 15), { animate: true });
+        INE.follow = "FOLLOW_CURRENT_LOCATION";
+        ineStartWatch();
+        updateIneChrome();
         return siniReversePlace(loc).then(function (place) {
           return siniSay("You're near " + (place || "your current position") + " (" + loc.lat.toFixed(4) + ", " + loc.lon.toFixed(4) + ").", botEl, cb);
         });
@@ -2249,44 +2267,157 @@
 
   /* ---------- Navigate (OpenStreetMap + Google Maps handoff) ---------- */
   var navMap = null, navMarker = null, navOriginMarker = null, navRouteLine = null;
-  var navOrigin = null, navDest = null, navDestName = "";
+  var navOrigin = null, navDest = null, navDestName = "", navDestDisplay = "";
   var mapLayer = localStorage.getItem("sevt.mapLayer") || "standard";
   var standardLayer = null, satelliteLayer = null;
   var navSteps = [], navStepIndex = 0, navActive = false, navReady = false;
   var navUserMarker = null, navPosWatch = null, navFollow = true, navMuted = false, navRouteCoords = [];
   var navRecalcAt = 0;
+  /* INE state: panels, camera following, reduced controls, request generations. */
+  var INE = {
+    panel: "CLOSED", follow: "FREE_EXPLORE", reduced: false,
+    results: [], sel: null, pos: null, searchSeq: 0, routeSeq: 0, panelSeq: 0, built: false, lastQuery: ""
+  };
+  var inePosMarker = null, ineAccuracyCircle = null, ineWatchId = null, ineStatusTimer = null;
+  var INE_ICONS = {
+    back: '<path d="M15 18l-6-6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    locate: '<circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    minus: '<path d="M5 12h14"/>',
+    route: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H14a4 4 0 0 0 0-8H9a3.4 3.4 0 0 1 0-6.8h6.6"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    fit: '<path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/>',
+    shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+    expand: '<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>'
+  };
+  function ineSvg(name) {
+    var paths = INE_ICONS[name] || "";
+    return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + paths + "</svg>";
+  }
 
   function renderNavigate() {
     var c = $("#view-navigate");
+    if (INE.built && navMap && c.querySelector("#mapCanvas")) {
+      try { navMap.invalidateSize(); } catch (e) {}
+      updateIneChrome();
+      return;
+    }
     c.innerHTML =
-      '<div class="nav-top">' +
-      '<div class="head"><h1>GPS</h1><span class="sub">OpenStreetMap inside SEVT</span></div>' +
-      '<div class="nav-bar"><input class="input" id="mapQuery" placeholder="Search a place or address…">' +
-      '<button class="btn primary" id="mapGo">Search</button>' +
-      '<button class="btn" id="mapRoute">Route from here</button>' +
-      '<button class="btn" id="mapSat">Satellite</button>' +
-      '<button class="btn" id="mapGoogle">Use Google Map</button></div>' +
-      '</div>' +
-      '<div class="map-wrap"><div id="mapCanvas"></div>' +
-      '<button class="map-start" id="mapStart" hidden>Start Navigation</button>' +
-      '<div class="nav-hud" id="navHud" hidden>' +
-        '<div class="hud-turn" id="hudTurn">\u2191</div>' +
-        '<div class="hud-info"><div class="hud-instr" id="hudInstr">\u2014</div><div class="hud-sub"><span id="hudDist"></span><span id="hudRemain"></span></div></div>' +
-        '<button class="hud-btn" id="hudMute" title="Mute voice">\ud83d\udd0a</button>' +
-        '<button class="hud-btn" id="hudExit" title="Exit navigation">\u00d7</button>' +
-      '</div></div>';
+      '<div class="ine-gps" id="ineGps">' +
+        '<div class="ine-map" id="mapCanvas"></div>' +
+        '<div class="ine-overlays">' +
+          '<div class="ine-top-left">' +
+            '<button class="ine-btn" id="ineBack" aria-label="Back to Home" title="Back to Home">' + ineSvg("back") + '</button>' +
+            '<div class="ine-search">' +
+              '<span class="ine-search-ico">' + ineSvg("search") + '</span>' +
+              '<input class="ine-search-input" id="mapQuery" placeholder="Search a place or address…" aria-label="Search a place or address" autocomplete="off">' +
+              '<button class="ine-search-clear" id="ineSearchClear" aria-label="Clear search" title="Clear search" hidden>\u00d7</button>' +
+              '<button class="ine-search-go" id="mapGo" aria-label="Search">Search</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ine-top-right">' +
+            '<button class="ine-btn" id="mapGoogle" aria-label="Use Google Maps" title="Use Google Maps">' + ineSvg("external") + '</button>' +
+          '</div>' +
+          '<div class="ine-right">' +
+            '<button class="ine-btn" id="ineRecenter" aria-label="Recenter on current location" title="Recenter on current location">' + ineSvg("locate") + '</button>' +
+            '<button class="ine-btn" id="ineRouteBtn" aria-label="Route information" title="Route information" hidden>' + ineSvg("route") + '</button>' +
+            '<button class="ine-btn ine-layers-btn" id="ineLayers" aria-label="Map layers" title="Map layers">' + ineSvg("layers") + '</button>' +
+            '<div class="ine-zoom">' +
+              '<button id="ineZoomIn" aria-label="Zoom in" title="Zoom in">+</button>' +
+              '<button id="ineZoomOut" aria-label="Zoom out" title="Zoom out">\u2212</button>' +
+            '</div>' +
+            '<button class="ine-btn ine-overview-btn" id="ineOverview" aria-label="Route overview" title="Route overview" hidden>' + ineSvg("fit") + '</button>' +
+            '<button class="ine-btn" id="ineReduce" aria-label="Hide controls" title="Hide controls">' + ineSvg("shrink") + '</button>' +
+          '</div>' +
+          '<aside class="ine-panel" id="inePanel" hidden aria-live="polite">' +
+            '<div class="ine-panel-head"><div class="ine-panel-meta"><div class="ine-panel-kicker" id="inePanelKicker">Results</div><div class="ine-panel-title" id="inePanelTitle"></div></div>' +
+            '<button class="ine-panel-x" id="inePanelClose" aria-label="Close panel" title="Close panel">\u00d7</button></div>' +
+            '<div class="ine-panel-body" id="inePanelBody"></div>' +
+          '</aside>' +
+          '<div class="ine-status" id="ineStatus" role="status" aria-live="polite" hidden></div>' +
+          '<div class="ine-summary" id="ineSummary" hidden role="button" tabindex="0" aria-label="Open route information">' +
+            '<div class="ine-sum-ico">' + ineSvg("route") + '</div>' +
+            '<div class="ine-sum-main"><div class="ine-sum-name" id="ineSumName"></div><div class="ine-sum-meta" id="ineSumMeta"></div></div>' +
+            '<div class="ine-sum-more">\u203a</div>' +
+          '</div>' +
+          '<button class="map-start" id="mapStart" hidden>Start Navigation</button>' +
+          '<div class="nav-hud" id="navHud" hidden>' +
+            '<div class="hud-turn" id="hudTurn">\u2191</div>' +
+            '<div class="hud-info"><div class="hud-instr" id="hudInstr">\u2014</div><div class="hud-sub"><span id="hudDist"></span><span id="hudRemain"></span></div></div>' +
+            '<button class="hud-btn" id="hudMute" title="Mute voice">\ud83d\udd0a</button>' +
+            '<button class="hud-btn" id="hudExit" title="Exit navigation">\u00d7</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    INE.built = true;
     initNavMap();
-    $("#mapGo").addEventListener("click", function () { geocode($("#mapQuery").value); });
-    $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") geocode($("#mapQuery").value); });
-    $("#mapRoute").addEventListener("click", routeFromHere);
-    $("#mapSat").addEventListener("click", toggleMapLayer);
-    $("#mapSat").textContent = mapLayer === "satellite" ? "Standard" : "Satellite";
+    $("#ineBack").addEventListener("click", function () { switchView("home"); });
+    $("#mapGo").addEventListener("click", function () { ineSearch($("#mapQuery").value); });
+    $("#mapQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); ineSearch($("#mapQuery").value); } });
+    $("#mapQuery").addEventListener("input", function () {
+      var b = $("#ineSearchClear"); if (b) b.hidden = !this.value;
+    });
+    $("#ineSearchClear").addEventListener("click", function () {
+      var i = $("#mapQuery"); if (i) { i.value = ""; i.focus(); }
+      this.hidden = true;
+    });
     $("#mapGoogle").addEventListener("click", openInGoogle);
+    $("#ineRecenter").addEventListener("click", ineRecenter);
+    $("#ineRouteBtn").addEventListener("click", function () {
+      if (navSummary) ineOpenPanel("ROUTE");
+      else if (navDest) ineOpenPanel("DESTINATION");
+      else if (INE.results.length) ineOpenPanel("RESULTS");
+    });
+    $("#ineLayers").addEventListener("click", function () { ineOpenPanel("LAYERS"); });
+    $("#ineZoomIn").addEventListener("click", function () { ineZoom(1); });
+    $("#ineZoomOut").addEventListener("click", function () { ineZoom(-1); });
+    $("#ineOverview").addEventListener("click", ineFitRoute);
+    $("#ineReduce").addEventListener("click", ineToggleReduced);
+    $("#inePanelClose").addEventListener("click", ineClosePanel);
+    $("#inePanelBody").addEventListener("click", function (e) {
+      var el = e.target.closest("[data-ine]");
+      if (!el) return;
+      var action = el.getAttribute("data-ine");
+      if (action === "result") ineSelectResult(Number(el.getAttribute("data-idx")));
+      else if (action === "route") ineRouteFromHere();
+      else if (action === "show") ineShowOnMap();
+      else if (action === "google") openInGoogle();
+      else if (action === "overview") ineFitRoute();
+      else if (action === "start") startNavMode();
+      else if (action === "cancel-route") ineClearRoute();
+      else if (action === "layer") ineSetLayer(el.getAttribute("data-layer"));
+      else if (action === "close") ineClosePanel();
+      else if (action === "recenter") ineRecenter();
+    });
+    $("#ineSummary").addEventListener("click", function () { ineOpenPanel("ROUTE"); });
+    $("#ineSummary").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ineOpenPanel("ROUTE"); } });
     $("#mapStart").addEventListener("click", startNavMode);
     $("#hudExit").addEventListener("click", exitNavMode);
     $("#hudMute").addEventListener("click", toggleNavMute);
+    if (!INE.escapeBound) {
+      INE.escapeBound = true;
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && state.view === "navigate" && INE.panel !== "CLOSED") ineClosePanel();
+      });
+    }
+    try {
+      window.__ine = {
+        openGPS: function () { switchView("navigate"); },
+        getState: ineGetState, openPanel: ineOpenPanel, closePanel: ineClosePanel,
+        search: ineSearch, selectResult: ineSelectResult, route: ineRouteFromHere,
+        recenter: ineRecenter, fitRoute: ineFitRoute, setLayer: ineSetLayer,
+        zoom: ineZoom, toggleReduced: ineToggleReduced, clearRoute: ineClearRoute,
+        googleUrl: ineGoogleUrl
+      };
+    } catch (e) {}
+    updateIneChrome();
     if (location.hash.indexOf("#nav=") === 0) {
-      try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; geocode(d); } catch (e) {}
+      try { var d = decodeURIComponent(location.hash.slice(5)); $("#mapQuery").value = d; ineSearch(d); } catch (e) {}
     }
   }
 
@@ -2294,14 +2425,15 @@
     var wrap = $("#mapCanvas");
     if (!wrap) return;
     if (navMap) { try { navMap.remove(); } catch (e) {} navMap = null; }
-    navMarker = null; navOriginMarker = null; navRouteLine = null; navOrigin = null; navDest = null; navDestName = "";
+    navMarker = null; navOriginMarker = null; navRouteLine = null; navOrigin = null; navDest = null; navDestName = ""; navDestDisplay = "";
+    inePosMarker = null; ineAccuracyCircle = null; INE.pos = null; INE.sel = null; INE.results = []; INE.follow = "FREE_EXPLORE";
     navSummary = null;
     resetNavSession();
     if (!window.L) {
       wrap.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">Map library couldn\u2019t load. Check your connection and refresh.</div>';
       return;
     }
-    navMap = L.map(wrap, { zoomControl: true });
+    navMap = L.map(wrap, { zoomControl: false });
     standardLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap contributors"
@@ -2312,75 +2444,118 @@
     });
     if (mapLayer === "satellite") satelliteLayer.addTo(navMap); else standardLayer.addTo(navMap);
     navMap.setView([25.2048, 55.2708], 11);
-    navMap.on("click", function (e) { setDest(e.latlng.lat, e.latlng.lng, ""); });
+    navMap.on("click", function (e) {
+      if (INE.panel !== "CLOSED") { ineClosePanel(); return; }
+      setDest(e.latlng.lat, e.latlng.lng, "");
+      ineOpenPanel("DESTINATION");
+    });
+    navMap.on("dragstart", function () {
+      if (INE.follow === "FOLLOW_CURRENT_LOCATION") { INE.follow = "FREE_EXPLORE"; updateIneChrome(); }
+    });
+    navMap.on("zoomend", updateIneChrome);
   }
 
   function toggleMapLayer() {
-    if (!navMap) return;
-    mapLayer = mapLayer === "satellite" ? "standard" : "satellite";
+    ineSetLayer(mapLayer === "satellite" ? "standard" : "satellite");
+  }
+
+  function ineSetLayer(layer) {
+    if (!navMap || (layer !== "standard" && layer !== "satellite")) return mapLayer;
+    mapLayer = layer;
     try { localStorage.setItem("sevt.mapLayer", mapLayer); } catch (e) {}
     if (mapLayer === "satellite") {
       if (standardLayer) navMap.removeLayer(standardLayer);
-      if (satelliteLayer) satelliteLayer.addTo(navMap);
+      if (satelliteLayer && !navMap.hasLayer(satelliteLayer)) satelliteLayer.addTo(navMap);
     } else {
       if (satelliteLayer) navMap.removeLayer(satelliteLayer);
-      if (standardLayer) standardLayer.addTo(navMap);
+      if (standardLayer && !navMap.hasLayer(standardLayer)) standardLayer.addTo(navMap);
     }
-    var btn = $("#mapSat");
-    if (btn) btn.textContent = mapLayer === "satellite" ? "Standard" : "Satellite";
+    if (INE.panel === "LAYERS") renderInePanel("LAYERS");
+    updateIneChrome();
+    return mapLayer;
   }
 
   function geocode(q) {
     q = (q || "").trim();
-    if (!q) { toast("Enter a place or address"); return; }
-    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q=" + encodeURIComponent(q))
+    if (!q) { toast("Enter a place or address"); return Promise.resolve({ ok: false, error: "empty" }); }
+    return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q=" + encodeURIComponent(q))
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d || !d.length) { toast("No result found"); return; }
+        if (!d || !d.length) { toast("No result found"); return { ok: false, error: "not-found" }; }
         var r = d[0];
-        setDest(parseFloat(r.lat), parseFloat(r.lon), r.display_name || q);
+        setDest(parseFloat(r.lat), parseFloat(r.lon), r.display_name || q, r.display_name || "");
+        ineOpenPanel("DESTINATION");
+        return { ok: true };
       })
-      .catch(function () { toast("Search failed"); });
+      .catch(function () { toast("Search failed"); return { ok: false, error: "failed" }; });
   }
 
-  function setDest(lat, lon, name) {
-    if (!isFinite(lat) || !isFinite(lon)) return;
+  function setDest(lat, lon, name, display) {
+    if (!isFinite(lat) || !isFinite(lon)) return false;
     navDest = { lat: lat, lon: lon };
     navDestName = name || "";
+    navDestDisplay = display || "";
+    INE.sel = { lat: lat, lon: lon, name: navDestName, display: navDestDisplay };
     resetNavSession();
     clearRoute();
-    if (!navMap) return;
+    navSummary = null;
+    if (!navMap) return true;
     if (navMarker) { navMap.removeLayer(navMarker); navMarker = null; }
     var label = name || (lat.toFixed(5) + ", " + lon.toFixed(5));
     navMarker = L.marker([lat, lon]).addTo(navMap).bindPopup(label).openPopup();
     navMap.setView([lat, lon], Math.max(navMap.getZoom(), 14));
+    updateIneChrome();
+    return true;
   }
 
   function routeFromHere() {
-    if (!navDest) { toast("Pick a destination first (search or tap the map)"); return; }
-    if (!navigator.geolocation) { toast("Location unavailable"); return; }
+    if (!navDest) {
+      toast("Pick a destination first (search or tap the map)");
+      ineStatus("Pick a destination first \u2014 search for a place or tap the map.", true);
+      return Promise.resolve({ ok: false, error: "no-destination" });
+    }
     resetNavSession();
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      drawRoute({ lat: pos.coords.latitude, lon: pos.coords.longitude }, navDest);
-    }, function () { toast("Couldn\u2019t get your location"); }, { enableHighAccuracy: true, timeout: 15000 });
+    return siniGetLocation({ forceFresh: true, highAccuracy: true, maxAge: 60 * 1000, timeout: 15000 })
+      .then(function (loc) {
+        ineSetPos(loc);
+        return drawRoute({ lat: loc.lat, lon: loc.lon }, navDest, { panel: true });
+      })
+      .catch(function (e) {
+        var msg = e && e.code === "PERMISSION_DENIED"
+          ? "Location permission is blocked. Enable location for this site, or use Google Maps."
+          : "Couldn\u2019t get this device\u2019s location. Try again, or use Google Maps.";
+        toast(msg);
+        ineStatus(msg, true);
+        return { ok: false, error: msg };
+      });
   }
 
-  function drawRoute(a, b) {
+  function ineRouteFromHere() { return routeFromHere(); }
+
+  function drawRoute(a, b, opts) {
+    opts = opts || {};
     if (!navMap || !window.L) return Promise.resolve({ ok: false, error: "Map is not ready" });
+    var gen = ++INE.routeSeq;
     if (navRouteLine) navMap.removeLayer(navRouteLine);
     if (navOriginMarker) navMap.removeLayer(navOriginMarker);
-    navRouteLine = null; navOriginMarker = null;
+    navRouteLine = null; navOriginMarker = null; navRouteCoords = [];
     navOrigin = a;
-    navSummary = null;
+    navSummary = null; navReady = false;
+    updateIneChrome();
     var url = "https://router.project-osrm.org/route/v1/driving/" + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=full&geometries=geojson&steps=true";
     return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (d) {
+      if (gen !== INE.routeSeq) return { ok: false, stale: true };
       if (!d.routes || !d.routes.length) throw new Error("No route");
       var route = d.routes[0];
       var coords = route.geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
       navRouteCoords = coords;
       navRouteLine = L.polyline(coords, { color: "#f0a820", weight: 5, opacity: 0.9 }).addTo(navMap);
       navOriginMarker = L.marker([a.lat, a.lon]).addTo(navMap).bindPopup("Start");
-      navMap.fitBounds(L.latLngBounds(coords), { padding: [40, 40] });
+      var pad = { paddingTopLeft: [70, 80], paddingBottomRight: [70, 80] };
+      if (window.innerWidth > 640) pad.paddingTopLeft = [360, 90];
+      else pad.paddingBottomRight = [50, 300];
+      navMap.fitBounds(L.latLngBounds(coords), pad);
+      INE.follow = "ROUTE_OVERVIEW";
       navSteps = [];
       (route.legs || []).forEach(function (leg) {
         (leg.steps || []).forEach(function (st) { navSteps.push(st); });
@@ -2398,11 +2573,17 @@
       if (!navActive) { var st = $("#mapStart"); if (st) st.hidden = false; }
       else { var hd = $("#navHud"); if (hd) hd.hidden = false; }
       toast(navActive ? "Route updated" : "Route ready \u2014 tap Start");
+      if (opts.panel !== false) ineOpenPanel("ROUTE");
+      updateIneChrome();
       return { ok: true, distanceKm: navSummary.distanceKm, durationMin: navSummary.durationMin };
-    }).catch(function () {
+    }).catch(function (err) {
+      if (gen !== INE.routeSeq) return { ok: false, stale: true };
       navReady = false; navSummary = null;
       toast("Routing service unavailable");
-      return { ok: false, error: "Routing service unavailable" };
+      if (err && err.message === "No route") ineStatus("No driving route could be found to this destination.", true);
+      else ineStatus("Routing service unavailable. Try again, or use Google Maps.", true);
+      updateIneChrome();
+      return { ok: false, error: err && err.message === "No route" ? "No route" : "Routing service unavailable" };
     });
   }
 
@@ -2411,7 +2592,368 @@
       if (navRouteLine) navMap.removeLayer(navRouteLine);
       if (navOriginMarker) navMap.removeLayer(navOriginMarker);
     }
-    navRouteLine = null; navOriginMarker = null; navOrigin = null;
+    navRouteLine = null; navOriginMarker = null; navOrigin = null; navRouteCoords = [];
+  }
+
+  /* ---------- INE: overlays, search, location and camera ---------- */
+  function ineFmtKm(km) { return (km >= 10 ? Math.round(km) : Math.round(km * 10) / 10) + " km"; }
+  function ineFmtMin(min) { return Math.max(1, Math.round(min)) + " min"; }
+  function ineFmtClock(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+  }
+  function ineStatus(msg, isErr) {
+    var el = $("#ineStatus");
+    if (!el) { if (isErr) toast(msg); return; }
+    el.textContent = msg;
+    el.classList.toggle("err", !!isErr);
+    el.hidden = false;
+    clearTimeout(ineStatusTimer);
+    ineStatusTimer = setTimeout(function () { el.hidden = true; }, isErr ? 7000 : 4200);
+  }
+  function ineDestTitle() {
+    if (navDestName) return navDestName.split(",")[0];
+    if (navDest) return navDest.lat.toFixed(4) + ", " + navDest.lon.toFixed(4);
+    return "Dropped pin";
+  }
+
+  function ineOpenPanel(kind) {
+    var p = $("#inePanel");
+    if (!p || !kind) return;
+    INE.panel = kind;
+    INE.panelSeq++;
+    renderInePanel(kind);
+    p.hidden = false;
+    p.classList.remove("ine-closing");
+    try { p.style.animation = "none"; void p.offsetWidth; p.style.animation = ""; } catch (e) {}
+    updateIneChrome();
+  }
+
+  function ineClosePanel() {
+    var p = $("#inePanel");
+    var wasOpen = INE.panel !== "CLOSED";
+    INE.panel = "CLOSED";
+    try {
+      if (p && p.contains(document.activeElement)) {
+        var focusBack = $("#ineRouteBtn");
+        if (focusBack && !focusBack.hidden) focusBack.focus();
+        else { var q = $("#mapQuery"); if (q) q.focus(); }
+      }
+    } catch (e) {}
+    if (p && !p.hidden && wasOpen) {
+      p.classList.add("ine-closing");
+      var seq = ++INE.panelSeq;
+      setTimeout(function () {
+        if (seq !== INE.panelSeq) return;
+        p.hidden = true;
+        p.classList.remove("ine-closing");
+      }, 170);
+    } else if (p && wasOpen) {
+      p.hidden = true;
+    }
+    updateIneChrome();
+  }
+
+  function renderInePanel(kind) {
+    var kicker = $("#inePanelKicker"), title = $("#inePanelTitle"), body = $("#inePanelBody");
+    if (!body) return;
+    if (kind === "RESULTS") {
+      kicker.textContent = "Search results";
+      title.textContent = INE.lastQuery || ($("#mapQuery") && $("#mapQuery").value) || "Search";
+      if (!INE.results.length) {
+        body.innerHTML = '<div class="ine-muted">No places matched that search. Try a different name, landmark or address.</div>' +
+          '<div class="ine-actions"><button class="ine-action" data-ine="close">Close</button></div>';
+        return;
+      }
+      body.innerHTML = INE.results.map(function (r, i) {
+        return '<button class="ine-result" data-ine="result" data-idx="' + i + '">' +
+          '<span class="ine-result-name">' + esc(r.name) + '</span>' +
+          '<span class="ine-result-sub">' + esc(r.display || "") + '</span></button>';
+      }).join("");
+      return;
+    }
+    if (kind === "DESTINATION") {
+      kicker.textContent = "Destination";
+      title.textContent = ineDestTitle();
+      if (!navDest) {
+        body.innerHTML = '<div class="ine-muted">Search for a place, or tap anywhere on the map to drop a destination.</div>' +
+          '<div class="ine-actions"><button class="ine-action" data-ine="close">Close</button></div>';
+        return;
+      }
+      var sub = navDestDisplay || (INE.sel && INE.sel.display) || "";
+      body.innerHTML =
+        (sub ? '<div class="ine-muted">' + esc(sub) + '</div>' : "") +
+        '<div class="ine-row"><span class="ine-row-k">Coordinates</span><span class="ine-row-v">' + navDest.lat.toFixed(5) + ", " + navDest.lon.toFixed(5) + '</span></div>' +
+        '<div class="ine-actions">' +
+          '<button class="ine-action primary" data-ine="route">' + ineSvg("route") + 'Route from here</button>' +
+          '<button class="ine-action" data-ine="show">' + ineSvg("pin") + 'Show on map</button>' +
+          '<button class="ine-action" data-ine="google">' + ineSvg("external") + 'Use Google Maps</button>' +
+          '<button class="ine-action" data-ine="close">Close</button>' +
+        '</div>';
+      return;
+    }
+    if (kind === "ROUTE") {
+      kicker.textContent = "Route information";
+      title.textContent = navSummary && navSummary.destName ? navSummary.destName.split(",")[0] : ineDestTitle();
+      if (!navSummary) {
+        body.innerHTML = '<div class="ine-muted">No calculated route. Select a destination, then choose Route from here.</div>' +
+          '<div class="ine-actions"><button class="ine-action" data-ine="close">Close</button></div>';
+        return;
+      }
+      var steps = navSteps.slice(0, 6).map(function (st, i) {
+        return '<div class="ine-step"><span class="ine-step-n">' + (i + 1) + '</span><span>' + esc(stepText(st)) + '</span></div>';
+      }).join("");
+      body.innerHTML =
+        '<div class="ine-row"><span class="ine-row-k">Destination</span><span class="ine-row-v">' + esc(navSummary.destName || ineDestTitle()) + '</span></div>' +
+        '<div class="ine-row"><span class="ine-row-k">Distance</span><span class="ine-row-v">' + ineFmtKm(navSummary.distanceKm) + '</span></div>' +
+        '<div class="ine-row"><span class="ine-row-k">Duration</span><span class="ine-row-v">' + ineFmtMin(navSummary.durationMin) + '</span></div>' +
+        '<div class="ine-row"><span class="ine-row-k">Arrival (estimate)</span><span class="ine-row-v">' + ineFmtClock(new Date(Date.now() + navSummary.durationMin * 60000)) + '</span></div>' +
+        (steps ? '<div class="ine-steps">' + steps + '</div>' : "") +
+        '<div class="ine-actions">' +
+          '<button class="ine-action" data-ine="overview">' + ineSvg("fit") + 'Route overview</button>' +
+          '<button class="ine-action" data-ine="google">' + ineSvg("external") + 'Use Google Maps</button>' +
+          (navReady && !navActive ? '<button class="ine-action primary" data-ine="start">Start Navigation</button>' : "") +
+          '<button class="ine-action danger" data-ine="cancel-route">' + ineSvg("x") + 'Cancel route</button>' +
+          '<button class="ine-action" data-ine="close">Collapse panel</button>' +
+        '</div>';
+      return;
+    }
+    if (kind === "LAYERS") {
+      kicker.textContent = "Map layers";
+      title.textContent = "Map appearance";
+      body.innerHTML =
+        '<div class="ine-layers">' +
+          '<button class="ine-layer' + (mapLayer === "standard" ? " sel" : "") + '" data-ine="layer" data-layer="standard" aria-pressed="' + (mapLayer === "standard") + '"><span class="ine-layer-thumb"></span><span>Standard</span><span class="ine-layer-check">\u2713</span></button>' +
+          '<button class="ine-layer' + (mapLayer === "satellite" ? " sel" : "") + '" data-ine="layer" data-layer="satellite" aria-pressed="' + (mapLayer === "satellite") + '"><span class="ine-layer-thumb"></span><span>Satellite</span><span class="ine-layer-check">\u2713</span></button>' +
+        '</div>' +
+        '<div class="ine-muted">Map data \u00a9 OpenStreetMap contributors. Satellite imagery \u00a9 Esri, Maxar, Earthstar Geographics and the GIS User Community.</div>' +
+        '<div class="ine-actions"><button class="ine-action" data-ine="close">Close</button></div>';
+      return;
+    }
+  }
+
+  function ineSearch(q, opts) {
+    opts = opts || {};
+    q = String(q || "").trim();
+    if (!q) { toast("Enter a place or address"); return Promise.resolve({ ok: false, error: "empty" }); }
+    var seq = ++INE.searchSeq;
+    INE.results = [];
+    INE.lastQuery = q;
+    INE.panel = "RESULTS";
+    INE.panelSeq++;
+    var p = $("#inePanel");
+    if (p) { p.hidden = false; p.classList.remove("ine-closing"); }
+    var kicker = $("#inePanelKicker"), title = $("#inePanelTitle"), body = $("#inePanelBody");
+    if (kicker) kicker.textContent = "Search results";
+    if (title) title.textContent = q;
+    if (body) body.innerHTML = '<div class="ine-muted">Searching\u2026</div>';
+    updateIneChrome();
+    return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=en&q=" + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        if (seq !== INE.searchSeq) return { ok: false, stale: true };
+        INE.results = (Array.isArray(list) ? list : []).map(function (x) {
+          return {
+            lat: parseFloat(x.lat), lon: parseFloat(x.lon),
+            name: String(x.display_name || q).split(",")[0],
+            display: x.display_name || q
+          };
+        }).filter(function (x) { return isFinite(x.lat) && isFinite(x.lon); });
+        if (INE.panel === "RESULTS") renderInePanel("RESULTS");
+        if (!INE.results.length) ineStatus("No places matched \u201c" + q + "\u201d.", true);
+        return { ok: true, count: INE.results.length, results: INE.results };
+      })
+      .catch(function () {
+        if (seq !== INE.searchSeq) return { ok: false, stale: true };
+        INE.results = [];
+        if (INE.panel === "RESULTS") {
+          if (body) body.innerHTML = '<div class="ine-muted">The destination search service could not be reached. Check your connection and try again.</div>' +
+            '<div class="ine-actions"><button class="ine-action" data-ine="close">Close</button></div>';
+        }
+        ineStatus("Search failed. Check your connection and try again.", true);
+        return { ok: false, error: "failed" };
+      });
+  }
+
+  function ineSelectResult(i) {
+    var r = INE.results[i];
+    if (!r) return false;
+    setDest(r.lat, r.lon, r.name, r.display);
+    ineOpenPanel("DESTINATION");
+    return true;
+  }
+
+  function ineShowOnMap() {
+    if (!navMap || !navDest) return;
+    ineClosePanel();
+    navMap.setView([navDest.lat, navDest.lon], Math.max(navMap.getZoom(), 15), { animate: true });
+  }
+
+  function ineSetPos(loc) {
+    if (!loc || !navMap) return;
+    INE.pos = { lat: loc.lat, lon: loc.lon, accuracy: loc.accuracy || 0, source: loc.source || "current", at: Date.now() };
+    if (!inePosMarker) {
+      inePosMarker = L.marker([loc.lat, loc.lon], {
+        icon: L.divIcon({ className: "ine-pos", html: '<div class="ine-pos-dot"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+        zIndexOffset: 900, keyboard: false
+      }).addTo(navMap);
+    } else {
+      inePosMarker.setLatLng([loc.lat, loc.lon]);
+    }
+    var acc = Number(loc.accuracy || 0);
+    if (acc > 0) {
+      if (!ineAccuracyCircle) {
+        ineAccuracyCircle = L.circle([loc.lat, loc.lon], {
+          radius: acc, color: "#2ea8ff", weight: 1, opacity: 0.5,
+          fillColor: "#2ea8ff", fillOpacity: 0.08, interactive: false
+        }).addTo(navMap);
+      } else {
+        ineAccuracyCircle.setLatLng([loc.lat, loc.lon]);
+        ineAccuracyCircle.setRadius(acc);
+      }
+    }
+  }
+
+  function ineStartWatch() {
+    if (ineWatchId != null || !navigator.geolocation) return;
+    try {
+      ineWatchId = navigator.geolocation.watchPosition(function (pos) {
+        ineSetPos({ lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy, source: "current" });
+        if (INE.follow === "FOLLOW_CURRENT_LOCATION" && !navActive && navMap) {
+          navMap.panTo([pos.coords.latitude, pos.coords.longitude], { animate: true, duration: 0.6 });
+        }
+      }, function () {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    } catch (e) { ineWatchId = null; }
+  }
+  function ineStopWatch() {
+    if (ineWatchId != null) { try { navigator.geolocation.clearWatch(ineWatchId); } catch (e) {} }
+    ineWatchId = null;
+  }
+
+  function ineRecenter() {
+    if (!navMap) { toast("Open GPS first"); return Promise.resolve({ ok: false, error: "no-map" }); }
+    var btn = $("#ineRecenter"); if (btn) btn.disabled = true;
+    return siniGetLocation({ forceFresh: true, highAccuracy: true, maxAge: 60 * 1000, timeout: 15000 })
+      .then(function (loc) {
+        ineSetPos(loc);
+        navMap.setView([loc.lat, loc.lon], Math.max(navMap.getZoom(), 15), { animate: true });
+        INE.follow = "FOLLOW_CURRENT_LOCATION";
+        ineStartWatch();
+        var last = loc.source === "last-known";
+        toast(last ? "Centered on your last known location" : "Centered on your current location");
+        ineStatus(last ? "Centered on your last known location." : "Centered on your current location.");
+        updateIneChrome();
+        return { ok: true, source: loc.source, lat: loc.lat, lon: loc.lon };
+      })
+      .catch(function (e) {
+        INE.follow = "LOCATION_UNAVAILABLE";
+        var msg = e && e.code === "PERMISSION_DENIED"
+          ? "Location permission is blocked. Enable location for this site in your browser settings."
+          : e && e.code === "TIMEOUT"
+            ? "Location timed out. Move to an area with a clearer signal and try again."
+            : "This device could not provide a location.";
+        toast(msg);
+        ineStatus(msg, true);
+        updateIneChrome();
+        return { ok: false, error: msg, code: e && e.code };
+      })
+      .then(function (r) { if (btn) btn.disabled = false; return r; });
+  }
+
+  function ineFitRoute() {
+    if (!navMap || !navRouteCoords.length || !window.L) { toast("No route to show"); return false; }
+    navMap.fitBounds(L.latLngBounds(navRouteCoords), { padding: [60, 60], animate: true });
+    INE.follow = "ROUTE_OVERVIEW";
+    updateIneChrome();
+    return true;
+  }
+
+  function ineZoom(dir) {
+    if (!navMap) return;
+    if (dir > 0) navMap.zoomIn(1, { animate: true });
+    else navMap.zoomOut(1, { animate: true });
+    setTimeout(updateIneChrome, 260);
+  }
+
+  function ineToggleReduced() {
+    INE.reduced = !INE.reduced;
+    updateIneChrome();
+    ineStatus(INE.reduced ? "Controls hidden. Use the expand button to restore them." : "Controls restored.");
+    return INE.reduced;
+  }
+
+  function ineClearRoute() {
+    clearRoute();
+    navSummary = null; navReady = false;
+    resetNavSession();
+    if (INE.panel === "ROUTE") ineClosePanel();
+    updateIneChrome();
+    toast("Route canceled");
+    return true;
+  }
+
+  function ineGetState() {
+    var center = null, zoom = null;
+    if (navMap) { try { var c = navMap.getCenter(); center = { lat: c.lat, lon: c.lng }; zoom = navMap.getZoom(); } catch (e) {} }
+    return {
+      view: state.view,
+      panel: INE.panel,
+      follow: INE.follow,
+      reduced: INE.reduced,
+      mapId: navMap ? navMap._leaflet_id : 0,
+      center: center,
+      zoom: zoom,
+      layer: mapLayer,
+      destination: navDest ? { lat: navDest.lat, lon: navDest.lon, name: navDestName, display: navDestDisplay } : null,
+      route: navSummary ? { distanceKm: navSummary.distanceKm, durationMin: navSummary.durationMin, destName: navSummary.destName } : null,
+      routePoints: navRouteCoords.length,
+      results: INE.results.length,
+      position: INE.pos,
+      navActive: navActive
+    };
+  }
+
+  function updateIneChrome() {
+    var gps = $("#ineGps");
+    if (gps) {
+      gps.classList.toggle("ine-reduced", !!INE.reduced);
+      gps.classList.toggle("ine-nav-active", !!navActive);
+    }
+    var sum = $("#ineSummary");
+    var showSum = !!navSummary && INE.panel === "CLOSED";
+    if (sum) {
+      sum.hidden = !showSum;
+      if (showSum) {
+        var sn = $("#ineSumName"), sm = $("#ineSumMeta");
+        if (sn) sn.textContent = (navSummary.destName || "Route ready").split(",")[0];
+        if (sm) sm.textContent = ineFmtKm(navSummary.distanceKm) + " \u00b7 " + ineFmtMin(navSummary.durationMin) + " \u00b7 " + ineFmtClock(new Date(Date.now() + navSummary.durationMin * 60000));
+      }
+    }
+    var rb = $("#ineRouteBtn");
+    if (rb) {
+      rb.hidden = !(navSummary || navDest || INE.results.length) || INE.panel !== "CLOSED";
+      rb.classList.toggle("ine-accent", !!navSummary);
+    }
+    var ov = $("#ineOverview");
+    if (ov) ov.hidden = !(navSummary && navRouteCoords.length);
+    var rec = $("#ineRecenter");
+    if (rec) rec.classList.toggle("ine-accent", INE.follow === "FOLLOW_CURRENT_LOCATION");
+    var red = $("#ineReduce");
+    if (red) {
+      red.innerHTML = ineSvg(INE.reduced ? "expand" : "shrink");
+      var lbl = INE.reduced ? "Show controls" : "Hide controls";
+      red.setAttribute("aria-label", lbl); red.title = lbl;
+    }
+    var zi = $("#ineZoomIn"), zo = $("#ineZoomOut");
+    if (zi && zo && navMap) {
+      try {
+        zi.disabled = navMap.getZoom() >= navMap.getMaxZoom();
+        zo.disabled = navMap.getZoom() <= navMap.getMinZoom();
+      } catch (e) {}
+    }
+    if (INE.panel !== "CLOSED" && $("#inePanel") && $("#inePanel").hidden) {
+      var p = $("#inePanel"); p.hidden = false; renderInePanel(INE.panel);
+    }
   }
 
   /* ---------- Turn-by-turn navigation ---------- */
@@ -2423,13 +2965,16 @@
     var hud = $("#navHud"); if (hud) hud.hidden = true;
     var start = $("#mapStart"); if (start) start.hidden = true;
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    updateIneChrome();
   }
   function startNavMode() {
     if (!navMap || !navRouteLine || !navReady) { toast("Build a route first"); return false; }
     navActive = true;
     navStepIndex = 0;
+    ineClosePanel();
     var start = $("#mapStart"); if (start) start.hidden = true;
     var hud = $("#navHud"); if (hud) hud.hidden = false;
+    if (navMap) navMap.invalidateSize();
     if (navOrigin) {
       if (navUserMarker) navMap.removeLayer(navUserMarker);
       navUserMarker = L.marker([navOrigin.lat, navOrigin.lon], { icon: userIcon(0), zIndexOffset: 1000 }).addTo(navMap);
@@ -2448,6 +2993,7 @@
     var hud = $("#navHud"); if (hud) hud.hidden = true;
     if (navRouteLine) { var start = $("#mapStart"); if (start) start.hidden = false; }
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    updateIneChrome();
   }
   function toggleNavMute() {
     navMuted = !navMuted;
@@ -2513,7 +3059,7 @@
     navRecalcAt = now;
     toast("Off route \u2014 recalculating");
     speak("Recalculating");
-    if (navDest) drawRoute({ lat: lat, lon: lon }, navDest);
+    if (navDest) drawRoute({ lat: lat, lon: lon }, navDest, { panel: false });
   }
   function distanceToRoute(lat, lon) {
     if (!navRouteCoords.length) return 0;
@@ -2579,14 +3125,18 @@
     return map[mod] || "\u2191";
   }
 
-  function openInGoogle() {
-    var url;
+  function ineGoogleUrl() {
     if (navOrigin && navDest) {
-      url = "https://www.google.com/maps/dir/?api=1&origin=" + navOrigin.lat + "," + navOrigin.lon + "&destination=" + navDest.lat + "," + navDest.lon + "&travelmode=driving&dir_action=navigate";
-    } else if (navDest) {
-      url = "https://www.google.com/maps/search/?api=1&query=" + navDest.lat + "," + navDest.lon;
-    } else {
+      return "https://www.google.com/maps/dir/?api=1&origin=" + navOrigin.lat + "," + navOrigin.lon + "&destination=" + navDest.lat + "," + navDest.lon + "&travelmode=driving&dir_action=navigate";
+    }
+    if (navDest) return "https://www.google.com/maps/search/?api=1&query=" + navDest.lat + "," + navDest.lon;
+    return "";
+  }
+  function openInGoogle() {
+    var url = ineGoogleUrl();
+    if (!url) {
       toast("Pick a location or route first");
+      ineStatus("Pick a location or a route first, then open Google Maps.", true);
       return;
     }
     var go = function () { window.location.href = url; };
