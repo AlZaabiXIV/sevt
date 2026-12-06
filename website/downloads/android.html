@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SEVT AI Voice Companion — Android Download</title>
+<meta name="theme-color" content="#07090c">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/branding/sevt/sevt-icon-32.png">
+<style>
+:root{--bg:#07090c;--panel:#10151b;--panel2:#151b22;--border:#1e252e;--text:#f2f4f7;--muted:#8a94a0;--accent:#f0a820;--accent2:#ffd97a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.55 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px 48px}
+.wrap{max-width:680px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.brand img{height:56px;width:56px;border-radius:14px;object-fit:contain;background:#0b0e12;border:1px solid var(--border)}
+.kicker{color:var(--accent);font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:1.55rem;line-height:1.25}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(240,168,32,.14);color:var(--accent);font-size:.76rem;font-weight:700;margin-bottom:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:12px 18px;border-radius:12px;border:0;background:var(--accent);color:#16110a;font-weight:700;font-size:1rem;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--accent2)}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0}
+.kv{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.kv .k{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kv .v{font-weight:600;font-size:.9rem;word-break:break-word}
+ul,ol{padding-left:20px;color:#cfd6de}
+li{margin-bottom:6px;font-size:.9rem}
+.warn{background:rgba(240,168,32,.1);border:1px solid rgba(240,168,32,.35);border-radius:12px;padding:12px 14px;font-size:.86rem;color:#f5d595;margin-top:12px}
+.sha{font-family:Consolas,monospace;font-size:.76rem;word-break:break-all;background:#0a0e13;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-top:6px;color:#cfd6de}
+a.back{color:var(--accent);font-size:.9rem;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <img src="../assets/branding/sevt/sevt-icon-192.png" alt="SEVT">
+    <div>
+      <div class="kicker">Sinistero Electric Vehicle Tools</div>
+      <h1>SEVT AI Voice Companion</h1>
+    </div>
+  </div>
+
+  <div class="card">
+    <span class="badge">Owner-Testing Release · v1.1.0 (Build 2)</span>
+    <p style="color:var(--muted);font-size:.92rem;margin-bottom:14px">Official Android Mobile Voice Bridge for SEVT. Runs silent local Vosk wake detection and Push-to-Talk on your phone without requiring Tesla browser microphone access.</p>
+    <a class="btn" id="dlBtn" href="SEVT_AI_Voice_Companion_1.1.0_release.apk" download>Download Android App (APK · 36.9 MB)</a>
+    <div class="meta">
+      <div class="kv"><div class="k">Version</div><div class="v">1.1.0 (versionCode 2)</div></div>
+      <div class="kv"><div class="k">Compatibility</div><div class="v">Android 8.0+ (API 26–35)</div></div>
+      <div class="kv"><div class="k">Signing</div><div class="v">Release-signed (v2 RSA-2048)</div></div>
+      <div class="kv"><div class="k">Release Date</div><div class="v">6 December 2026</div></div>
+    </div>
+    <div style="font-size:.78rem;color:var(--muted)">SHA-256 checksum:</div>
+    <div class="sha">79e7369d8857b75f2c786c9c8f650ec2c2f6fab56c84ac47a3b60663dcf5ade6</div>
+    <div class="warn"><strong>Upgrading from v1.0.0 debug APK:</strong> Android requires matching signing keys for in-place updates. Uninstall the previous v1.0.0 debug build first, then install this release-signed v1.1.0 APK. Local pairing will be re-entered during the setup wizard.</div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.05rem;margin-bottom:10px">Installation &amp; Setup</h2>
+    <ol>
+      <li>Tap <strong>Download Android App</strong> on your Samsung phone.</li>
+      <li>Open the downloaded APK and allow installation from your browser/file manager if prompted.</li>
+      <li>Open <strong>SEVT AI Voice Companion</strong> and follow the Setup Wizard.</li>
+      <li>Sign in with your SEVT email or registered username and password.</li>
+      <li>In your Tesla browser, open <strong>SEVT → Settings → AI Assistant → Voice Recognition Source</strong> and generate a 6-digit pairing code.</li>
+      <li>Enter the code in the companion, grant microphone/notification permissions, and install the local Vosk speech model (~41.2 MB).</li>
+      <li>Tap the circular microphone button once for silent continuous wake listening, or press and hold 1 second for Push-to-Talk.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.05rem;margin-bottom:10px">Release Notes (v1.1.0)</h2>
+    <ul>
+      <li>Replaced Android SpeechRecognizer loop with silent local Vosk recognition — eliminates Error 11 and repetitive beeping.</li>
+      <li>Added Dual-Action Microphone Control (short tap = toggle wake listening; 1s hold = Push-to-Talk, release to send).</li>
+      <li>Added official SEVT launcher icon, splash screen, 4-tab premium UI and setup wizard.</li>
+      <li>Added email/username authentication, single Sign In/Sign Out and Pair/Unpair controls, target-session isolation and Live Diagnostic Terminal.</li>
+    </ul>
+  </div>
+
+  <a class="back" href="../index.html">← Back to SEVT</a>
+</div>
+</body>
+</html>

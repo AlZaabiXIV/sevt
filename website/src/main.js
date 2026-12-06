@@ -32,12 +32,25 @@
     var v = localStorage.getItem("sevt.voiceSource");
     return VOICE_SOURCES.indexOf(v) !== -1 ? v : "auto";
   })();
-  var VOICE_BRIDGE = load("sevt.voiceBridge", { code: "", devices: [], createdAt: 0 });
+  var VOICE_BRIDGE = load("sevt.voiceBridge", { code: "", devices: [], createdAt: 0, targetId: "", targetName: "", expiresAt: 0 });
+  var VOICE_TARGET_ID = (function () {
+    var v = localStorage.getItem("sevt.voiceTargetId");
+    if (!v) { v = "target-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); try { localStorage.setItem("sevt.voiceTargetId", v); } catch (e) {} }
+    return v;
+  })();
+  function uvrsTargetName() {
+    try {
+      if (devicePref === "tesla" || teslaRemembered || /Tesla/i.test(navigator.userAgent)) return "Tesla Browser";
+      if (devicePref === "mobile") return "Mobile Browser";
+      if (devicePref === "tablet") return "Tablet Browser";
+      return "SEVT Browser";
+    } catch (e) { return "SEVT Browser"; }
+  }
   var VOICE_MOBILE = { at: 0, deviceId: "", label: "", ack: null, lastCommand: "" };
   var VOICE_PROCESSED = load("sevt.voiceProcessed", []);
   function uvrsSaveBridge() { save("sevt.voiceBridge", VOICE_BRIDGE); if (sb && currentUser) saveSettings(); }
   function uvrsMobileReady() {
-    return !!(VOICE_BRIDGE && VOICE_BRIDGE.code && VOICE_MOBILE.at && Date.now() - VOICE_MOBILE.at < 75000);
+    return !!(VOICE_BRIDGE && VOICE_BRIDGE.code && VOICE_BRIDGE.targetId === VOICE_TARGET_ID && VOICE_MOBILE.at && Date.now() - VOICE_MOBILE.at < 75000);
   }
   function uvrsVehicleState() {
     try { return window.SiniHandsFree ? SiniHandsFree.status() : null; } catch (e) { return null; }
@@ -78,17 +91,23 @@
       mobileSeenAt: VOICE_MOBILE.at || 0,
       mobileReady: uvrsMobileReady(),
       mobileDevice: VOICE_MOBILE.deviceId || "",
+      targetId: VOICE_TARGET_ID, targetName: uvrsTargetName(), pairedTarget: VOICE_BRIDGE.targetId || "", pairedTargetName: VOICE_BRIDGE.targetName || "",
+      pairingExpiresAt: VOICE_BRIDGE.expiresAt || 0,
       lastAck: VOICE_MOBILE.ack || null,
       processedCommands: VOICE_PROCESSED.length
     };
   }
   function uvrsPairingCode() {
-    VOICE_BRIDGE = { code: String(Math.floor(100000 + Math.random() * 900000)), devices: [], createdAt: Date.now() };
+    VOICE_BRIDGE = {
+      code: String(Math.floor(100000 + Math.random() * 900000)),
+      devices: [], createdAt: Date.now(), targetId: VOICE_TARGET_ID,
+      targetName: uvrsTargetName(), expiresAt: Date.now() + 15 * 60 * 1000
+    };
     uvrsSaveBridge();
     return VOICE_BRIDGE.code;
   }
   function uvrsUnpair() {
-    VOICE_BRIDGE = { code: "", devices: [], createdAt: 0 };
+    VOICE_BRIDGE = { code: "", devices: [], createdAt: 0, targetId: "", targetName: "", expiresAt: 0 };
     uvrsSaveBridge();
     VOICE_MOBILE = { at: 0, deviceId: "", label: "", ack: null, lastCommand: "" };
     return true;
@@ -142,7 +161,9 @@
     if (!command) return;
     var cid = String(p.id || row.id);
     if (VOICE_SOURCE === "vehicle") { uvrsAck(cid, "rejected-source", p.deviceId); return; }
-    if (!VOICE_BRIDGE.code || String(p.code || "") !== String(VOICE_BRIDGE.code)) { uvrsAck(cid, "rejected-pairing", p.deviceId); return; }
+    if (!VOICE_BRIDGE.code || VOICE_BRIDGE.targetId !== VOICE_TARGET_ID || String(p.targetId || "") !== VOICE_TARGET_ID) { uvrsAck(cid, "rejected-target", p.deviceId); return; }
+    if (String(p.code || "") !== String(VOICE_BRIDGE.code)) { uvrsAck(cid, "rejected-pairing", p.deviceId); return; }
+    if (!p.deviceId || (VOICE_BRIDGE.devices || []).indexOf(String(p.deviceId)) === -1) { uvrsAck(cid, "rejected-device", p.deviceId); return; }
     if (!uvrsMobileReady()) { uvrsAck(cid, "rejected-not-ready", p.deviceId); return; }
     if (uvrsActiveSource() !== "mobile") { uvrsAck(cid, "rejected-vehicle-active", p.deviceId); return; }
     var hs = uvrsVehicleState();
@@ -175,7 +196,10 @@
     var p = null;
     try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
     if (!p || !p.deviceId) return;
-    if (!VOICE_BRIDGE.code || String(p.code || "") !== String(VOICE_BRIDGE.code)) return;
+    if (!VOICE_BRIDGE.code || VOICE_BRIDGE.targetId !== VOICE_TARGET_ID) return;
+    if (String(p.targetId || "") !== VOICE_TARGET_ID || String(p.code || "") !== String(VOICE_BRIDGE.code)) return;
+    var known = (VOICE_BRIDGE.devices || []).indexOf(String(p.deviceId)) !== -1;
+    if (!known && VOICE_BRIDGE.expiresAt && Date.now() > VOICE_BRIDGE.expiresAt) return;
     if (p.listening === false) { VOICE_MOBILE.at = 0; uvrsRefreshSettings(); return; }
     VOICE_MOBILE.at = Date.now();
     VOICE_MOBILE.deviceId = String(p.deviceId);
@@ -1930,6 +1954,23 @@
       '<div class="sini-test" id="uvrsMobileStatus"></div></div>' +
       '<div class="field"><label>Mobile Voice Bridge pairing</label><div class="sini-test" id="uvrsPairBox" style="margin-bottom:6px"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="uvrsPair">Generate pairing code</button><button class="btn" id="uvrsUnpair">Unpair / revoke</button><button class="btn" id="uvrsRefresh">Refresh diagnostics</button><button class="btn" id="uvrsCopy">Copy diagnostics</button></div></div>' +
+      '<div class="field" id="uvrsCompanionCard" style="background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px">' +
+        '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
+          '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
+          '<div style="flex:1;min-width:180px">' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.1.0 · Owner-Testing Release</span></div>' +
+            '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
+          '</div>' +
+          '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
+        '</div>' +
+        '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
+        '<div class="sini-test" style="margin-top:4px;font-family:Consolas,monospace;font-size:.68rem;word-break:break-all">SHA-256: 79e7369d8857b75f2c786c9c8f650ec2c2f6fab56c84ac47a3b60663dcf5ade6</div>' +
+        '<div class="sini-test" style="margin-top:4px">Upgrading from v1.0.0 debug APK: uninstall the debug build first, then install this release-signed v1.1.0 APK.</div>' +
+      '</div>' +
       '<details class="field"><summary style="cursor:pointer;color:var(--muted);font-size:.8rem">UVRS diagnostics</summary><pre class="sini-test" id="uvrsDiag" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre></details>' +
       '<div class="field"><label>Enable “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
         (canInstall ? '<button class="btn" id="hfInstall">Install speech recognition model</button>' : '') +
@@ -3470,6 +3511,20 @@
       })
       .subscribe();
     fetchPendingNav();
+    uvrsCleanupBridge();
+  }
+  function uvrsCleanupBridge() {
+    if (!sb || !currentUser) return;
+    try {
+      var day = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      var week = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+      sb.from("nav_requests").delete().eq("user_id", currentUser.id)
+        .in("kind", ["voice-presence", "voice-ack"]).lt("created_at", day)
+        .then(function () {}, function () {});
+      sb.from("nav_requests").delete().eq("user_id", currentUser.id)
+        .eq("kind", "voice").lt("created_at", week)
+        .then(function () {}, function () {});
+    } catch (e) {}
   }
   function fetchPendingNav() {
     if (!sb || !currentUser) return;
@@ -4776,7 +4831,7 @@
       siniHands: window.SiniHandsFree ? SiniHandsFree.getPrefs() : { enabled: false, continuous: true, timeout: 15 },
       siniPersona: window.SiniHandsFree ? SiniHandsFree.getPersona() : { name: siniName(), aliases: [], prefix: "hey" },
       voiceSource: VOICE_SOURCE,
-      voiceBridge: { code: VOICE_BRIDGE.code || "", devices: (VOICE_BRIDGE.devices || []).slice(0, 8), createdAt: Number(VOICE_BRIDGE.createdAt || 0) }
+      voiceBridge: { code: VOICE_BRIDGE.code || "", devices: (VOICE_BRIDGE.devices || []).slice(0, 8), createdAt: Number(VOICE_BRIDGE.createdAt || 0), targetId: VOICE_BRIDGE.targetId || "", targetName: VOICE_BRIDGE.targetName || "", expiresAt: Number(VOICE_BRIDGE.expiresAt || 0) }
     };
   }
   function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
@@ -5173,7 +5228,9 @@
         VOICE_BRIDGE = {
           code: vcode,
           devices: Array.isArray(vb.devices) ? vb.devices.slice(0, 8).map(function (x) { return String(x).slice(0, 80); }) : [],
-          createdAt: Number(vb.createdAt || 0)
+          createdAt: Number(vb.createdAt || 0),
+          targetId: String(vb.targetId || ""), targetName: String(vb.targetName || "").slice(0, 60),
+          expiresAt: Number(vb.expiresAt || 0)
         };
         save("sevt.voiceBridge", VOICE_BRIDGE);
       }

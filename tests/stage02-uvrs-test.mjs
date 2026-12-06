@@ -190,6 +190,7 @@ const ackStatuses = async () => {
   // Pairing
   await V.ev(`document.getElementById('uvrsPair').click()`); await sleep(900);
   const code = await waitCode();
+  const targetId = ((await dump()).settings[USER.id].data.voiceBridge || {}).targetId;
   const pairBox = await V.ev(`document.getElementById('uvrsPairBox').textContent`);
   log('UVRS-02 Pairing code generated and synced', /^[0-9]{6}$/.test(code) && pairBox.indexOf(code) !== -1, 'code=' + code + ' box=' + pairBox.slice(0, 80));
   await V.shot('s02-uvrs-pairing-1180x919.png');
@@ -197,7 +198,7 @@ const ackStatuses = async () => {
   // Mobile source + enable + presence
   await setSource(V, 'mobile');
   await V.ev(`(function(){var b=document.getElementById('hfOn');if(b)b.click();})()`); await sleep(700);
-  await navInsert({ kind: 'voice-presence', label: JSON.stringify({ v: 1, deviceId: 'samsung-test-device', code: code, listening: true, label: 'SEVT AI Voice Companion', ts: Date.now() }) });
+  await navInsert({ kind: 'voice-presence', label: JSON.stringify({ v: 1, deviceId: 'samsung-test-device', targetId: targetId, code: code, listening: true, label: 'SEVT AI Voice Companion', ts: Date.now() }) });
   await sleep(1500);
   const mobileStatus = await V.ev(`document.getElementById('uvrsMobileStatus').textContent`);
   log('UVRS-03 Authorized mobile companion presence detected', /connected/.test(mobileStatus) && /samsung-test-device/.test(await V.ev(`document.getElementById('uvrsPairBox').textContent`)), mobileStatus);
@@ -206,7 +207,7 @@ const ackStatuses = async () => {
   await V.shot('s02-uvrs-mobile-active.png');
 
   // Voice command through existing controller
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-open-gps', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-open-gps', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(2200);
   const gpsOpen = await V.ev(`(function(){var v=document.getElementById('view-navigate');return v?!v.hidden:false;})()`);
   const logText = await V.ev(`(document.getElementById('siniDockLog')||{}).innerText||''`);
@@ -215,32 +216,37 @@ const ackStatuses = async () => {
   log('UVRS-06 Delivery and execution acknowledgements recorded', ack1.indexOf('delivered') !== -1 && ack1.indexOf('executed') !== -1, JSON.stringify(ack1));
 
   // Navigation command and preserve Stage 01 controls
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-nav', command: 'Navigate me to Mall of the Emirates.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-nav', command: 'Navigate me to Mall of the Emirates.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(3500);
   const navState = JSON.parse(await V.ev(`JSON.stringify(window.__ine.getState())`));
   const ctrls = await V.ev(`(function(){var ids=['ineBack','mapQuery','ineRecenter','ineLayers','ineZoomIn','ineFullscreen','ineRouteBtn'];return ids.every(function(i){var e=document.getElementById(i);return e&&getComputedStyle(e).display!=='none';});})()`);
   log('UVRS-07 Mobile navigation preserves Stage 01 controls', navState.navActive === true && navState.route && Math.abs(navState.route.distanceKm - 24) < 0.1 && ctrls === true, 'navActive=' + navState.navActive + ' route=' + (navState.route && navState.route.distanceKm) + ' ctrls=' + ctrls);
 
   // Duplicate command id
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-dup', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-dup', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(900);
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-dup', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-dup', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(1600);
   log('UVRS-08 Duplicate command prevented', (await ackStatuses()).indexOf('duplicate') !== -1, JSON.stringify((await ackStatuses()).slice(-8)));
 
   // Expired command
-  await navInsert({ kind: 'voice', created_at: new Date(Date.now() - 300000).toISOString(), label: JSON.stringify({ v: 1, id: 'cmd-expired', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() - 300000 }) });
+  await navInsert({ kind: 'voice', created_at: new Date(Date.now() - 300000).toISOString(), label: JSON.stringify({ v: 1, id: 'cmd-expired', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() - 300000 }) });
   await sleep(1200);
   log('UVRS-09 Expired command rejected', (await ackStatuses()).indexOf('rejected-expired') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
 
   // Wrong pairing code
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-bad-code', command: 'Open GPS.', deviceId: 'unknown', code: '000000', ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-bad-code', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: '000000', ts: Date.now() }) });
   await sleep(1200);
   log('UVRS-10 Wrong pairing code rejected', (await ackStatuses()).indexOf('rejected-pairing') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
 
+  // Target isolation: a command for another browser session is rejected
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-other-target', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: 'target-other-session', code: code, ts: Date.now() }) });
+  await sleep(1200);
+  log('UVRS-15 Command for another target session rejected', (await ackStatuses()).indexOf('rejected-target') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
+
   // Vehicle-only selection ignores mobile
   await setSource(V, 'vehicle');
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-vehicle-only', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-vehicle-only', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(1200);
   log('UVRS-11 Manual Vehicle Microphone mode ignores mobile commands', (await ackStatuses()).indexOf('rejected-source') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
   await openAI(V);
@@ -249,7 +255,7 @@ const ackStatuses = async () => {
   // Auto fallback to mobile when vehicle recognition is unavailable
   await setSource(V, 'auto'); await sleep(1200);
   const active = await V.ev(`document.getElementById('uvrsActive').textContent`);
-  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-auto', command: 'Open GPS.', deviceId: 'samsung-test-device', code: code, ts: Date.now() }) });
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-auto', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, ts: Date.now() }) });
   await sleep(1600);
   log('UVRS-12 Automatic mode falls back to a ready mobile bridge', /Mobile Voice Bridge/.test(active) && (await ackStatuses()).indexOf('executed') !== -1, active);
   await openAI(V);
@@ -265,17 +271,29 @@ const ackStatuses = async () => {
   await setSource(V, 'mobile');
   await openAI(V);
   await V.ev(`document.getElementById('uvrsUnpair').click()`); await sleep(900);
-  await navInsert({ kind: 'voice-presence', label: JSON.stringify({ v: 1, deviceId: 'samsung-test-device', code: code, listening: true, label: 'SEVT AI Voice Companion', ts: Date.now() }) });
+  await navInsert({ kind: 'voice-presence', label: JSON.stringify({ v: 1, deviceId: 'samsung-test-device', targetId: targetId, code: code, listening: true, label: 'SEVT AI Voice Companion', ts: Date.now() }) });
   await sleep(900);
   const afterUnpair = await V.ev(`document.getElementById('uvrsMobileStatus').textContent`);
   log('UVRS-13 Unpair revokes mobile access', /not paired/.test(afterUnpair), afterUnpair);
 
-  // ADS screenshots with the source section
+  // Integrated APK download, QR code & release manifest
+  await openAI(V);
+  await V.ev(`(function(){var e=document.getElementById('uvrsSource');if(e)e.scrollIntoView({block:'start'});})()`); await sleep(350);
+  const dlCheck = JSON.parse(await V.ev(`(function(){var a=document.getElementById('uvrsDownloadApk');var q=document.getElementById('uvrsQrImg');return JSON.stringify({href:a?a.getAttribute('href'):'',qrOk:!!(q&&q.complete&&q.naturalWidth>0),qrW:q?q.naturalWidth:0});})()`));
+  const relRes = await fetch(SITE + '/downloads/android-release.json');
+  const relJson = relRes.ok ? await relRes.json() : null;
+  const apkHead = await fetch(SITE + '/downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk', { method: 'HEAD' });
+  log('UVRS-16 Integrated APK download, QR code & manifest', /SEVT_AI_Voice_Companion_1\.1\.0_release\.apk/.test(dlCheck.href) && dlCheck.qrOk && relJson && relJson.versionCode === 2 && apkHead.ok, JSON.stringify(dlCheck) + ' manifest=' + (relJson && relJson.versionName) + ' apkHttp=' + apkHead.status);
+  await V.shot('s021-uvrs-download-card-1180x919.png');
+
+  // ADS screenshots with the source & download section scrolled into view
   for (const [w, h] of [[1920, 1140], [1180, 980], [1920, 1079], [1180, 919], [390, 844]]) {
     await V.setVp(w, h); await openAI(V);
+    await V.ev(`(function(){var e=document.getElementById('uvrsSource');if(!e)return;e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();if(r.top<0||r.top>window.innerHeight-80)window.scrollBy(0,r.top-80);})()`); await sleep(350);
     const overflow = await V.ev(`document.documentElement.scrollWidth > window.innerWidth + 1`);
-    log('UVRS-ADS ' + w + '\u00d7' + h, overflow === false, 'overflow=' + overflow);
-    await V.shot('s02-uvrs-settings-' + w + 'x' + h + '.png');
+    const vis = await V.ev(`(function(){var s=document.getElementById('uvrsSource'),d=document.getElementById('uvrsDownloadApk'),q=document.getElementById('uvrsQrImg');var r=s?s.getBoundingClientRect():null;return !!(s&&d&&q&&r&&r.bottom>0&&r.top<window.innerHeight);})()`);
+    log('UVRS-ADS ' + w + '\u00d7' + h, overflow === false && vis === true, 'overflow=' + overflow + ' controlsInView=' + vis);
+    await V.shot('s021-uvrs-settings-' + w + 'x' + h + '.png');
   }
 
   fs.writeFileSync(path.join(OUT, '_s02_results.json'), JSON.stringify(R, null, 2));

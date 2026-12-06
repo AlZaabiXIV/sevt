@@ -41,6 +41,20 @@ object CompanionPrefs {
 
     fun pairCode(ctx: Context): String = p(ctx).getString("pairCode", "") ?: ""
     fun setPairCode(ctx: Context, code: String) { p(ctx).edit().putString("pairCode", code).apply() }
+    fun targetId(ctx: Context): String = p(ctx).getString("targetId", "") ?: ""
+    fun targetName(ctx: Context): String = p(ctx).getString("targetName", "") ?: ""
+    fun setTarget(ctx: Context, id: String, name: String) { p(ctx).edit().putString("targetId", id).putString("targetName", name).apply() }
+    fun continuous(ctx: Context): Boolean = p(ctx).getBoolean("continuous", false)
+    fun setContinuous(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("continuous", on).apply() }
+    fun setupDone(ctx: Context): Boolean = p(ctx).getBoolean("setupDone", false)
+    fun setSetupDone(ctx: Context, done: Boolean) { p(ctx).edit().putBoolean("setupDone", done).apply() }
+    fun hapticsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("haptics", true)
+    fun setHapticsEnabled(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("haptics", on).apply() }
+    fun logTranscripts(ctx: Context): Boolean = p(ctx).getBoolean("logTranscripts", false)
+    fun setLogTranscripts(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("logTranscripts", on).apply() }
+    fun setPrefix(ctx: Context, prefix: String) {
+        if (prefix in listOf("any", "hey", "hi", "hello")) p(ctx).edit().putString("prefix", prefix).apply()
+    }
 
     fun assistantName(ctx: Context): String = p(ctx).getString("assistantName", "May") ?: "May"
     fun aliases(ctx: Context): List<String> {
@@ -79,6 +93,12 @@ object CompanionPrefs {
             setPersona(ctx, name, aliases, prefix)
         }
         setSettingsJson(ctx, data.toString())
+        val bridge = data.optJSONObject("voiceBridge")
+        if (bridge != null) {
+            val tid = bridge.optString("targetId", "")
+            val tname = bridge.optString("targetName", "")
+            if (tid.isNotBlank()) setTarget(ctx, tid, tname.ifBlank { "SEVT session" })
+        }
     }
 
     fun wakePhrases(ctx: Context): List<String> {
@@ -96,6 +116,22 @@ object CompanionPrefs {
     fun clearAccount(ctx: Context) {
         SecureStore.remove(ctx, "access")
         SecureStore.remove(ctx, "refresh")
-        p(ctx).edit().remove("userId").remove("email").remove("pairCode").remove("settingsJson").apply()
+        p(ctx).edit().remove("userId").remove("email").remove("pairCode").remove("settingsJson")
+            .remove("targetId").remove("targetName").remove("continuous").remove("setupDone").apply()
+        SecureStore.remove(ctx, "deviceToken")
     }
+
+    fun activity(ctx: Context): List<JSONObject> {
+        val raw = p(ctx).getString("activity", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw); (0 until arr.length()).map { arr.getJSONObject(it) }
+        } catch (e: Exception) { emptyList() }
+    }
+    fun addActivity(ctx: Context, entry: JSONObject) {
+        val list = activity(ctx).toMutableList()
+        list.add(0, entry)
+        while (list.size > 50) list.removeAt(list.size - 1)
+        p(ctx).edit().putString("activity", JSONArray(list).toString()).apply()
+    }
+    fun clearActivity(ctx: Context) { p(ctx).edit().remove("activity").apply() }
 }

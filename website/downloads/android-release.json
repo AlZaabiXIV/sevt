@@ -1,0 +1,23 @@
+{
+  "appName": "SEVT AI Voice Companion",
+  "packageId": "com.sinistero.sevt.voicecompanion",
+  "versionName": "1.1.0",
+  "versionCode": 2,
+  "channel": "owner-testing",
+  "releaseDate": "2026-12-06",
+  "minAndroid": "Android 8.0 (API 26)",
+  "targetAndroid": "Android 15 (API 35)",
+  "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
+  "apkFile": "SEVT_AI_Voice_Companion_1.1.0_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk",
+  "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
+  "apkBytes": 38660114,
+  "sha256": "79e7369d8857b75f2c786c9c8f650ec2c2f6fab56c84ac47a3b60663dcf5ade6",
+  "upgradeNote": "If you previously installed the v1.0.0 debug-signed APK, uninstall it first before installing this release-signed v1.1.0 APK because Android requires matching signing keys for in-place upgrades.",
+  "releaseNotes": [
+    "Replaced continuous SpeechRecognizer loop with silent local Vosk recognition (eliminates Error 11 and repetitive beeping).",
+    "Added Dual-Action Microphone Control: short tap toggles continuous wake listening; 1-second press-and-hold activates Push-to-Talk with release-to-send.",
+    "Added official SEVT branding, adaptive launcher icon, splash screen, 4-tab premium UI and first-launch setup wizard.",
+    "Added email or unique username sign-in, single Sign In/Sign Out button, single Pair/Unpair button, target-session isolation and Live Diagnostic Terminal."
+  ]
+}

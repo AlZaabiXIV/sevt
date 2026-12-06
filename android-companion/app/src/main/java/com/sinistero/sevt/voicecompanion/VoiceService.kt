@@ -15,11 +15,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import org.json.JSONObject
+import org.vosk.Model
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -29,6 +28,8 @@ class VoiceService : Service() {
         const val ACTION_START = "com.sinistero.sevt.voicecompanion.START"
         const val ACTION_STOP = "com.sinistero.sevt.voicecompanion.STOP"
         const val ACTION_REFRESH = "com.sinistero.sevt.voicecompanion.REFRESH"
+        const val ACTION_PTT_START = "com.sinistero.sevt.voicecompanion.PTT_START"
+        const val ACTION_PTT_STOP = "com.sinistero.sevt.voicecompanion.PTT_STOP"
         const val CHANNEL = "sevt_voice_companion"
         const val NOTIFICATION_ID = 4201
 
@@ -40,26 +41,33 @@ class VoiceService : Service() {
         @Volatile var paired: Boolean = false
         @Volatile var account: String = ""
         @Volatile var bluetoothInfo: String = ""
-        @Volatile var recognizerMode: String = ""
+        @Volatile var engineMode: String = ""
         @Volatile var error: String = ""
+        @Volatile var listening: Boolean = false
+        @Volatile var continuous: Boolean = false
+        @Volatile var pttActive: Boolean = false
+        @Volatile var level: Float = 0f
+        @Volatile var modelState: String = "unknown"
+        @Volatile var visualState: String = "disabled"
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var recognizer: SpeechRecognizer? = null
-    private var listening = false
-    private var stopping = false
-    private var awakeUntil = 0L
+    private var model: Model? = null
+    private var engine: VoskEngine? = null
+    private var accessToken = ""
+    private var refreshToken = ""
+    private var userId = ""
+    private var pairCode = ""
+    private var targetId = ""
+    private var deviceId = ""
+    private var scheduler: ScheduledExecutorService? = null
+    private var awakenUntil = 0L
     private var lastFinal = ""
     private var lastFinalAt = 0L
-    private var lastSent = ""
-    private var lastSentAt = 0L
-    private var accessToken: String = ""
-    private var refreshToken: String = ""
-    private var userId: String = ""
-    private var pairCode: String = ""
-    private var deviceId: String = ""
-    private var scheduler: ScheduledExecutorService? = null
-    private var restartAttempts = 0
+    private var pttBuffer = StringBuilder()
+    private var continuousBeforePtt = false
+    private var restartCount = 0
+    private var stopping = false
 
     override fun onCreate() {
         super.onCreate()
@@ -69,68 +77,189 @@ class VoiceService : Service() {
         refreshToken = CompanionPrefs.refreshToken(this) ?: ""
         userId = CompanionPrefs.userId(this)
         pairCode = CompanionPrefs.pairCode(this)
+        targetId = CompanionPrefs.targetId(this)
+        modelState = if (ModelManager.isInstalled(this)) "ready" else "missing"
+        DiagLog.add("SYSTEM", "Companion service created; model=$modelState")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopEverything(); return START_NOT_STICKY }
-            ACTION_REFRESH -> { refreshConfig(); return START_NOT_STICKY }
-            else -> startCompanion()
+            ACTION_STOP -> { stopEverything("Stopped by user"); return START_NOT_STICKY }
+            ACTION_PTT_START -> startPtt()
+            ACTION_PTT_STOP -> finishPtt()
+            ACTION_REFRESH -> refreshConfig()
+            else -> startContinuous()
         }
         return START_NOT_STICKY
     }
 
-    private fun startCompanion() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            error = "Microphone permission denied"; status = "Permission denied"; running = false
-            stopSelf(); return
-        }
-        if (userId.isBlank() || accessToken.isBlank()) {
-            error = "Sign in required"; status = "Sign in required"; running = false
-            stopSelf(); return
-        }
-        if (pairCode.isBlank()) {
-            error = "Pairing code required"; status = "Pairing required"; running = false
-            stopSelf(); return
+    private fun prerequisites(): String? {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "Microphone permission denied"
+        if (userId.isBlank() || accessToken.isBlank()) return "Sign in required"
+        if (pairCode.isBlank() || targetId.isBlank()) return "Pairing required"
+        if (!ModelManager.isInstalled(this)) return "Recognition model required"
+        return null
+    }
+
+    private fun startContinuous() {
+        val problem = prerequisites()
+        if (problem != null) {
+            error = problem; status = problem; running = false
+            DiagLog.add("MIC", problem, "ERROR"); stopSelf(); return
         }
         startInForeground()
-        running = true
-        stopping = false
-        paired = true
+        running = true; stopping = false; paired = true; continuous = true; pttActive = false
+        error = ""; visualState = "initializing"
         account = CompanionPrefs.email(this)
-        status = "Starting listening service"
-        refreshConfig()
-        startScheduler()
-        startRecognizer()
+        status = "Starting local recognition"
+        DiagLog.add("SYSTEM", "Continuous listening start requested")
+        refreshConfig(); startScheduler()
+        ensureModelAndStart(true)
     }
 
-    private fun startInForeground() {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = Notification.Builder(this, CHANNEL)
-            .setContentTitle("SEVT AI Voice Companion")
-            .setContentText("Listening for the wake phrase")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setOngoing(true)
-            .setContentIntent(open)
-            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop listening", stop).build())
-            .build()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    private fun startPtt() {
+        val problem = prerequisites()
+        if (problem != null) { error = problem; status = problem; visualState = "error"; DiagLog.add("MIC", problem, "ERROR"); return }
+        startInForeground()
+        continuousBeforePtt = continuous
+        running = true; stopping = false; paired = true; pttActive = true; continuous = false
+        error = ""; visualState = "ptt"
+        pttBuffer = StringBuilder()
+        stopEngine(false)
+        status = "Push-to-Talk — release to send"
+        DiagLog.add("PTT", "Push-to-Talk started")
+        ensureModelAndStart(false)
+    }
+
+    private fun finishPtt() {
+        if (!pttActive) return
+        pttActive = false
+        visualState = "processing"
+        stopEngine(true)
+        val text = pttBuffer.toString().trim()
+        if (text.isNotBlank()) sendCommand(text, "Push-to-Talk") else {
+            lastAck = "no speech"; status = "Push-to-Talk ended with no speech"
+            visualState = if (continuousBeforePtt) "listening" else "disabled"
+            DiagLog.add("PTT", "Released without speech; nothing sent", "WARN")
+        }
+        if (continuousBeforePtt) {
+            continuous = true
+            main.postDelayed({ if (running && !stopping) { status = "Returning to wake standby"; ensureModelAndStart(true) } }, 650)
         } else {
-            startForeground(NOTIFICATION_ID, n)
+            main.postDelayed({ if (running && !stopping && !pttActive) stopEverything("Push-to-Talk complete") }, 1300)
         }
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val ch = NotificationChannel(CHANNEL, "SEVT AI Voice Companion", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "Microphone listening status for the SEVT voice bridge"
-            nm.createNotificationChannel(ch)
+    private fun stopEngine(finalize: Boolean) {
+        listening = false
+        val e = engine; engine = null
+        try { e?.stop(finalize); e?.close() } catch (ex: Exception) {}
+        level = 0f
+    }
+
+    private fun ensureModelAndStart(continuousMode: Boolean) {
+        modelState = if (ModelManager.isInstalled(this)) "ready" else "missing"
+        if (modelState != "ready") {
+            status = "Recognition model required"; error = status
+            DiagLog.add("MODEL", "Recognition model is not installed", "ERROR")
+            stopEverything("Model required")
+            return
         }
+        if (model != null) { startEngine(continuousMode); return }
+        status = "Loading local recognition model"
+        DiagLog.add("MODEL", "Loading local Vosk model")
+        Thread {
+            try {
+                val m = Model(ModelManager.modelDir(this).absolutePath)
+                main.post {
+                    model = m
+                    DiagLog.add("MODEL", "Local recognition model loaded")
+                    startEngine(continuousMode)
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Model load failed"
+                status = "Recognition model failed to load"
+                DiagLog.add("MODEL", error, "ERROR")
+                stopEverything("Model load failed")
+            }
+        }.start()
+    }
+
+    private fun startEngine(continuousMode: Boolean) {
+        if (!running || stopping) return
+        stopEngine(false)
+        val m = model ?: return
+        val e = VoskEngine(m, object : VoskEngine.Listener {
+            override fun onLevel(l: Float) { level = l }
+            override fun onPartial(text: String) {
+                lastHeard = text
+                if (!pttActive) {
+                    val w = wakeMatch(text)
+                    if (w != null) status = "Wake phrase detected"
+                } else status = "Push-to-Talk — listening"
+            }
+            override fun onFinal(text: String) {
+                lastHeard = text
+                if (pttActive) { if (text.isNotBlank()) pttBuffer.append(' ').append(text); return }
+                handleContinuousFinal(text)
+            }
+            override fun onError(message: String) {
+                error = message; DiagLog.add("VOICE", message, "ERROR")
+                if (running && !stopping) scheduleRestart()
+            }
+            override fun onStopped() {
+                listening = false
+                if (running && !stopping && !pttActive) scheduleRestart()
+            }
+        })
+        engine = e
+        e.prepare(); e.start()
+        listening = true; engineMode = "Vosk local"
+        visualState = if (continuousMode) "listening" else "ptt"
+        restartCount = 0
+        status = if (continuousMode) "Listening — wake phrase for " + CompanionPrefs.assistantName(this) else "Push-to-Talk — release to send"
+        DiagLog.add("VOICE", if (continuousMode) "Local wake listening active" else "Push-to-Talk capture active")
+        updateNotification()
+    }
+
+    private fun handleContinuousFinal(text: String) {
+        val now = System.currentTimeMillis()
+        if (text == lastFinal && now - lastFinalAt < 1200) return
+        lastFinal = text; lastFinalAt = now
+        val w = wakeMatch(text)
+        if (w != null) {
+            awakenUntil = now + 15000
+            if (w.first.isNotBlank()) {
+                DiagLog.add("WAKE", "Wake phrase and command recognized")
+                sendCommand(w.first, "Wake phrase"); awakenUntil = 0
+            } else {
+                DiagLog.add("WAKE", "Wake phrase detected; waiting for command")
+                status = "Wake phrase detected — listening for command"
+            }
+            return
+        }
+        if (now < awakenUntil) {
+            sendCommand(text, "Wake phrase"); awakenUntil = 0
+        } else {
+            status = "Listening — wake phrase for " + CompanionPrefs.assistantName(this)
+        }
+    }
+
+    private fun scheduleRestart() {
+        if (!running || stopping || pttActive) return
+        if (restartCount >= 3) {
+            error = "Recognition stopped and did not recover"; status = "Recognition error"
+            DiagLog.add("VOICE", error, "ERROR")
+            stopEverything("Recognition failed")
+            return
+        }
+        restartCount++
+        val delay = 1500L * restartCount
+        status = "Recovering recognition (attempt $restartCount/3)"
+        DiagLog.add("VOICE", "Recovery attempt $restartCount in ${delay}ms", "WARN")
+        main.postDelayed({ if (running && !stopping && !pttActive) startEngine(true) }, delay)
     }
 
     private fun startScheduler() {
@@ -145,25 +274,31 @@ class VoiceService : Service() {
         if (token.isBlank() || userId.isBlank()) return
         Thread {
             var result = SupabaseClient.fetchSettings(token, userId)
-            if (result.isFailure) {
-                if (refreshSession()) result = SupabaseClient.fetchSettings(accessToken, userId)
-            }
+            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.fetchSettings(accessToken, userId) }
             result.onSuccess { data ->
                 CompanionPrefs.applySettings(this, data)
                 val bridge = data.optJSONObject("voiceBridge")
                 val serverCode = bridge?.optString("code") ?: ""
-                if (serverCode.isNotBlank() && serverCode != pairCode) {
+                val serverTarget = bridge?.optString("targetId") ?: ""
+                if (serverCode.isBlank() || serverCode != pairCode) {
                     error = "Pairing revoked by SEVT"; status = "Pairing revoked"; paired = false
-                    main.post { stopEverything() }
-                    return@onSuccess
+                    DiagLog.add("PAIR", error, "WARN")
+                    main.post { stopEverything("Pairing revoked") }; return@onSuccess
+                }
+                if (serverTarget.isNotBlank() && serverTarget != targetId) {
+                    error = "Pairing target changed"; status = "Pairing revoked"; paired = false
+                    DiagLog.add("PAIR", error, "WARN")
+                    main.post { stopEverything("Pairing target changed") }; return@onSuccess
                 }
                 paired = true
                 val name = CompanionPrefs.assistantName(this)
                 status = if (listening) "Listening — wake phrase for $name" else "Ready"
                 refreshBluetooth()
+                updateNotification()
             }.onFailure { e ->
                 error = e.message ?: "Settings unavailable"
                 status = "Connection issue — retrying"
+                DiagLog.add("SYNC", error, "WARN")
             }
         }.start()
     }
@@ -171,87 +306,44 @@ class VoiceService : Service() {
     private fun refreshBluetooth() {
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            val names = devices.mapNotNull { it.productName?.toString()?.takeIf { n -> n.isNotBlank() } }.distinct()
+            val names = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .mapNotNull { it.productName?.toString()?.takeIf { n -> n.isNotBlank() } }.distinct()
             bluetoothInfo = if (names.isEmpty()) "No output route reported" else names.joinToString(", ").take(160)
         } catch (e: Exception) { bluetoothInfo = "Bluetooth status unavailable" }
     }
 
-    private fun startRecognizer() {
-        if (!running || stopping) return
-        main.post {
-            try {
-                recognizer?.destroy()
-                recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                    recognizerMode = "on-device"
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                } else {
-                    recognizerMode = "system"
-                    SpeechRecognizer.createSpeechRecognizer(this)
-                }
-                recognizer?.setRecognitionListener(listener)
-                val language = if (CompanionPrefs.assistantName(this).any { it.code in 0x0600..0x06FF }) "ar-AE" else "en-US"
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-                }
-                listening = true
-                recognizer?.startListening(intent)
-                status = "Listening — wake phrase for " + CompanionPrefs.assistantName(this)
-                updateNotification()
-            } catch (e: Exception) {
-                error = e.message ?: "Could not start recognition"
-                scheduleRestart()
-            }
-        }
-    }
-
-    private fun stopRecognizer() {
-        listening = false
-        try { recognizer?.stopListening() } catch (e: Exception) {}
-    }
-
-    private fun scheduleRestart() {
-        if (!running || stopping) return
-        listening = false
-        restartAttempts++
-        val delay = minOf(4000L, 350L * restartAttempts)
-        main.postDelayed({ if (running && !stopping) startRecognizer() }, delay)
-    }
-
-    private fun stopEverything() {
-        stopping = true
-        running = false
-        listening = false
-        paired = false
-        status = "Stopped"
+    private fun stopEverything(reason: String) {
+        stopping = true; running = false; listening = false; continuous = false; pttActive = false
+        status = reason; paired = false
+        visualState = if (error.isNotBlank()) "error" else "disabled"
         sendPresence(false)
-        try { recognizer?.cancel(); recognizer?.destroy() } catch (e: Exception) {}
-        recognizer = null
+        stopEngine(false)
+        try { model?.close() } catch (e: Exception) {}
+        model = null
         scheduler?.shutdownNow(); scheduler = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        DiagLog.add("SYSTEM", reason)
         stopSelf()
     }
 
     override fun onDestroy() {
         try { if (running) sendPresence(false) } catch (e: Exception) {}
         running = false
-        try { recognizer?.destroy() } catch (e: Exception) {}
-        recognizer = null
+        stopEngine(false)
+        try { model?.close() } catch (e: Exception) {}
+        model = null
         scheduler?.shutdownNow(); scheduler = null
         super.onDestroy()
     }
 
     private fun sendPresence(isListening: Boolean) {
         val token = accessToken
-        if (token.isBlank() || userId.isBlank()) return
-        var result = SupabaseClient.sendPresence(token, userId, deviceId, pairCode, isListening)
-        if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendPresence(accessToken, userId, deviceId, pairCode, isListening) }
-        if (result.isFailure) { error = result.exceptionOrNull()?.message ?: "Presence failed" }
+        if (token.isBlank() || userId.isBlank() || targetId.isBlank()) return
+        var result = SupabaseClient.sendPresence(token, userId, deviceId, pairCode, targetId, isListening)
+        if (result.isFailure) {
+            if (refreshSession()) result = SupabaseClient.sendPresence(accessToken, userId, deviceId, pairCode, targetId, isListening)
+        }
+        if (result.isFailure) DiagLog.add("BRIDGE", result.exceptionOrNull()?.message ?: "Presence failed", "WARN")
     }
 
     private fun refreshSession(): Boolean {
@@ -263,33 +355,62 @@ class VoiceService : Service() {
             refreshToken = session.refreshToken.ifBlank { rt }
             if (session.userId.isNotBlank()) userId = session.userId
             CompanionPrefs.setTokens(this, accessToken, refreshToken)
+            DiagLog.add("AUTH", "Session refreshed")
             true
         }.getOrElse { false }
     }
 
-    private fun sendCommand(command: String) {
-        val now = System.currentTimeMillis()
-        if (command == lastSent && now - lastSentAt < 2500) return
-        lastSent = command; lastSentAt = now
-        lastCommand = command
+    private fun sendCommand(command: String, source: String) {
+        val trimmed = command.trim()
+        if (trimmed.isBlank()) return
+        val commandId = UUID.randomUUID().toString()
+        lastCommand = trimmed
         status = "Sending command"
-        val commandId = java.util.UUID.randomUUID().toString()
+        visualState = "processing"
+        DiagLog.add("BRIDGE", if (CompanionPrefs.logTranscripts(this)) "Command accepted: $trimmed" else "Command accepted for delivery")
+        val entry = JSONObject().put("id", commandId).put("at", System.currentTimeMillis())
+            .put("command", trimmed).put("source", source)
+            .put("target", CompanionPrefs.targetName(this)).put("status", "Sending")
+        CompanionPrefs.addActivity(this, entry)
         Thread {
-            var result = SupabaseClient.sendVoice(accessToken, userId, command, deviceId, pairCode, commandId)
-            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, command, deviceId, pairCode, commandId) }
+            var result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId)
+            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId) }
             result.onSuccess {
                 status = "Command delivered"
                 lastAck = "delivered"
+                visualState = "success"
+                DiagLog.add("BRIDGE", "Command delivered to target")
+                updateActivity(commandId, "Delivered")
                 Thread.sleep(1200)
                 val ack = SupabaseClient.latestAck(accessToken, userId, commandId)
-                if (ack != null) { lastAck = ack; status = "Command $ack" }
+                if (ack != null) {
+                    lastAck = ack; status = "Command $ack"
+                    updateActivity(commandId, ack.replaceFirstChar { it.titlecase(Locale.US) })
+                    DiagLog.add("ACK", "Target acknowledgement: $ack")
+                }
+                if (continuous && !pttActive) main.postDelayed({
+                    if (running && continuous && !pttActive) {
+                        visualState = "listening"
+                        status = "Listening — wake phrase for " + CompanionPrefs.assistantName(this)
+                    }
+                }, 900)
             }.onFailure { e ->
                 error = e.message ?: "Delivery failed"
                 status = "Command not delivered"
+                visualState = "error"
+                updateActivity(commandId, "Failed")
+                DiagLog.add("BRIDGE", "Delivery failed: ${e.message}", "ERROR")
             }
             updateNotification()
         }.start()
-        updateNotification()
+    }
+
+    private fun updateActivity(id: String, statusText: String) {
+        val list = CompanionPrefs.activity(this).map {
+            if (it.optString("id") == id) JSONObject(it.toString()).put("status", statusText) else it
+        }
+        val prefs = getSharedPreferences("sevt_voice_companion", Context.MODE_PRIVATE)
+        prefs.edit().putString("activity", org.json.JSONArray(list).toString()).apply()
     }
 
     private fun updateNotification() {
@@ -300,7 +421,7 @@ class VoiceService : Service() {
             val n = Notification.Builder(this, CHANNEL)
                 .setContentTitle("SEVT AI Voice Companion")
                 .setContentText(status)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_stat_sevt)
                 .setOngoing(true)
                 .setContentIntent(open)
                 .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop listening", stop).build())
@@ -309,8 +430,39 @@ class VoiceService : Service() {
         } catch (e: Exception) {}
     }
 
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = NotificationChannel(CHANNEL, "SEVT AI Voice Companion", NotificationManager.IMPORTANCE_LOW)
+            ch.description = "Local microphone listening status for the SEVT voice bridge"
+            nm.createNotificationChannel(ch)
+        }
+    }
+
+    private fun startInForeground() {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop = PendingIntent.getService(this, 1, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(this, CHANNEL)
+            .setContentTitle("SEVT AI Voice Companion")
+            .setContentText("Starting local recognition")
+            .setSmallIcon(R.drawable.ic_stat_sevt)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop listening", stop).build())
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(NOTIFICATION_ID, n)
+    }
+
     private fun normalize(s: String): String =
         s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]+"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private val phonetics = mapOf(
+        "may" to listOf("may", "mai", "mae", "mei", "mey"),
+        "sini" to listOf("sini", "siney", "cini", "cinny", "seeny", "sinee", "city", "sitting"),
+        "sin" to listOf("sin", "sign", "seen", "sen", "sinn"),
+        "tesla" to listOf("tesla", "teslas", "test la", "tessa")
+    )
 
     private fun wakeMatch(text: String): Pair<String, String>? {
         val t = normalize(text)
@@ -318,70 +470,14 @@ class VoiceService : Service() {
         val prefs = if (CompanionPrefs.prefix(this) == "any") listOf("hey", "hi", "hello") else listOf(CompanionPrefs.prefix(this))
         val names = (listOf(CompanionPrefs.assistantName(this)) + CompanionPrefs.aliases(this)).filter { it.isNotBlank() }
         for (p in prefs) for (n in names) {
-            val phrase = normalize("$p $n")
-            if (t == phrase) return Pair("", phrase)
-            if (t.startsWith("$phrase ")) return Pair(t.substring(phrase.length).trim(), phrase)
+            val base = normalize(n)
+            val variants = (listOf(base) + (phonetics[base] ?: emptyList())).distinct()
+            for (v in variants) {
+                val phrase = normalize("$p $v")
+                if (t == phrase) return Pair("", phrase)
+                if (t.startsWith("$phrase ")) return Pair(t.substring(phrase.length).trim(), phrase)
+            }
         }
         return null
-    }
-
-    private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: android.os.Bundle?) { status = "Listening — say the wake phrase" }
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
-        override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { listening = false }
-        override fun onError(errorCode: Int) {
-            listening = false
-            when (errorCode) {
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                    error = "Microphone permission denied"; status = "Permission denied"; stopEverything()
-                }
-                SpeechRecognizer.ERROR_CLIENT -> scheduleRestart()
-                else -> { error = "Recognition error $errorCode"; scheduleRestart() }
-            }
-        }
-        override fun onResults(results: android.os.Bundle?) {
-            listening = false
-            restartAttempts = 0
-            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
-            val text = list.firstOrNull()?.trim().orEmpty()
-            if (text.isNotEmpty()) handleText(text)
-            scheduleRestart()
-        }
-        override fun onPartialResults(partialResults: android.os.Bundle?) {
-            val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
-            val text = list.firstOrNull()?.trim().orEmpty()
-            if (text.isNotEmpty()) {
-                lastHeard = text
-                val w = wakeMatch(text)
-                if (w != null) status = "Wake phrase detected"
-            }
-        }
-        override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-    }
-
-    private fun handleText(text: String) {
-        lastHeard = text
-        val now = System.currentTimeMillis()
-        if (text == lastFinal && now - lastFinalAt < 1800) return
-        lastFinal = text; lastFinalAt = now
-        val w = wakeMatch(text)
-        if (w != null) {
-            awakeUntil = now + 15000
-            if (w.first.isNotBlank()) {
-                sendCommand(w.first)
-                awakeUntil = 0
-            } else {
-                status = "Listening for command"
-            }
-            return
-        }
-        if (now < awakeUntil) {
-            sendCommand(text)
-            awakeUntil = 0
-        } else {
-            status = "Listening — wake phrase for " + CompanionPrefs.assistantName(this)
-        }
     }
 }

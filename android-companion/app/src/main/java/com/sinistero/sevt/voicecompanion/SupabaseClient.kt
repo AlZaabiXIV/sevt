@@ -38,6 +38,15 @@ object SupabaseClient {
         return code to text
     }
 
+    fun emailForUsername(username: String): Result<String> = try {
+        val body = JSONObject().put("uname", username).toString()
+        val (code, text) = request("POST", "/rest/v1/rpc/email_for_username", body, null)
+        if (code !in 200..299) throw IllegalStateException("Invalid account or password")
+        val mail = try { JSONObject(text).optString("email_for_username", text.trim('"')) } catch (e: Exception) { text.trim('"') }
+        if (mail.isBlank() || !mail.contains('@')) throw IllegalStateException("Invalid account or password")
+        Result.success(mail)
+    } catch (e: Exception) { Result.failure(e) }
+
     fun signIn(email: String, password: String): Result<Session> = try {
         val body = JSONObject().put("email", email).put("password", password).toString()
         val (code, text) = request("POST", "/auth/v1/token?grant_type=password", body, null)
@@ -83,11 +92,12 @@ object SupabaseClient {
         Result.success(Unit)
     } catch (e: Exception) { Result.failure(e) }
 
-    fun sendVoice(access: String, userId: String, command: String, deviceId: String, code: String, commandId: String): Result<Unit> {
+    fun sendVoice(access: String, userId: String, command: String, deviceId: String, code: String, commandId: String, targetId: String): Result<Unit> {
         val payload = JSONObject()
             .put("v", 1)
             .put("id", commandId)
             .put("command", command)
+            .put("targetId", targetId)
             .put("deviceId", deviceId)
             .put("code", code)
             .put("ts", System.currentTimeMillis())
@@ -96,10 +106,11 @@ object SupabaseClient {
         return insertRow(access, userId, "voice", payload)
     }
 
-    fun sendPresence(access: String, userId: String, deviceId: String, code: String, listening: Boolean): Result<Unit> {
+    fun sendPresence(access: String, userId: String, deviceId: String, code: String, targetId: String, listening: Boolean): Result<Unit> {
         val payload = JSONObject()
             .put("v", 1)
             .put("deviceId", deviceId)
+            .put("targetId", targetId)
             .put("code", code)
             .put("listening", listening)
             .put("label", "SEVT AI Voice Companion")

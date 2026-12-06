@@ -50,3 +50,7 @@ android-companion/build/
 android-companion/app/build/
 android-companion/local.properties
 .vs02/
+
+android-companion/signing.properties
+*.jks
+*.keystore
