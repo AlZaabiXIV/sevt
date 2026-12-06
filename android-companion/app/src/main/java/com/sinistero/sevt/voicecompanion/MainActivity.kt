@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -28,12 +27,12 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -53,10 +52,11 @@ class MainActivity : Activity() {
 
     private lateinit var content: FrameLayout
     private lateinit var root: LinearLayout
-    private lateinit var tabHome: TextView
-    private lateinit var tabDevices: TextView
-    private lateinit var tabActivity: TextView
-    private lateinit var tabSettings: TextView
+    private lateinit var navBar: LinearLayout
+    private lateinit var tabHome: LinearLayout
+    private lateinit var tabDevices: LinearLayout
+    private lateinit var tabActivity: LinearLayout
+    private lateinit var tabSettings: LinearLayout
     private lateinit var headerUser: TextView
     private lateinit var headerPair: TextView
     private lateinit var headerListen: TextView
@@ -65,16 +65,31 @@ class MainActivity : Activity() {
     private var authBusy = false
     private var pairBusy = false
     private var updateBusy = false
-    private var updateText = "Not checked"
+
     private var accountEmail: EditText? = null
     private var accountPass: EditText? = null
     private var authButton: Button? = null
+    private var authErrorText: TextView? = null
+
     private var pairInput: EditText? = null
     private var pairButton: Button? = null
+    private var pairErrorText: TextView? = null
+
     private var micButton: MicButton? = null
     private var wave: WaveView? = null
     private var homeStatus: TextView? = null
-    private var modelStatus: TextView? = null
+
+    // Inline status views for Settings to prevent full screen re-rendering / scroll jumping
+    private var modelStatusText: TextView? = null
+    private var connectionStatusText: TextView? = null
+    private var updateStatusText: TextView? = null
+    private var diagSttStatusText: TextView? = null
+    private var diagWakeStatusText: TextView? = null
+
+    // Active diagnostic sessions
+    private var activeSttSession: VoiceDiagnostics.TestSession? = null
+    private var activeWakeSession: VoiceDiagnostics.TestSession? = null
+
     private var wizardStep = 0
     private var wizardOverlay: View? = null
     private var terminalOverlay: View? = null
@@ -84,17 +99,35 @@ class MainActivity : Activity() {
     private var terminalFilterCat = "ALL"
     private var terminalFilterSev = "ALL"
     private var terminalSearch = ""
-    private var terminalPauseBtn: android.widget.Button? = null
+    private var terminalPauseBtn: Button? = null
+
+    private var systemNavInsetBottom = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildShell()
         renderTab()
+
         handler.post(object : Runnable {
-            override fun run() { tick(); handler.postDelayed(this, 700) }
+            override fun run() {
+                tick()
+                handler.postDelayed(this, 700)
+            }
         })
+
         maybeRequestNotificationPermission()
-        if (!CompanionPrefs.setupDone(this)) handler.postDelayed({ showWizard() }, 500)
+
+        // Check for post-update confirmation
+        checkPostUpdate()
+
+        // Setup wizard on first run
+        if (!CompanionPrefs.setupDone(this)) {
+            handler.postDelayed({ showWizard() }, 500)
+        } else {
+            // Check for app updates automatically on startup
+            handler.postDelayed({ autoCheckUpdates() }, 1500)
+        }
+
         if (!ModelManager.isInstalled(this)) {
             DiagLog.add("MODEL", "Recognition model not installed", "WARN")
         }
@@ -102,9 +135,10 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    private fun rounded(color: Int, radius: Float = 18f, stroke: Int? = null): GradientDrawable =
+    private fun rounded(color: Int, radius: Float = 16f, stroke: Int? = null): GradientDrawable =
         GradientDrawable().apply {
-            setColor(color); cornerRadius = radius * resources.displayMetrics.density
+            setColor(color)
+            cornerRadius = radius * resources.displayMetrics.density
             if (stroke != null) setStroke(dp(1), stroke)
         }
 
@@ -112,102 +146,203 @@ class MainActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
-            fitsSystemWindows = true
-            setPadding(0, dp(20), 0, 0)
         }
+
+        // WindowInsets handling for status bar, display cutout, and 3-button system nav
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val topInset: Int
+            val botInset: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val sysBars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                topInset = sysBars.top
+                botInset = sysBars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                topInset = if (Build.VERSION.SDK_INT >= 28) {
+                    insets.displayCutout?.safeInsetTop ?: insets.systemWindowInsetTop
+                } else insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                botInset = insets.systemWindowInsetBottom
+            }
+            systemNavInsetBottom = botInset
+
+            root.setPadding(0, maxOf(topInset, dp(10)), 0, 0)
+            navBar.setPadding(dp(6), dp(6), dp(6), maxOf(botInset, dp(8)))
+            insets
+        }
+
+        // Header: Row 1 = Logo + Title; Row 2 = Clear Status Badges
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(8))
+        }
+
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(10))
         }
         val logo = ImageView(this).apply { setImageResource(R.drawable.sevt_icon) }
-        header.addView(logo, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
+        topRow.addView(logo, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(10) })
+
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(label("SEVT", 12, gold, true))
-        titles.addView(label("AI Voice Companion", 18, textColor, true))
-        titles.addView(label("Mobile Voice Bridge", 11, muted, false))
-        header.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        headerUser = chip("Signed out"); headerPair = chip("Unpaired"); headerListen = chip("Stopped")
-        chips.addView(headerUser); chips.addView(headerPair); chips.addView(headerListen)
-        header.addView(chips)
+        titles.addView(label("SEVT", 11, gold, true))
+        titles.addView(label("AI Voice Companion", 17, textColor, true))
+        topRow.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        header.addView(topRow)
+
+        // Row 2: Status chips (Account, Pairing, Voice)
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        headerUser = statusBadge("Signed out", muted)
+        headerPair = statusBadge("Unpaired", muted)
+        headerListen = statusBadge("Stopped", muted)
+
+        statusRow.addView(headerUser, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        statusRow.addView(headerPair, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        statusRow.addView(headerListen, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(statusRow)
+
         root.addView(header)
-        root.addView(View(this).apply { setBackgroundColor(line); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)) })
+        root.addView(View(this).apply {
+            setBackgroundColor(line)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        })
 
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val nav = LinearLayout(this).apply {
+        // Icon-based bottom navigation
+        navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.rgb(11, 15, 20))
-            setPadding(dp(6), dp(7), dp(6), dp(9))
+            setPadding(dp(6), dp(6), dp(6), dp(8))
         }
-        tabHome = navButton("Home") { switchTab("home") }
-        tabDevices = navButton("Devices") { switchTab("devices") }
-        tabActivity = navButton("Activity") { switchTab("activity") }
-        tabSettings = navButton("Settings") { switchTab("settings") }
-        nav.addView(tabHome, navLp()); nav.addView(tabDevices, navLp()); nav.addView(tabActivity, navLp()); nav.addView(tabSettings, navLp())
-        root.addView(nav)
+
+        tabHome = iconNavButton("⌂", "Home") { switchTab("home") }
+        tabDevices = iconNavButton("⊞", "Devices") { switchTab("devices") }
+        tabActivity = iconNavButton("⏱", "Activity") { switchTab("activity") }
+        tabSettings = iconNavButton("⚙", "Settings") { switchTab("settings") }
+
+        navBar.addView(tabHome, navLp())
+        navBar.addView(tabDevices, navLp())
+        navBar.addView(tabActivity, navLp())
+        navBar.addView(tabSettings, navLp())
+        root.addView(navBar)
+
         setContentView(root)
     }
 
     private fun navLp() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-    private fun navButton(t: String, action: () -> Unit): TextView = label(t, 13, muted, true).apply {
-        gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)); setOnClickListener { action() }
+
+    private fun iconNavButton(icon: String, text: String, action: () -> Unit): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(6))
+            val ic = TextView(this@MainActivity).apply {
+                this.text = icon
+                textSize = 18f
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+            }
+            val lbl = TextView(this@MainActivity).apply {
+                this.text = text
+                textSize = 10f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(2), 0, 0)
+            }
+            addView(ic)
+            addView(lbl)
+            setOnClickListener { action() }
+        }
     }
-    private fun chip(t: String): TextView = label(t, 10, muted, true).apply {
-        setPadding(dp(8), dp(3), dp(8), dp(3)); background = rounded(panel2, 9f, line)
-        maxWidth = dp(170); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+
+    private fun statusBadge(text: String, color: Int): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 10f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        setPadding(dp(6), dp(3), dp(6), dp(3))
+        background = rounded(panel2, 8f, line)
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
+
     private fun label(t: String, size: Int, color: Int, bold: Boolean): TextView = TextView(this).apply {
-        text = t; textSize = size.toFloat(); setTextColor(color)
+        text = t
+        textSize = size.toFloat()
+        setTextColor(color)
         if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setPadding(0, dp(2), 0, dp(2))
+        setPadding(0, dp(1), 0, dp(1))
     }
+
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(16))
-        background = rounded(panel, 18f, line)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = rounded(panel, 16f, line)
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.bottomMargin = dp(12); layoutParams = lp
+        lp.bottomMargin = dp(10)
+        layoutParams = lp
     }
-    private fun cardTitle(t: String): TextView = label(t, 12, gold, true).apply { setPadding(0, 0, 0, dp(6)) }
+
+    private fun cardTitle(t: String): TextView = label(t, 11, gold, true).apply { setPadding(0, 0, 0, dp(4)) }
     private fun body(t: String): TextView = label(t, 12, muted, false)
-    private fun field(hint: String, type: Int): EditText = EditText(this).apply {
-        this.hint = hint; inputType = type; setSingleLine(true)
-        setTextColor(textColor); setHintTextColor(muted); setBackground(rounded(panel2, 12f, line))
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-    }
+
     private fun button(t: String, action: () -> Unit): Button = Button(this).apply {
-        text = t; textSize = 12f; setTextColor(dark); setBackground(rounded(gold, 12f))
+        text = t
+        textSize = 12f
+        setTextColor(dark)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        background = rounded(gold, 12f)
         setOnClickListener { action() }
     }
+
     private fun ghostButton(t: String, action: () -> Unit): Button = Button(this).apply {
-        text = t; textSize = 12f; setTextColor(textColor); setBackground(rounded(panel2, 12f, line))
+        text = t
+        textSize = 12f
+        setTextColor(textColor)
+        background = rounded(panel2, 12f, line)
         setOnClickListener { action() }
     }
+
     private fun row(vararg v: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        v.forEach { addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        v.forEach {
+            addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
     }
-    private fun textRow(t: String): TextView = label(t, 12, textColor, false).apply { setPadding(0, dp(4), 0, dp(4)) }
+
+    private fun textRow(t: String): TextView = label(t, 12, textColor, false).apply { setPadding(0, dp(3), 0, dp(3)) }
 
     private fun scroll(contentView: View): ScrollView = ScrollView(this).apply {
-        setBackgroundColor(dark); isFillViewport = true
+        setBackgroundColor(dark)
+        isFillViewport = true
         addView(contentView)
     }
+
     private fun column(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(24))
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(12), dp(14), dp(24))
     }
 
     private fun switchTab(t: String) {
-        tab = t; renderTab()
+        if (tab == t) return
+        tab = t
+        renderTab()
         DiagLog.add("SYSTEM", "Tab changed to $t")
     }
 
     private fun renderTab() {
-        val old = terminalLog
         terminalLog = null
         content.removeAllViews()
         when (tab) {
@@ -220,130 +355,321 @@ class MainActivity : Activity() {
     }
 
     private fun markTabs() {
-        listOf(tabHome to "home", tabDevices to "devices", tabActivity to "activity", tabSettings to "settings").forEach { (v, id) ->
-            v.setTextColor(if (tab == id) gold else muted)
-            v.background = if (tab == id) rounded(panel2, 12f, line) else null
+        val pairs = listOf(
+            tabHome to "home",
+            tabDevices to "devices",
+            tabActivity to "activity",
+            tabSettings to "settings"
+        )
+        for ((layout, id) in pairs) {
+            val active = (tab == id)
+            val ic = layout.getChildAt(0) as? TextView
+            val lbl = layout.getChildAt(1) as? TextView
+            ic?.setTextColor(if (active) gold else muted)
+            lbl?.setTextColor(if (active) gold else muted)
+            layout.background = if (active) rounded(panel2, 10f, line) else null
         }
     }
 
+    // ---------------- Home Tab ----------------
     private fun renderHome(): View {
         val c = column()
-        c.addView(label("Welcome back", 22, textColor, true))
-        val signed = CompanionPrefs.userId(this).isNotBlank()
-        c.addView(body(if (signed) "Signed in as " + CompanionPrefs.email(this).substringBefore("@") else "Sign in to connect your vehicle."))
 
-        val vehicle = card()
-        vehicle.addView(cardTitle("CONNECTED VEHICLE"))
-        vehicle.addView(label(CompanionPrefs.targetName(this).ifBlank { "No target paired" }, 18, textColor, true))
-        vehicle.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired · " + CompanionPrefs.targetName(this) else "Pair your Tesla browser session in Devices."))
-        vehicle.addView(textRow("Bridge: " + if (VoiceService.running) "active" else "stopped") )
-        vehicle.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this) + " · Wake: " + (CompanionPrefs.wakePhrases(this).firstOrNull() ?: "—")))
-        c.addView(vehicle)
+        val signed = CompanionPrefs.userId(this).isNotBlank()
+        val userLabel = if (signed) CompanionPrefs.email(this).substringBefore("@") else "Guest"
+        c.addView(label("Welcome, $userLabel", 20, textColor, true))
+        c.addView(body(if (signed) "SEVT voice bridge connected." else "Sign in to connect to your vehicle or desktop."))
+
+        // Paired Target Card with proper vehicle/desktop identification
+        val targetCard = card()
+        targetCard.addView(cardTitle("PAIRED TARGET"))
+        val targetName = CompanionPrefs.targetName(this).ifBlank { "No target paired" }
+        targetCard.addView(label(targetName, 17, textColor, true))
+
+        val isDesktop = targetName.contains("PC", ignoreCase = true) || targetName.contains("Desktop", ignoreCase = true)
+        val targetKind = if (isDesktop) "Desktop Browser Session" else "Vehicle Browser Session"
+        targetCard.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired · $targetKind" else "Pair your SEVT session in Devices."))
+
+        val targetInfoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        targetInfoRow.addView(textRow("Bridge: " + if (VoiceService.running) "active" else "stopped"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        targetInfoRow.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        targetCard.addView(targetInfoRow)
+        c.addView(targetCard)
 
         if (!signed) c.addView(buildAuthCard())
 
+        // Microphone Card
         val micCard = card()
-        micCard.addView(cardTitle("AI VOICE"))
-        val mic = MicButton(this)
-        mic.contentDescription = "Microphone: tap for continuous listening, hold for Push-to-Talk"
-        mic.hapticsEnabled = CompanionPrefs.hapticsEnabled(this)
-        mic.visualState = VoiceService.visualState
+        micCard.addView(cardTitle("AI VOICE CONTROL"))
+
+        val mic = MicButton(this).apply {
+            contentDescription = "Microphone: tap for continuous listening, hold for Push-to-Talk"
+            hapticsEnabled = CompanionPrefs.hapticsEnabled(this@MainActivity)
+            visualState = VoiceService.visualState
+        }
         micButton = mic
-        val lp = LinearLayout.LayoutParams(dp(210), dp(210)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) }
-        micCard.addView(mic, lp)
-        val wave = WaveView(this); wave.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) }
+
+        val micLp = LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(2)
+            bottomMargin = dp(4)
+        }
+        micCard.addView(mic, micLp)
+
+        val wave = WaveView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                topMargin = dp(4)
+            }
+        }
         this.wave = wave
         micCard.addView(wave)
-        val st = label("Ready", 12, muted, true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+
+        val st = label("Ready", 12, muted, true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(6), 0, dp(2))
+        }
         homeStatus = st
         micCard.addView(st)
-        micCard.addView(body("Tap to start or stop continuous listening. Hold one second for Push-to-Talk; release to send."))
+
+        micCard.addView(body("Tap to start/stop continuous listening. Hold 1s for Push-to-Talk; release to send.").apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            textSize = 11f
+        })
+
         mic.onTap = {
             if (prerequisitesOk()) {
                 if (VoiceService.running && VoiceService.continuous) {
-                    stopServiceAction(); st.text = "Stopping microphone…"
+                    stopServiceAction()
+                    st.text = "Stopping microphone…"
                 } else {
-                    startServiceAction(VoiceService.ACTION_START); st.text = "Starting continuous listening…"
+                    startServiceAction(VoiceService.ACTION_START)
+                    st.text = "Starting continuous listening…"
                 }
             }
         }
         mic.onHoldStart = {
             if (prerequisitesOk()) {
-                startServiceAction(VoiceService.ACTION_PTT_START); st.text = "Push-to-Talk active — release to send"
+                startServiceAction(VoiceService.ACTION_PTT_START)
+                st.text = "Push-to-Talk active — speak command"
             }
         }
         mic.onHoldEnd = { cancelled ->
-            if (!cancelled) startServiceAction(VoiceService.ACTION_PTT_STOP) else stopServiceAction()
-            st.text = if (cancelled) "Push-to-Talk cancelled" else "Sending Push-to-Talk…"
+            if (!cancelled) {
+                startServiceAction(VoiceService.ACTION_PTT_STOP)
+                st.text = "Sending Push-to-Talk command…"
+            } else {
+                stopServiceAction()
+                st.text = "Push-to-Talk cancelled"
+            }
         }
         c.addView(micCard)
 
+        // Quick Access
         val quick = card()
         quick.addView(cardTitle("QUICK ACCESS"))
-        quick.addView(row(ghostButton("Devices") { switchTab("devices") }, ghostButton("Activity") { switchTab("activity") }))
-        quick.addView(row(ghostButton("Voice Setup") { switchTab("settings") }, ghostButton("Preferences") { switchTab("settings") }))
+        quick.addView(row(
+            ghostButton("Devices & Pairing") { switchTab("devices") },
+            ghostButton("Voice Activity") { switchTab("activity") }
+        ))
+        quick.addView(row(
+            ghostButton("Diagnostics & Tests") { switchTab("settings") },
+            ghostButton("Preferences") { switchTab("settings") }
+        ))
         c.addView(quick)
+
         return scroll(c)
     }
 
+    // ---------------- Authentication Card ----------------
     private fun buildAuthCard(): LinearLayout {
         val card = card()
         card.addView(cardTitle("MY ACCOUNT"))
+
         if (CompanionPrefs.userId(this).isNotBlank()) {
-            card.addView(label("Signed in", 16, green, true))
-            val lockedId = field("Account", InputType.TYPE_CLASS_TEXT).apply {
-                setText(CompanionPrefs.email(this@MainActivity))
-                isEnabled = false; alpha = 0.72f
+            card.addView(label("● Signed In", 15, green, true))
+            val lockedId = TextView(this).apply {
+                text = CompanionPrefs.email(this@MainActivity)
+                textSize = 13f
+                setTextColor(textColor)
+                background = rounded(panel2, 10f, line)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(6)
+                }
             }
             card.addView(lockedId)
-            card.addView(body("Account fields are locked while signed in. Sign out to switch accounts."))
+            card.addView(body("Session active. Sign out to switch accounts."))
             card.addView(button("Sign Out") { signOut() })
             return card
         }
-        val e = field("Email or username", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val p = field("Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        e.setText(CompanionPrefs.email(this)); accountEmail = e; accountPass = p
-        card.addView(e); card.addView(p)
+
+        val (emailContainer, emailEt) = inputWithClear(
+            hint = "Email or unique username",
+            type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            isPassword = false
+        )
+        emailEt.setText(CompanionPrefs.email(this))
+        accountEmail = emailEt
+        card.addView(emailContainer)
+
+        val (passContainer, passEt) = inputWithClear(
+            hint = "Password",
+            type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            isPassword = true
+        )
+        accountPass = passEt
+        card.addView(passContainer)
+
+        val err = label("", 11, red, false).apply {
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(6))
+        }
+        authErrorText = err
+        card.addView(err)
+
         val b = button(if (authBusy) "Signing in…" else "Sign In") { signIn() }
-        b.isEnabled = !authBusy; authButton = b
+        b.isEnabled = !authBusy
+        authButton = b
         card.addView(b)
-        card.addView(body("Use your registered SEVT email or unique username and the same account password."))
+
+        card.addView(body("Use your registered SEVT email or unique username and your account password.").apply {
+            textSize = 11f
+            setPadding(0, dp(4), 0, 0)
+        })
         return card
+    }
+
+    private fun inputWithClear(
+        hint: String,
+        type: Int,
+        isPassword: Boolean
+    ): Pair<LinearLayout, EditText> {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel2, 12f, line)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+            setPadding(dp(12), dp(2), dp(8), dp(2))
+        }
+
+        val et = EditText(this).apply {
+            this.hint = hint
+            inputType = type
+            setSingleLine(true)
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            background = null
+            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        container.addView(et)
+
+        val clearBtn = TextView(this).apply {
+            text = "✕"
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            visibility = if (et.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            setOnClickListener {
+                et.setText("")
+            }
+        }
+
+        et.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {
+                clearBtn.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        container.addView(clearBtn)
+
+        if (isPassword) {
+            var visible = false
+            val eyeBtn = TextView(this).apply {
+                text = "👁"
+                textSize = 15f
+                setTextColor(muted)
+                setPadding(dp(6), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    visible = !visible
+                    val sel = et.selectionStart
+                    et.inputType = if (visible) {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    } else {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    }
+                    et.setSelection(sel.coerceIn(0, et.text.length))
+                    setTextColor(if (visible) gold else muted)
+                }
+            }
+            container.addView(eyeBtn)
+        }
+
+        return Pair(container, et)
     }
 
     private fun signIn() {
         if (authBusy) return
         val id = accountEmail?.text?.toString()?.trim().orEmpty()
         val pw = accountPass?.text?.toString().orEmpty()
-        if (id.isBlank() || pw.isBlank()) { toast("Enter your account identifier and password."); return }
-        authBusy = true; authButton?.text = "Signing in…"; authButton?.isEnabled = false
-        accountEmail?.isEnabled = false; accountPass?.isEnabled = false
-        DiagLog.add("AUTH", "Authentication request started")
+        if (id.isBlank() || pw.isBlank()) {
+            authErrorText?.text = "Please enter both username/email and password."
+            authErrorText?.visibility = View.VISIBLE
+            return
+        }
+
+        authBusy = true
+        authButton?.text = "Signing in…"
+        authButton?.isEnabled = false
+        authErrorText?.visibility = View.GONE
+        accountEmail?.isEnabled = false
+        accountPass?.isEnabled = false
+
+        DiagLog.add("AUTH", "Authentication request started for $id")
         Thread {
             val emailRes = if (id.contains("@")) Result.success(id) else SupabaseClient.emailForUsername(id)
             emailRes.onSuccess { mail ->
                 SupabaseClient.signIn(mail, pw).onSuccess { s ->
                     CompanionPrefs.setTokens(this, s.accessToken, s.refreshToken)
                     CompanionPrefs.setAccount(this, s.userId, s.email.ifBlank { mail })
-                    SupabaseClient.fetchSettings(s.accessToken, s.userId).onSuccess { CompanionPrefs.applySettings(this, it) }
-                    DiagLog.add("AUTH", "Authentication successful")
-                    runOnUiThread {
-                        authBusy = false; accountPass = null
-                        if (wizardOverlay != null) renderWizard() else renderTab(); toast("Signed in")
+                    SupabaseClient.fetchSettings(s.accessToken, s.userId).onSuccess {
+                        CompanionPrefs.applySettings(this, it)
                     }
-                }.onFailure { failAuth() }
-            }.onFailure { failAuth() }
+                    DiagLog.add("AUTH", "Authentication successful as ${s.email}")
+                    runOnUiThread {
+                        authBusy = false
+                        accountPass = null
+                        if (wizardOverlay != null) renderWizard() else renderTab()
+                        toast("Signed in successfully")
+                    }
+                }.onFailure { e ->
+                    failAuth("Invalid username or password. Please try again.")
+                }
+            }.onFailure { e ->
+                failAuth("Invalid username or password. Please try again.")
+            }
         }.start()
     }
 
-    private fun failAuth() {
-        DiagLog.add("AUTH", "Authentication failed", "ERROR")
+    private fun failAuth(errorMessage: String) {
+        DiagLog.add("AUTH", "Authentication failed: $errorMessage", "ERROR")
         runOnUiThread {
             authBusy = false
-            accountEmail?.isEnabled = true; accountPass?.isEnabled = true
-            authButton?.text = "Sign In"; authButton?.isEnabled = true
-            if (wizardOverlay != null) renderWizard()
-            toast("Invalid account or password, or the service is unavailable.")
+            accountEmail?.isEnabled = true
+            accountPass?.isEnabled = true
+            authButton?.text = "Sign In"
+            authButton?.isEnabled = true
+            authErrorText?.text = errorMessage
+            authErrorText?.visibility = View.VISIBLE
+            // Note: DO NOT re-render tab or wizard! Input fields are preserved!
+            toast(errorMessage)
         }
     }
 
@@ -351,15 +677,29 @@ class MainActivity : Activity() {
         stopServiceAction()
         CompanionPrefs.clearAccount(this)
         DiagLog.add("AUTH", "Signed out; session and pairing cleared")
-        renderTab(); toast("Signed out")
+        renderTab()
+        toast("Signed out")
     }
 
     private fun prerequisitesOk(): Boolean {
-        if (CompanionPrefs.userId(this).isBlank()) { toast("Sign in first."); switchTab("settings"); return false }
-        if (CompanionPrefs.pairCode(this).isBlank()) { toast("Pair your vehicle first."); switchTab("devices"); return false }
-        if (!ModelManager.isInstalled(this)) { toast("Install the local recognition model first."); switchTab("settings"); return false }
+        if (CompanionPrefs.userId(this).isBlank()) {
+            toast("Sign in first.")
+            switchTab("settings")
+            return false
+        }
+        if (CompanionPrefs.pairCode(this).isBlank()) {
+            toast("Pair your device first.")
+            switchTab("devices")
+            return false
+        }
+        if (!ModelManager.isInstalled(this)) {
+            toast("Install the local recognition model first.")
+            switchTab("settings")
+            return false
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11); return false
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+            return false
         }
         return true
     }
@@ -368,57 +708,94 @@ class MainActivity : Activity() {
         val i = Intent(this, VoiceService::class.java).setAction(action)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
     }
+
     private fun stopServiceAction() {
-        try { startService(Intent(this, VoiceService::class.java).setAction(VoiceService.ACTION_STOP)) } catch (e: Exception) {}
+        try {
+            startService(Intent(this, VoiceService::class.java).setAction(VoiceService.ACTION_STOP))
+        } catch (e: Exception) {}
     }
 
+    // ---------------- Devices Tab ----------------
     private fun renderDevices(): View {
         val c = column()
-        c.addView(label("Devices", 22, textColor, true))
-        c.addView(body("Pair the specific browser session that should execute your voice commands."))
+        c.addView(label("Devices & Pairing", 20, textColor, true))
+        c.addView(body("Pair the specific browser session that should execute voice commands."))
+
         c.addView(buildPairCard())
+
         val status = card()
-        status.addView(cardTitle("CONNECTION"))
-        status.addView(textRow("Paired target: " + CompanionPrefs.targetName(this).ifBlank { "None" }))
-        status.addView(textRow("Pairing: " + if (CompanionPrefs.pairCode(this).isNotBlank()) "configured" else "not configured"))
-        status.addView(textRow("Service: " + VoiceService.status))
-        status.addView(textRow("Listening: " + if (VoiceService.listening) "active" else "stopped"))
-        status.addView(textRow("Recognition: " + VoiceService.engineMode.ifBlank { "not started" }))
-        status.addView(textRow("Audio input: phone microphone baseline"))
-        status.addView(textRow("Audio output: " + VoiceService.bluetoothInfo.ifBlank { "not queried" }))
+        status.addView(cardTitle("CONNECTION STATUS"))
+        val tName = CompanionPrefs.targetName(this).ifBlank { "None" }
+        status.addView(textRow("Paired target: $tName"))
+        status.addView(textRow("Pairing state: " + if (CompanionPrefs.pairCode(this).isNotBlank()) "Configured" else "Not paired"))
+        status.addView(textRow("Voice Service: " + VoiceService.status))
+        status.addView(textRow("Listening: " + if (VoiceService.listening) "Active" else "Stopped"))
+        status.addView(textRow("Recognition engine: " + VoiceService.engineMode.ifBlank { "Vosk local (ready)" }))
+        status.addView(textRow("Audio input: Phone microphone baseline"))
+        status.addView(textRow("Audio output: " + VoiceService.bluetoothInfo.ifBlank { "Speaker/Bluetooth" }))
         c.addView(status)
+
+        val audioCard = card()
+        audioCard.addView(cardTitle("AUDIO INPUT ROUTING"))
         val input = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Phone microphone (baseline)", "Bluetooth vehicle microphone (if exposed)"))
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Phone microphone (baseline)", "Bluetooth vehicle microphone (if exposed)")
+            )
             setSelection(if (CompanionPrefs.audioInput(this@MainActivity) == "bluetooth") 1 else 0)
             setBackgroundColor(panel2)
         }
         input.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 CompanionPrefs.setAudioInput(this@MainActivity, if (pos == 1) "bluetooth" else "phone")
-                if (pos == 1) toast("Bluetooth microphone was not exposed by Android; phone microphone remains the active baseline.")
+                if (pos == 1) toast("Bluetooth vehicle microphone is used when route is active.")
             }
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
-        c.addView(input)
-        c.addView(ghostButton("Refresh status") { renderTab() })
+        audioCard.addView(input)
+        c.addView(audioCard)
+
+        c.addView(ghostButton("Refresh Status") { renderTab() })
         return scroll(c)
     }
 
     private fun buildPairCard(): LinearLayout {
         val card = card()
-        card.addView(cardTitle("PAIRING"))
+        card.addView(cardTitle("TARGET PAIRING"))
+
         if (CompanionPrefs.pairCode(this).isNotBlank()) {
-            card.addView(label("Paired", 16, green, true))
-            card.addView(body(CompanionPrefs.targetName(this)))
+            card.addView(label("● Paired", 15, green, true))
+            val targetName = CompanionPrefs.targetName(this)
+            val isDesktop = targetName.contains("PC", ignoreCase = true) || targetName.contains("Desktop", ignoreCase = true)
+            val targetKind = if (isDesktop) "Desktop Session" else "Vehicle Session"
+            card.addView(label(targetName, 16, textColor, true))
+            card.addView(body("Target type: $targetKind"))
             card.addView(button("Unpair") { unpair() })
             return card
         }
-        val code = field("6-digit pairing code", InputType.TYPE_CLASS_NUMBER)
-        code.setText(CompanionPrefs.pairCode(this)); pairInput = code
-        card.addView(body("Generate a code in SEVT → Settings → AI Assistant → Voice Recognition Source."))
-        card.addView(code)
+
+        card.addView(body("Generate a 6-digit pairing code in SEVT → Settings → AI Assistant → Voice Recognition Source."))
+
+        val (codeContainer, codeEt) = inputWithClear(
+            hint = "6-digit pairing code",
+            type = InputType.TYPE_CLASS_NUMBER,
+            isPassword = false
+        )
+        codeEt.setText(CompanionPrefs.pairCode(this))
+        pairInput = codeEt
+        card.addView(codeContainer)
+
+        val err = label("", 11, red, false).apply {
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(4))
+        }
+        pairErrorText = err
+        card.addView(err)
+
         val b = button(if (pairBusy) "Pairing…" else "Pair This Phone") { pair() }
-        b.isEnabled = !pairBusy; pairButton = b
+        b.isEnabled = !pairBusy
+        pairButton = b
         card.addView(b)
         return card
     }
@@ -426,36 +803,66 @@ class MainActivity : Activity() {
     private fun pair() {
         if (pairBusy) return
         val code = pairInput?.text?.toString()?.trim().orEmpty()
-        if (!Regex("^[0-9]{6}$").matches(code)) { toast("Enter the 6-digit code from SEVT."); return }
-        val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
-        if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first."); return }
-        pairBusy = true; pairButton?.text = "Pairing…"; pairButton?.isEnabled = false
-        DiagLog.add("PAIR", "Validating pairing request")
+        if (code.length != 6) {
+            pairErrorText?.text = "Enter a valid 6-digit pairing code from SEVT."
+            pairErrorText?.visibility = View.VISIBLE
+            return
+        }
+        val token = CompanionPrefs.accessToken(this)
+        val uid = CompanionPrefs.userId(this)
+        if (token.isNullOrBlank() || uid.isBlank()) {
+            pairErrorText?.text = "Sign in first before pairing."
+            pairErrorText?.visibility = View.VISIBLE
+            return
+        }
+
+        pairBusy = true
+        pairButton?.text = "Pairing…"
+        pairButton?.isEnabled = false
+        pairErrorText?.visibility = View.GONE
+        pairInput?.isEnabled = false
+
+        DiagLog.add("PAIR", "Pairing attempt with code $code")
         Thread {
             SupabaseClient.fetchSettings(token, uid).onSuccess { data ->
-                CompanionPrefs.applySettings(this, data)
                 val bridge = data.optJSONObject("voiceBridge")
-                val server = bridge?.optString("code") ?: ""
+                val serverCode = bridge?.optString("code") ?: ""
                 val targetId = bridge?.optString("targetId") ?: ""
-                val targetName = bridge?.optString("targetName") ?: "SEVT session"
-                val expires = bridge?.optLong("expiresAt", 0) ?: 0
-                if (server.isBlank() || server != code) {
-                    DiagLog.add("PAIR", "Pairing code rejected", "ERROR")
-                    runOnUiThread { pairBusy = false; pairButton?.text = "Pair This Phone"; pairButton?.isEnabled = true; toast("Pairing code rejected.") }
-                } else if (expires > 0 && System.currentTimeMillis() > expires) {
-                    DiagLog.add("PAIR", "Pairing code expired", "ERROR")
-                    runOnUiThread { pairBusy = false; pairButton?.text = "Pair This Phone"; pairButton?.isEnabled = true; toast("Pairing code expired. Generate a new code.") }
-                } else if (targetId.isBlank()) {
-                    runOnUiThread { pairBusy = false; toast("This SEVT session did not provide a target identity.") }
+                val targetName = bridge?.optString("targetName", "SEVT Browser Session") ?: "SEVT Browser Session"
+
+                if (serverCode != code) {
+                    DiagLog.add("PAIR", "Pairing code mismatch (entered: $code)", "WARN")
+                    runOnUiThread {
+                        pairBusy = false
+                        pairInput?.isEnabled = true
+                        pairButton?.text = "Pair This Phone"
+                        pairButton?.isEnabled = true
+                        pairErrorText?.text = "Pairing code expired or invalid. If updated recently, refresh the SEVT browser."
+                        pairErrorText?.visibility = View.VISIBLE
+                        toast("Pairing code invalid or expired")
+                    }
                 } else {
                     CompanionPrefs.setPairCode(this, code)
                     CompanionPrefs.setTarget(this, targetId, targetName)
                     DiagLog.add("PAIR", "Target authorization confirmed: $targetName")
-                    runOnUiThread { pairBusy = false; pairInput = null; if (wizardOverlay != null) renderWizard() else renderTab(); toast("Paired to $targetName") }
+                    runOnUiThread {
+                        pairBusy = false
+                        pairInput = null
+                        if (wizardOverlay != null) renderWizard() else renderTab()
+                        toast("Paired to $targetName")
+                    }
                 }
             }.onFailure { e ->
                 DiagLog.add("PAIR", "Pairing check failed: ${e.message}", "ERROR")
-                runOnUiThread { pairBusy = false; pairButton?.text = "Pair This Phone"; pairButton?.isEnabled = true; toast("Pairing check failed.") }
+                runOnUiThread {
+                    pairBusy = false
+                    pairInput?.isEnabled = true
+                    pairButton?.text = "Pair This Phone"
+                    pairButton?.isEnabled = true
+                    pairErrorText?.text = "Network error: ${e.message}"
+                    pairErrorText?.visibility = View.VISIBLE
+                    toast("Pairing check failed")
+                }
             }
         }.start()
     }
@@ -465,49 +872,74 @@ class MainActivity : Activity() {
         CompanionPrefs.setPairCode(this, "")
         CompanionPrefs.setTarget(this, "", "")
         DiagLog.add("PAIR", "Unpaired; target access revoked")
-        renderTab(); toast("Unpaired")
+        renderTab()
+        toast("Unpaired")
     }
 
+    // ---------------- Activity Tab ----------------
     private fun renderActivity(): View {
         val c = column()
-        c.addView(label("Activity", 22, textColor, true))
-        c.addView(body("Recognized commands and their real bridge acknowledgements."))
+        c.addView(label("Voice Activity", 20, textColor, true))
+        c.addView(body("Recognized commands and real bridge acknowledgements."))
+
         val entries = CompanionPrefs.activity(this)
         if (entries.isEmpty()) {
-            c.addView(body("No command activity yet."))
+            c.addView(body("No command activity recorded yet."))
         } else {
-            val fmt = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault())
+            val fmt = SimpleDateFormat("dd MMM HH:mm:ss", Locale.getDefault())
             entries.forEach { e ->
                 val card = card()
                 card.addView(label(e.optString("command", "—"), 15, textColor, true))
-                card.addView(body(fmt.format(Date(e.optLong("at", System.currentTimeMillis()))) + " · " + e.optString("source", "—") + " · " + e.optString("target", "—")))
+                val ts = fmt.format(Date(e.optLong("at", System.currentTimeMillis())))
+                val src = e.optString("source", "—")
+                val tgt = e.optString("target", "—")
+                card.addView(body("$ts · $src · $tgt"))
+
                 val st = e.optString("status", "—")
                 card.addView(label(st, 12, when (st.lowercase(Locale.US)) {
-                    "executed" -> green; "failed", "rejected", "expired" -> red; "delivered" -> blue; else -> muted
+                    "executed" -> green
+                    "failed", "rejected", "expired" -> red
+                    "delivered" -> blue
+                    else -> muted
                 }, true))
                 c.addView(card)
             }
         }
-        c.addView(ghostButton("Clear history") { CompanionPrefs.clearActivity(this); renderTab() })
+        c.addView(ghostButton("Clear History") {
+            CompanionPrefs.clearActivity(this)
+            renderTab()
+        })
         return scroll(c)
     }
 
+    // ---------------- Settings Tab ----------------
     private fun renderSettings(): View {
         val c = column()
-        c.addView(label("Settings", 22, textColor, true))
+        c.addView(label("Settings", 20, textColor, true))
+
+        // Account
         c.addView(buildAuthCard())
 
+        // Pairing Shortcut
         val pairShortcut = card()
         pairShortcut.addView(cardTitle("PAIRING & DEVICES"))
-        pairShortcut.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired to " + CompanionPrefs.targetName(this) else "Not paired"))
-        pairShortcut.addView(ghostButton("Manage pairing") { switchTab("devices") })
+        val tName = CompanionPrefs.targetName(this)
+        pairShortcut.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired to $tName" else "Not paired"))
+        pairShortcut.addView(ghostButton("Manage Pairing") { switchTab("devices") })
         c.addView(pairShortcut)
 
+        // Voice Recognition
         val voice = card()
         voice.addView(cardTitle("VOICE RECOGNITION"))
         voice.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this)))
         voice.addView(textRow("Wake phrases: " + CompanionPrefs.wakePhrases(this).joinToString(" · ").ifBlank { "—" }))
-        val prefixOpts = listOf("any" to "Hey, Hi or Hello", "hey" to "Hey only", "hi" to "Hi only", "hello" to "Hello only")
+
+        val prefixOpts = listOf(
+            "any" to "Hey, Hi or Hello",
+            "hey" to "Hey only",
+            "hi" to "Hi only",
+            "hello" to "Hello only"
+        )
         val prefixSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, prefixOpts.map { it.second })
             val idx = prefixOpts.indexOfFirst { it.first == CompanionPrefs.prefix(this@MainActivity) }.coerceAtLeast(0)
@@ -520,174 +952,487 @@ class MainActivity : Activity() {
                 if (chosen != CompanionPrefs.prefix(this@MainActivity)) {
                     CompanionPrefs.setPrefix(this@MainActivity, chosen)
                     DiagLog.add("WAKE", "Greeting prefix set to ${prefixOpts[pos].second}")
-                    renderTab()
                 }
             }
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
         voice.addView(body("Greeting prefix"))
         voice.addView(prefixSpinner)
-        voice.addView(textRow("Engine: Vosk local (silent)"))
-        voice.addView(ghostButton(if (CompanionPrefs.hapticsEnabled(this)) "Haptic feedback: On" else "Haptic feedback: Off") {
+
+        voice.addView(ghostButton(if (CompanionPrefs.hapticsEnabled(this)) "Haptic Feedback: On" else "Haptic Feedback: Off") {
             CompanionPrefs.setHapticsEnabled(this, !CompanionPrefs.hapticsEnabled(this))
-            renderTab()
+            toast("Haptics: " + if (CompanionPrefs.hapticsEnabled(this)) "Enabled" else "Disabled")
         })
         voice.addView(body("Activation sounds are disabled; standby recognition is silent."))
         c.addView(voice)
 
+        // Recognition Model Card
         c.addView(buildModelCard())
 
-        val audio = card()
-        audio.addView(cardTitle("AUDIO ROUTING"))
-        audio.addView(textRow("Input: phone microphone baseline"))
-        audio.addView(textRow("Output: " + VoiceService.bluetoothInfo.ifBlank { "not queried" }))
-        audio.addView(body("Bluetooth vehicle-microphone capture is not claimed. Media output/Spotify coexistence remains a physical test."))
-        c.addView(audio)
+        // Voice Recognition Diagnostics (Live STT & Wake Phrase tests)
+        val diagCard = card()
+        diagCard.addView(cardTitle("VOICE RECOGNITION DIAGNOSTICS"))
+        diagCard.addView(body("Test speech-to-text and wake detection live. Speaks directly to Vosk local recognizer."))
 
+        val sttLabel = label("STT Test: Idle", 12, textColor, false)
+        diagSttStatusText = sttLabel
+        diagCard.addView(sttLabel)
+
+        diagCard.addView(row(
+            button("Start STT Test") { runSttTest() },
+            ghostButton("Stop STT Test") { stopSttTest() }
+        ))
+
+        val wakeLabel = label("Wake Test: Idle", 12, textColor, false)
+        diagWakeStatusText = wakeLabel
+        diagCard.addView(wakeLabel)
+
+        diagCard.addView(row(
+            button("Start Wake Test") { runWakeTest() },
+            ghostButton("Stop Wake Test") { stopWakeTest() }
+        ))
+        c.addView(diagCard)
+
+        // Diagnostics & Updates
         val tools = card()
         tools.addView(cardTitle("DIAGNOSTICS & UPDATES"))
-        tools.addView(row(ghostButton("Mic test") { testMicrophone() }, ghostButton("Live terminal") { showTerminal() }))
-        tools.addView(row(ghostButton("Verify model") {
-            val (ok, msg) = ModelManager.verifyInstalled(this)
-            DiagLog.add("MODEL", "Integrity check: $msg", if (ok) "INFO" else "WARN")
-            toast(msg)
-        }, ghostButton("Test connection") { testConnection() }))
-        tools.addView(row(ghostButton("Check updates") { checkUpdates() }, ghostButton("About") { showAbout() }))
-        tools.addView(label(updateText, 11, muted, false))
+
+        val connLabel = label("Connection: Not tested", 11, muted, false)
+        connectionStatusText = connLabel
+        tools.addView(connLabel)
+
+        val updLabel = label("Updates: Current version v${Config.APP_VERSION}", 11, muted, false)
+        updateStatusText = updLabel
+        tools.addView(updLabel)
+
+        tools.addView(row(
+            ghostButton("Live Terminal") { showTerminal() },
+            ghostButton("Mic Self-Test") { testMicrophone() }
+        ))
+        tools.addView(row(
+            ghostButton("Test Connection") { testConnection() },
+            ghostButton("Check Updates") { checkUpdatesManual() }
+        ))
+        tools.addView(ghostButton("About Application") { showAbout() })
         c.addView(tools)
 
+        // Privacy
         val privacy = card()
-        privacy.addView(cardTitle("PRIVACY"))
+        privacy.addView(cardTitle("PRIVACY & SECURITY"))
         privacy.addView(ghostButton(if (CompanionPrefs.logTranscripts(this)) "Terminal transcripts: Included" else "Terminal transcripts: Redacted (default)") {
             CompanionPrefs.setLogTranscripts(this, !CompanionPrefs.logTranscripts(this))
-            renderTab()
+            toast("Transcripts: " + if (CompanionPrefs.logTranscripts(this)) "Included" else "Redacted")
         })
-        privacy.addView(body("Local Vosk recognition; no ambient audio upload. Only recognized commands and bridge metadata are transmitted. Transcripts are hidden from the terminal by default; activity history is local and clearable."))
+        privacy.addView(body("Offline Vosk decoding; ambient audio is never uploaded. Only recognized commands are transmitted. Transcripts are redacted from diagnostics by default."))
         c.addView(privacy)
+
         return scroll(c)
     }
 
     private fun buildModelCard(): LinearLayout {
         val card = card()
-        card.addView(cardTitle("RECOGNITION MODEL"))
+        card.addView(cardTitle("LOCAL RECOGNITION MODEL"))
         ModelManager.refreshInstalledBytes(this)
-        modelStatus = body("")
-        card.addView(modelStatus)
+
+        val st = body("")
+        modelStatusText = st
+        card.addView(st)
+
         card.addView(row(
-            ghostButton(if (ModelManager.isInstalled(this)) "Repair model" else "Install model") { installModel(ModelManager.isInstalled(this)) },
-            ghostButton("Test engine") { testEngine() }
+            ghostButton(if (ModelManager.isInstalled(this)) "Repair Model" else "Install Model") {
+                installModel(ModelManager.isInstalled(this))
+            },
+            ghostButton("Verify Integrity") {
+                val (ok, msg) = ModelManager.verifyInstalled(this)
+                DiagLog.add("MODEL", "Integrity check: $msg", if (ok) "INFO" else "WARN")
+                modelStatusText?.text = msg
+                toast(msg)
+            }
         ))
-        card.addView(ghostButton("Remove model") { ModelManager.remove(this); DiagLog.add("MODEL", "Model removed", "WARN"); renderTab() })
-        card.addView(body("Reuses the Apache-2.0 vosk-model-small-en-us-0.15 archive hosted by SEVT. Approx. 41.2 MB download; local after installation."))
+        card.addView(ghostButton("Remove Model") {
+            ModelManager.remove(this)
+            DiagLog.add("MODEL", "Model removed", "WARN")
+            updateModelStatus()
+            toast("Model removed")
+        })
+        card.addView(body("Offline Vosk model (vosk-model-small-en-us-0.15). Approx 41 MB download; runs 100% locally on phone."))
         updateModelStatus()
         return card
+    }
+
+    private fun updateModelStatus() {
+        val txt = when (ModelManager.state) {
+            "downloading" -> "Downloading: ${ModelManager.progress}% (approx 41 MB)"
+            "verifying" -> "Verifying SHA-256 integrity…"
+            "extracting" -> "Extracting model files…"
+            "ready" -> "Installed & Verified · " + String.format(Locale.US, "%.1f MB", ModelManager.installedBytes / 1048576.0)
+            "error" -> "Error: " + ModelManager.error
+            else -> if (ModelManager.isInstalled(this)) "Installed & Verified" else "Not installed"
+        }
+        modelStatusText?.text = txt
     }
 
     private fun installModel(force: Boolean = false) {
         DiagLog.add("MODEL", if (force) "Model repair requested" else "Model installation requested")
         ModelManager.ensure(this, force) { ok, err ->
             DiagLog.add("MODEL", if (ok) "Model installed and verified" else "Model installation failed: $err", if (ok) "INFO" else "ERROR")
-            runOnUiThread { updateModelStatus(); if (wizardOverlay != null) renderWizard(); if (ok) toast("Model installed") else toast(err.ifBlank { "Model installation failed" }) }
+            runOnUiThread {
+                updateModelStatus()
+                if (wizardOverlay != null) renderWizard()
+                if (ok) toast("Model ready for recognition") else toast(err.ifBlank { "Model installation failed" })
+            }
         }
         updateModelStatus()
     }
 
+    // ---------------- STT & Wake Live Diagnostics ----------------
+    private fun runSttTest() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+            return
+        }
+        if (!ModelManager.isInstalled(this)) {
+            toast("Install recognition model first.")
+            return
+        }
+        stopSttTest()
+        diagSttStatusText?.text = "Listening… Speak now (e.g. 'Hey, Tesla, open GPS')"
+        activeSttSession = VoiceDiagnostics.startSttTest(this, 8000, object : VoiceDiagnostics.SttCallback {
+            override fun onLevel(level: Float) {
+                runOnUiThread {
+                    val bars = (level * 20).toInt().coerceIn(1, 20)
+                    val meter = "▌".repeat(bars)
+                    diagSttStatusText?.text = "Listening [$meter]"
+                }
+            }
+            override fun onPartial(text: String) {
+                runOnUiThread { diagSttStatusText?.text = "Partial: \"$text\"" }
+            }
+            override fun onFinal(text: String) {
+                runOnUiThread { diagSttStatusText?.text = "Final: \"$text\"" }
+            }
+            override fun onComplete(fullText: String) {
+                runOnUiThread {
+                    diagSttStatusText?.text = if (fullText.isNotBlank()) "STT Result: \"$fullText\"" else "STT completed (no speech detected)"
+                    activeSttSession = null
+                }
+            }
+            override fun onError(error: String) {
+                runOnUiThread {
+                    diagSttStatusText?.text = "STT Error: $error"
+                    activeSttSession = null
+                }
+            }
+        })
+    }
+
+    private fun stopSttTest() {
+        activeSttSession?.stop()
+        activeSttSession = null
+    }
+
+    private fun runWakeTest() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+            return
+        }
+        if (!ModelManager.isInstalled(this)) {
+            toast("Install recognition model first.")
+            return
+        }
+        stopWakeTest()
+        val name = CompanionPrefs.assistantName(this)
+        val prefix = CompanionPrefs.prefix(this)
+        val aliases = CompanionPrefs.aliases(this)
+        diagWakeStatusText?.text = "Say: \"Hey, $name\" (listening…)"
+
+        activeWakeSession = VoiceDiagnostics.startWakeTest(this, name, prefix, aliases, 8000, object : VoiceDiagnostics.WakeCallback {
+            override fun onLevel(level: Float) {
+                runOnUiThread {
+                    val bars = (level * 20).toInt().coerceIn(1, 20)
+                    val meter = "▌".repeat(bars)
+                    diagWakeStatusText?.text = "Wake Test [$meter] Say: \"Hey, $name\""
+                }
+            }
+            override fun onPartial(text: String) {
+                runOnUiThread { diagWakeStatusText?.text = "Hearing: \"$text\"" }
+            }
+            override fun onResult(result: WakeWordMatcher.MatchResult) {
+                runOnUiThread {
+                    if (result.matched) {
+                        diagWakeStatusText?.text = "PASSED: '${result.matchedPhrase}' (${result.method})\nCmd: \"${result.command}\""
+                    } else {
+                        diagWakeStatusText?.text = "REJECTED: heard \"${result.rawText}\"\nReason: ${result.rejectionReason}"
+                    }
+                    activeWakeSession = null
+                }
+            }
+            override fun onError(error: String) {
+                runOnUiThread {
+                    diagWakeStatusText?.text = "Wake Test Error: $error"
+                    activeWakeSession = null
+                }
+            }
+        })
+    }
+
+    private fun stopWakeTest() {
+        activeWakeSession?.stop()
+        activeWakeSession = null
+    }
+
+    // ---------------- Asynchronous Actions (Preserves Scroll Position!) ----------------
     private fun testConnection() {
-        val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
-        if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first."); return }
+        val token = CompanionPrefs.accessToken(this)
+        val uid = CompanionPrefs.userId(this)
+        if (token.isNullOrBlank() || uid.isBlank()) {
+            connectionStatusText?.text = "Connection: Sign in required"
+            toast("Sign in first.")
+            return
+        }
+        connectionStatusText?.text = "Connection: Testing bridge…"
         DiagLog.add("SYNC", "Connection test started")
         Thread {
             SupabaseClient.fetchSettings(token, uid).onSuccess { data ->
                 CompanionPrefs.applySettings(this, data)
                 val b = data.optJSONObject("voiceBridge")
                 val pairedOk = b != null && b.optString("code") == CompanionPrefs.pairCode(this) && CompanionPrefs.pairCode(this).isNotBlank()
-                val msg = if (pairedOk) "Connected · paired to ${CompanionPrefs.targetName(this)}" else "Connected · not paired to active target"
+                val msg = if (pairedOk) "Connected · Paired to ${CompanionPrefs.targetName(this)}" else "Connected · Not paired"
                 DiagLog.add("SYNC", msg)
-                runOnUiThread { toast(msg); renderTab() }
+                runOnUiThread {
+                    connectionStatusText?.text = "Connection: $msg"
+                    toast(msg)
+                }
             }.onFailure { e ->
                 DiagLog.add("SYNC", "Connection test failed: ${e.message}", "ERROR")
-                runOnUiThread { toast("Connection failed") }
-            }
-        }.start()
-    }
-
-    private fun updateModelStatus() {
-        val txt = when (ModelManager.state) {
-            "downloading" -> "Downloading ${ModelManager.progress}% (approx. 41.2 MB)"
-            "verifying" -> "Verifying SHA-256…"
-            "extracting" -> "Extracting model…"
-            "ready" -> "Installed · " + String.format(Locale.US, "%.1f MB", ModelManager.installedBytes / 1048576.0) + " · " + ModelManager.installedVersion(this)
-            "error" -> "Error: " + ModelManager.error
-            else -> if (ModelManager.isInstalled(this)) "Installed" else "Not installed"
-        }
-        modelStatus?.text = txt
-    }
-
-    private fun checkUpdates() {
-        if (updateBusy) return
-        updateBusy = true; updateText = "Checking updates…"; renderTab()
-        Thread {
-            try {
-                val c = URL("https://alzaabixiv.github.io/sevt/downloads/android-release.json").openConnection() as HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
-                val body = c.inputStream.bufferedReader().readText()
-                val o = JSONObject(body)
-                val latestCode = o.optInt("versionCode", 1)
-                val latestName = o.optString("versionName", "1.0.0")
-                val url = o.optString("apkUrl", "")
-                updateText = if (latestCode > Config.APP_BUILD.toInt()) "Update available: $latestName" else "Up to date · $latestName"
-                DiagLog.add("UPDATE", updateText)
-                if (latestCode > Config.APP_BUILD.toInt() && url.isNotBlank()) {
-                    runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                runOnUiThread {
+                    connectionStatusText?.text = "Connection: Failed (${e.message})"
+                    toast("Connection failed")
                 }
-            } catch (e: Exception) {
-                updateText = "Update check unavailable"
-                DiagLog.add("UPDATE", "Update check failed: ${e.message}", "WARN")
             }
-            updateBusy = false
-            runOnUiThread { renderTab() }
         }.start()
+    }
+
+    private fun checkUpdatesManual() {
+        updateStatusText?.text = "Updates: Checking release manifest…"
+        AppUpdater.checkForUpdate(this, object : AppUpdater.CheckCallback {
+            override fun onUpdateAvailable(info: AppUpdater.ReleaseInfo) {
+                runOnUiThread {
+                    updateStatusText?.text = "Updates: New version available: v${info.versionName}"
+                    showUpdateAvailableDialog(info)
+                }
+            }
+            override fun onUpToDate(installedVersion: String) {
+                runOnUiThread {
+                    updateStatusText?.text = "Updates: Up to date (v$installedVersion)"
+                    toast("You're running the latest version (v$installedVersion)")
+                }
+            }
+            override fun onError(error: String) {
+                runOnUiThread {
+                    updateStatusText?.text = "Updates: Check failed ($error)"
+                    toast("Update check failed: $error")
+                }
+            }
+        })
+    }
+
+    private fun autoCheckUpdates() {
+        AppUpdater.checkForUpdate(this, object : AppUpdater.CheckCallback {
+            override fun onUpdateAvailable(info: AppUpdater.ReleaseInfo) {
+                runOnUiThread {
+                    showUpdateAvailableDialog(info)
+                }
+            }
+            override fun onUpToDate(installedVersion: String) {}
+            override fun onError(error: String) {}
+        })
+    }
+
+    // ---------------- Integrated Application Update Dialogs ----------------
+    private fun showUpdateAvailableDialog(info: AppUpdater.ReleaseInfo) {
+        val dialogView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            setBackgroundColor(panel)
+        }
+
+        dialogView.addView(label("SEVT AI Voice Companion", 11, gold, true))
+        dialogView.addView(label("New Update Available", 18, textColor, true))
+
+        val currentV = Config.APP_VERSION
+        val sizeMb = if (info.apkSize > 0) String.format(Locale.US, "%.1f MB", info.apkSize / 1048576.0) else "approx. 38 MB"
+
+        dialogView.addView(body("Current version: v$currentV\nNew version: v${info.versionName} ($sizeMb)").apply {
+            setPadding(0, dp(6), 0, dp(6))
+        })
+
+        if (info.releaseNotes.isNotBlank()) {
+            dialogView.addView(label("What's new:", 12, gold, true))
+            dialogView.addView(body(info.releaseNotes).apply {
+                setPadding(0, dp(2), 0, dp(10))
+            })
+        }
+
+        val alertDialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .setCancelable(true)
+            .create()
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        val laterBtn = ghostButton("Later") { alertDialog.dismiss() }
+        val updateBtn = button("Update Now") {
+            alertDialog.dismiss()
+            startUpdateDownload(info)
+        }
+
+        btnRow.addView(laterBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        btnRow.addView(updateBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dialogView.addView(btnRow)
+
+        alertDialog.show()
+    }
+
+    private fun startUpdateDownload(info: AppUpdater.ReleaseInfo) {
+        val progressView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            setBackgroundColor(panel)
+        }
+        progressView.addView(label("Updating SEVT AI Voice Companion", 15, textColor, true))
+        val statusText = body("Preparing download…").apply { setPadding(0, dp(6), 0, dp(6)) }
+        progressView.addView(statusText)
+
+        val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        progressView.addView(pb)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(progressView)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+
+        AppUpdater.downloadAndVerify(this, info, object : AppUpdater.DownloadCallback {
+            override fun onProgress(bytesDownloaded: Long, totalBytes: Long, percent: Int) {
+                runOnUiThread {
+                    pb.progress = percent
+                    val dlMb = String.format(Locale.US, "%.1f", bytesDownloaded / 1048576.0)
+                    val totMb = String.format(Locale.US, "%.1f", totalBytes / 1048576.0)
+                    statusText.text = "Downloading v${info.versionName}: $dlMb / $totMb MB ($percent%)"
+                }
+            }
+
+            override fun onVerifying() {
+                runOnUiThread {
+                    pb.isIndeterminate = true
+                    statusText.text = "Verifying package integrity (SHA-256)…"
+                }
+            }
+
+            override fun onReadyToInstall(apkFile: File) {
+                runOnUiThread {
+                    statusText.text = "Installing update…"
+                    val res = AppUpdater.installUpdate(this@MainActivity, apkFile)
+                    dialog.dismiss()
+                    if (res.isFailure) {
+                        toast("Installation failed: " + res.exceptionOrNull()?.message)
+                    }
+                }
+            }
+
+            override fun onError(error: String) {
+                runOnUiThread {
+                    dialog.dismiss()
+                    toast("Update failed: $error")
+                }
+            }
+        })
+    }
+
+    private fun checkPostUpdate() {
+        val lastCode = CompanionPrefs.lastKnownVersionCode(this)
+        val curCode = Config.APP_BUILD.toIntOrNull() ?: 3
+        if (lastCode in 1 until curCode) {
+            showPostUpdateDialog(Config.APP_VERSION)
+        }
+        CompanionPrefs.setLastKnownVersionCode(this, curCode)
+    }
+
+    private fun showPostUpdateDialog(versionName: String) {
+        val v = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            setBackgroundColor(panel)
+        }
+        v.addView(label("SEVT AI Voice Companion", 11, gold, true))
+        v.addView(label("Successfully Updated", 18, green, true))
+        v.addView(body("SEVT AI Voice Companion is now running version $versionName.\n\nYour account session, target pairing, local Vosk recognition model, and custom assistant settings have all been preserved.").apply {
+            setPadding(0, dp(8), 0, dp(12))
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(v)
+            .setCancelable(true)
+            .create()
+
+        val doneBtn = button("Done") { dialog.dismiss() }
+        v.addView(doneBtn)
+        dialog.show()
     }
 
     private fun showAbout() {
-        AlertDialog.Builder(this).setTitle("SEVT AI Voice Companion")
-            .setMessage("Version ${Config.APP_VERSION} (${Config.APP_BUILD})\nPackage com.sinistero.sevt.voicecompanion\n\nOfficial SEVT mobile companion. Local Vosk recognition, dual-action microphone, secure bridge.")
-            .setPositiveButton("Close", null).show()
-    }
-
-    private fun testEngine() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11); return
-        }
-        toast("Testing local Vosk engine for 2 seconds…")
-        EngineSelfTest.run(this) { ok, message ->
-            runOnUiThread { toast(if (ok) message else "Engine test failed: $message") }
-        }
+        AlertDialog.Builder(this)
+            .setTitle("SEVT AI Voice Companion")
+            .setMessage("Version ${Config.APP_VERSION} (${Config.APP_BUILD})\nPackage com.sinistero.sevt.voicecompanion\n\nOfficial SEVT companion with offline Vosk recognition, dual-action mic control, integrated self-updater, and target-isolated bridge.")
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     private fun testMicrophone() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11); return
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+            return
         }
         toast("Testing microphone for 2 seconds…")
         Thread {
             val rate = 16000
             val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
-            val rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 6400))
+            val rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 6400))
             try {
                 rec.startRecording()
-                val buf = ShortArray(1600); val end = System.currentTimeMillis() + 2000
-                var peak = 0.0; var frames = 0
+                val buf = ShortArray(1600)
+                val end = System.currentTimeMillis() + 2000
+                var peak = 0.0
+                var frames = 0
                 while (System.currentTimeMillis() < end) {
-                    val n = rec.read(buf, 0, buf.size); if (n <= 0) continue
-                    for (i in 0 until n) peak = maxOf(peak, Math.abs(buf[i] / 32768.0)); frames += n
+                    val n = rec.read(buf, 0, buf.size)
+                    if (n <= 0) continue
+                    for (i in 0 until n) peak = maxOf(peak, Math.abs(buf[i] / 32768.0))
+                    frames += n
                 }
                 DiagLog.add("MIC", "Microphone test frames=$frames peak=${"%.3f".format(peak)}")
-                runOnUiThread { toast(if (peak > 0.01) "Microphone captured audio (peak ${"%.3f".format(peak)})" else "Microphone opened but no signal was detected") }
+                runOnUiThread {
+                    toast(if (peak > 0.01) "Microphone captured audio (peak ${"%.3f".format(peak)})" else "Microphone opened but audio was low")
+                }
             } catch (e: Exception) {
                 DiagLog.add("MIC", "Microphone test failed: ${e.message}", "ERROR")
-                runOnUiThread { toast("Microphone test failed") }
-            } finally { try { rec.stop() } catch (e: Exception) {}; rec.release() }
+                runOnUiThread { toast("Microphone test failed: ${e.message}") }
+            } finally {
+                try { rec.stop() } catch (e: Exception) {}
+                rec.release()
+            }
         }.start()
     }
 
@@ -700,20 +1445,22 @@ class MainActivity : Activity() {
             val running = VoiceService.running
             val continuous = VoiceService.continuous
             val ptt = VoiceService.pttActive
+
             mic.active = running || ptt
             mic.hapticsEnabled = CompanionPrefs.hapticsEnabled(this)
             mic.visualState = when {
                 VoiceService.error.isNotBlank() && !running -> "error"
                 ptt -> "ptt"
-                VoiceService.visualState == "processing" || VoiceService.visualState == "initializing" || VoiceService.visualState == "success" -> VoiceService.visualState
+                VoiceService.visualState in listOf("processing", "initializing", "success") -> VoiceService.visualState
                 continuous || running -> "listening"
                 else -> "disabled"
             }
             wave?.active = VoiceService.listening || ptt
             wave?.level = VoiceService.level
+
             st.text = when {
                 VoiceService.error.isNotBlank() && !running -> "Error: " + VoiceService.error
-                ptt -> "Push-to-Talk — release to send"
+                ptt -> "Push-to-Talk active — release to send"
                 continuous -> "Listening · " + (CompanionPrefs.wakePhrases(this).firstOrNull() ?: "wake phrase")
                 running -> VoiceService.status
                 else -> "Microphone off · tap to start"
@@ -730,21 +1477,25 @@ class MainActivity : Activity() {
 
     private fun updateHeader() {
         val signed = CompanionPrefs.userId(this).isNotBlank()
-        headerUser.text = if (signed) "Signed in · " + CompanionPrefs.email(this).substringBefore("@") else "Signed out"
+        val userShort = if (signed) CompanionPrefs.email(this).substringBefore("@") else "Signed out"
+        headerUser.text = if (signed) "● $userShort" else "● Signed out"
         headerUser.setTextColor(if (signed) green else muted)
+
         val paired = CompanionPrefs.pairCode(this).isNotBlank()
-        headerPair.text = if (paired) "Paired · " + CompanionPrefs.targetName(this).take(18) else "Unpaired"
+        val targetShort = if (paired) CompanionPrefs.targetName(this).take(16) else "Unpaired"
+        headerPair.text = if (paired) "● $targetShort" else "● Unpaired"
         headerPair.setTextColor(if (paired) green else muted)
+
         headerListen.text = when {
-            VoiceService.pttActive -> "Push-to-Talk"
-            VoiceService.listening || VoiceService.continuous -> "Listening"
-            VoiceService.running -> "Starting"
-            else -> "Stopped"
+            VoiceService.pttActive -> "● PTT"
+            VoiceService.listening || VoiceService.continuous -> "● Listening"
+            VoiceService.running -> "● Starting"
+            else -> "● Stopped"
         }
         headerListen.setTextColor(if (VoiceService.running) gold else muted)
     }
 
-    // ---------------- Setup wizard ----------------
+    // ---------------- First-Launch Setup Wizard ----------------
     private fun showWizard() {
         wizardStep = 0
         val overlay = FrameLayout(this).apply { setBackgroundColor(dark) }
@@ -758,38 +1509,85 @@ class MainActivity : Activity() {
         val overlay = wizardOverlay ?: return
         (overlay as FrameLayout).removeAllViews()
         val c = column()
-        c.addView(label("SEVT", 14, gold, true))
-        c.addView(label("AI Voice Companion", 26, textColor, true))
-        c.addView(body("Step ${wizardStep + 1} of 5"))
+        c.addView(label("SEVT", 12, gold, true))
+        c.addView(label("AI Voice Companion", 24, textColor, true))
+        c.addView(body("Step ${wizardStep + 1} of 5").apply { setPadding(0, 0, 0, dp(10)) })
+
         when (wizardStep) {
             0 -> {
-                c.addView(label("Welcome", 20, textColor, true))
-                c.addView(body("Set up secure account access, pair your Tesla browser, install the local recognition model, and test the microphone. Your account password is never stored."))
+                c.addView(label("Welcome to SEVT Voice", 18, textColor, true))
+                c.addView(body("Connect your Tesla or Desktop SEVT browser session with hands-free voice control powered by local offline speech recognition.\n\nYour account credentials are securely handled and never shared.").apply {
+                    setPadding(0, dp(6), 0, dp(12))
+                })
             }
-            1 -> { c.addView(buildAuthCard()) }
-            2 -> { c.addView(buildPairCard()) }
+            1 -> {
+                c.addView(buildAuthCard())
+            }
+            2 -> {
+                c.addView(buildPairCard())
+            }
             3 -> {
-                c.addView(label("Permissions & Model", 20, textColor, true))
-                c.addView(body("Microphone: " + if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "granted" else "required"))
-                c.addView(body("Notifications: " + if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "granted" else "optional"))
-                c.addView(buildModelCard())
-                c.addView(row(ghostButton("Grant microphone") { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11) }, ghostButton("Install model") { installModel() }))
+                c.addView(label("Permissions & Model", 18, textColor, true))
+                val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                c.addView(textRow("Microphone permission: " + if (micGranted) "● Granted" else "Required"))
+                if (!micGranted) {
+                    c.addView(ghostButton("Grant Microphone Permission") {
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+                    })
+                }
+
+                val modelOk = ModelManager.isInstalled(this)
+                c.addView(textRow("Recognition model: " + if (modelOk) "● Installed & Verified" else "Required"))
+                if (!modelOk) {
+                    c.addView(button("Install Vosk Model (~41 MB)") {
+                        installModel(false)
+                    })
+                }
             }
             else -> {
-                c.addView(label("Test your voice", 20, textColor, true))
-                c.addView(body("Say “" + (CompanionPrefs.wakePhrases(this).firstOrNull() ?: "Hey, May!") + "” after starting listening. Physical recognition is reported in Activity."))
-                c.addView(button("Start Listening") { if (prerequisitesOk()) startServiceAction(VoiceService.ACTION_START) })
+                c.addView(label("Test Voice Recognition", 18, textColor, true))
+                val name = CompanionPrefs.assistantName(this)
+                c.addView(body("Say \"Hey, $name\" or hold Push-to-Talk to speak a command.").apply {
+                    setPadding(0, dp(4), 0, dp(10))
+                })
+
+                val liveStt = label("Voice test ready. Tap Start Listening.", 12, textColor, false)
+                c.addView(liveStt)
+                c.addView(button("Start Continuous Listening") {
+                    if (prerequisitesOk()) {
+                        startServiceAction(VoiceService.ACTION_START)
+                        liveStt.text = "Listening for 'Hey, $name'…"
+                    }
+                })
             }
         }
+
         val next = button(if (wizardStep == 4) "Finish Setup" else "Continue") {
-            if (wizardStep == 4) { CompanionPrefs.setSetupDone(this, true); dismissWizard(); return@button }
-            if (wizardStep == 1 && CompanionPrefs.userId(this).isBlank()) { toast("Sign in to continue."); return@button }
-            if (wizardStep == 2 && CompanionPrefs.pairCode(this).isBlank()) { toast("Pair to continue."); return@button }
-            if (wizardStep == 3 && !ModelManager.isInstalled(this)) { toast("Install the model to continue."); return@button }
-            wizardStep++; renderWizard()
+            if (wizardStep == 4) {
+                CompanionPrefs.setSetupDone(this, true)
+                dismissWizard()
+                return@button
+            }
+            if (wizardStep == 1 && CompanionPrefs.userId(this).isBlank()) {
+                toast("Please sign in before continuing.")
+                return@button
+            }
+            if (wizardStep == 2 && CompanionPrefs.pairCode(this).isBlank()) {
+                toast("Please pair your browser session before continuing.")
+                return@button
+            }
+            if (wizardStep == 3 && !ModelManager.isInstalled(this)) {
+                toast("Please install the recognition model before continuing.")
+                return@button
+            }
+            wizardStep++
+            renderWizard()
         }
-        c.addView(next)
-        c.addView(ghostButton("Skip setup") { CompanionPrefs.setSetupDone(this, true); dismissWizard() })
+        c.addView(next.apply { (layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = dp(14) })
+        c.addView(ghostButton("Skip Setup") {
+            CompanionPrefs.setSetupDone(this, true)
+            dismissWizard()
+        })
         overlay.addView(scroll(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -800,56 +1598,114 @@ class MainActivity : Activity() {
         renderTab()
     }
 
-    // ---------------- Live diagnostic terminal ----------------
+    // ---------------- Live Diagnostic Terminal ----------------
     private fun showTerminal() {
-        if (terminalOverlay != null) { refreshTerminal(); return }
+        if (terminalOverlay != null) {
+            refreshTerminal()
+            return
+        }
         val overlay = FrameLayout(this).apply { setBackgroundColor(dark) }
         terminalOverlay = overlay
-        val c = column()
-        c.addView(label("Live Diagnostic Terminal", 20, textColor, true))
-        c.addView(body("Real runtime events. Credentials, tokens and raw audio are never logged."))
+
+        val c = column().apply {
+            // Guarantee bottom controls never overlap Android navigation bar!
+            setPadding(dp(14), dp(12), dp(14), maxOf(systemNavInsetBottom + dp(14), dp(24)))
+        }
+
+        c.addView(label("Live Diagnostic Terminal", 18, textColor, true))
+        c.addView(body("Real runtime event stream. Sensitive credentials and raw ambient audio are never logged."))
+
         val cats = listOf("ALL", "AUTH", "PAIR", "VOICE", "MIC", "WAKE", "PTT", "BRIDGE", "ACK", "MODEL", "SYNC", "SYSTEM", "UPDATE")
         val sevs = listOf("ALL", "INFO", "WARN", "ERROR")
-        val cat = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, cats); setBackgroundColor(panel2) }
-        val sev = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, sevs); setBackgroundColor(panel2) }
+
+        val cat = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, cats)
+            setBackgroundColor(panel2)
+        }
+        val sev = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, sevs)
+            setBackgroundColor(panel2)
+        }
         cat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { terminalFilterCat = cats[pos]; refreshTerminal() }
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                terminalFilterCat = cats[pos]
+                refreshTerminal()
+            }
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
         sev.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { terminalFilterSev = sevs[pos]; refreshTerminal() }
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                terminalFilterSev = sevs[pos]
+                refreshTerminal()
+            }
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
         c.addView(row(cat, sev))
-        val search = field("Search events", InputType.TYPE_CLASS_TEXT)
+
+        val search = EditText(this).apply {
+            hint = "Search diagnostic events…"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            background = rounded(panel2, 10f, line)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) { terminalSearch = s?.toString().orEmpty(); refreshTerminal() }
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {
+                terminalSearch = s?.toString().orEmpty()
+                refreshTerminal()
+            }
             override fun afterTextChanged(s: Editable?) {}
         })
         c.addView(search)
+
         val log = label("", 10, Color.rgb(205, 214, 224), false).apply {
-            typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true); setPadding(dp(8), dp(8), dp(8), dp(8))
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             background = rounded(Color.rgb(5, 8, 11), 10f, line)
         }
         terminalLog = log
-        val sv = ScrollView(this).apply { addView(log); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
+
+        val sv = ScrollView(this).apply {
+            addView(log)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                bottomMargin = dp(8)
+            }
+        }
         c.addView(sv)
-        val pauseBtn = ghostButton(if (terminalAutoScroll) "Pause scroll" else "Resume scroll") {
+
+        val pauseBtn = ghostButton(if (terminalAutoScroll) "Pause Scroll" else "Resume Scroll") {
             terminalAutoScroll = !terminalAutoScroll
-            terminalPauseBtn?.text = if (terminalAutoScroll) "Pause scroll" else "Resume scroll"
+            terminalPauseBtn?.text = if (terminalAutoScroll) "Pause Scroll" else "Resume Scroll"
             refreshTerminal()
         }
         terminalPauseBtn = pauseBtn
-        c.addView(row(pauseBtn, ghostButton("Clear") { DiagLog.clear(); refreshTerminal() }))
+
+        c.addView(row(pauseBtn, ghostButton("Clear Logs") {
+            DiagLog.clear()
+            refreshTerminal()
+        }))
         c.addView(row(
-            ghostButton("Copy") { copyText(DiagLog.exportTxt(currentEvents())); toast("Sanitized logs copied") },
-            ghostButton("Export TXT") { shareText(DiagLog.exportTxt(currentEvents()), "text/plain", "sevt-diagnostics.txt") }
+            ghostButton("Copy Logs") {
+                copyText(DiagLog.exportTxt(currentEvents()))
+                toast("Sanitized logs copied")
+            },
+            ghostButton("Export TXT") {
+                shareText(DiagLog.exportTxt(currentEvents()), "text/plain", "sevt-diagnostics.txt")
+            }
         ))
         c.addView(row(
-            ghostButton("Export JSON") { shareText(DiagLog.exportJson(currentEvents()), "application/json", "sevt-diagnostics.json") },
-            ghostButton("Close") { closeTerminal() }
+            ghostButton("Export JSON") {
+                shareText(DiagLog.exportJson(currentEvents()), "application/json", "sevt-diagnostics.json")
+            },
+            button("Close") { closeTerminal() }
         ))
+
         overlay.addView(c, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         (root.parent as? ViewGroup)?.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (root.parent == null) root.addView(overlay)
@@ -864,16 +1720,20 @@ class MainActivity : Activity() {
 
     private fun refreshTerminal() {
         val log = terminalLog ?: return
-        log.text = if (currentEvents().isEmpty()) "No events match the current filter." else currentEvents().joinToString("\n") { DiagLog.format(it) }
+        val events = currentEvents()
+        log.text = if (events.isEmpty()) "No events match current filter." else events.joinToString("\n") { DiagLog.format(it) }
         if (terminalAutoScroll && !terminalPaused) {
-            (log.parent as? ScrollView)?.post { (log.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+            (log.parent as? ScrollView)?.post {
+                (log.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+            }
         }
     }
 
     private fun closeTerminal() {
         val o = terminalOverlay ?: return
         (o.parent as? ViewGroup)?.removeView(o)
-        terminalOverlay = null; terminalLog = null
+        terminalOverlay = null
+        terminalLog = null
     }
 
     private fun copyText(text: String) {

@@ -48,6 +48,8 @@ object CompanionPrefs {
     fun setContinuous(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("continuous", on).apply() }
     fun setupDone(ctx: Context): Boolean = p(ctx).getBoolean("setupDone", false)
     fun setSetupDone(ctx: Context, done: Boolean) { p(ctx).edit().putBoolean("setupDone", done).apply() }
+    fun lastKnownVersionCode(ctx: Context): Int = p(ctx).getInt("lastKnownVersionCode", 0)
+    fun setLastKnownVersionCode(ctx: Context, code: Int) { p(ctx).edit().putInt("lastKnownVersionCode", code).apply() }
     fun hapticsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("haptics", true)
     fun setHapticsEnabled(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("haptics", on).apply() }
     fun logTranscripts(ctx: Context): Boolean = p(ctx).getBoolean("logTranscripts", false)

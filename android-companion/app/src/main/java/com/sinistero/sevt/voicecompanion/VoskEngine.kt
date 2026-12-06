@@ -40,17 +40,34 @@ class VoskEngine(
     }
 
     @SuppressLint("MissingPermission")
+    private fun createAudioRecord(min: Int): AudioRecord? {
+        val bufSize = maxOf(min * 2, 6400)
+        val sources = listOf(
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.DEFAULT
+        )
+        for (src in sources) {
+            try {
+                val r = AudioRecord(src, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufSize)
+                if (r.state == AudioRecord.STATE_INITIALIZED) return r
+                r.release()
+            } catch (e: Exception) {}
+        }
+        return null
+    }
+
+    @SuppressLint("MissingPermission")
     fun start() {
         if (running) return
         prepare()
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) { listener.onError("AudioRecord buffer unavailable"); return }
-        val bufSize = maxOf(min * 2, 6400)
-        val rec = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufSize)
-        } catch (e: Exception) { listener.onError(e.message ?: "AudioRecord failed"); return }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            rec.release(); listener.onError("Microphone could not be initialized"); return
+        val rec = createAudioRecord(min)
+        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec?.release()
+            listener.onError("Microphone could not be initialized")
+            return
         }
         record = rec
         stoppedByCaller = false

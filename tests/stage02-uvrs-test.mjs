@@ -282,8 +282,8 @@ const ackStatuses = async () => {
   const dlCheck = JSON.parse(await V.ev(`(function(){var a=document.getElementById('uvrsDownloadApk');var q=document.getElementById('uvrsQrImg');return JSON.stringify({href:a?a.getAttribute('href'):'',qrOk:!!(q&&q.complete&&q.naturalWidth>0),qrW:q?q.naturalWidth:0});})()`));
   const relRes = await fetch(SITE + '/downloads/android-release.json');
   const relJson = relRes.ok ? await relRes.json() : null;
-  const apkHead = await fetch(SITE + '/downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk', { method: 'HEAD' });
-  log('UVRS-16 Integrated APK download, QR code & manifest', /SEVT_AI_Voice_Companion_1\.1\.0_release\.apk/.test(dlCheck.href) && dlCheck.qrOk && relJson && relJson.versionCode === 2 && apkHead.ok, JSON.stringify(dlCheck) + ' manifest=' + (relJson && relJson.versionName) + ' apkHttp=' + apkHead.status);
+  const apkHead = await fetch(SITE + '/' + dlCheck.href, { method: 'HEAD' });
+  log('UVRS-16 Integrated APK download, QR code & manifest', /SEVT_AI_Voice_Companion_1\.[12]\.0_release\.apk/.test(dlCheck.href) && dlCheck.qrOk && relJson && relJson.versionCode >= 2 && apkHead.ok, JSON.stringify(dlCheck) + ' manifest=' + (relJson && relJson.versionName) + ' apkHttp=' + apkHead.status);
   await V.shot('s021-uvrs-download-card-1180x919.png');
 
   // ADS screenshots with the source & download section scrolled into view

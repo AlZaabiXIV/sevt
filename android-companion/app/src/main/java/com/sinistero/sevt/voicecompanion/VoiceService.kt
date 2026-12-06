@@ -72,14 +72,19 @@ class VoiceService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        reloadPrefs()
+        modelState = if (ModelManager.isInstalled(this)) "ready" else "missing"
+        DiagLog.add("SYSTEM", "Companion service created; model=$modelState")
+    }
+
+    private fun reloadPrefs() {
         deviceId = CompanionPrefs.deviceId(this)
         accessToken = CompanionPrefs.accessToken(this) ?: ""
         refreshToken = CompanionPrefs.refreshToken(this) ?: ""
         userId = CompanionPrefs.userId(this)
         pairCode = CompanionPrefs.pairCode(this)
         targetId = CompanionPrefs.targetId(this)
-        modelState = if (ModelManager.isInstalled(this)) "ready" else "missing"
-        DiagLog.add("SYSTEM", "Companion service created; model=$modelState")
+        account = CompanionPrefs.email(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,6 +101,7 @@ class VoiceService : Service() {
     }
 
     private fun prerequisites(): String? {
+        reloadPrefs()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "Microphone permission denied"
         if (userId.isBlank() || accessToken.isBlank()) return "Sign in required"
         if (pairCode.isBlank() || targetId.isBlank()) return "Pairing required"
@@ -196,8 +202,8 @@ class VoiceService : Service() {
             override fun onPartial(text: String) {
                 lastHeard = text
                 if (!pttActive) {
-                    val w = wakeMatch(text)
-                    if (w != null) status = "Wake phrase detected"
+                    val w = matchWake(text)
+                    if (w.matched) status = "Wake phrase detected: ${w.matchedPhrase}"
                 } else status = "Push-to-Talk — listening"
             }
             override fun onFinal(text: String) {
@@ -228,21 +234,31 @@ class VoiceService : Service() {
         val now = System.currentTimeMillis()
         if (text == lastFinal && now - lastFinalAt < 1200) return
         lastFinal = text; lastFinalAt = now
-        val w = wakeMatch(text)
-        if (w != null) {
+        val w = matchWake(text)
+        if (w.matched) {
+            playWakeFeedback()
             awakenUntil = now + 15000
-            if (w.first.isNotBlank()) {
-                DiagLog.add("WAKE", "Wake phrase and command recognized")
-                sendCommand(w.first, "Wake phrase"); awakenUntil = 0
+            val cmd = w.command.trim()
+            if (cmd.isNotBlank()) {
+                DiagLog.add("WAKE", "Wake phrase '${w.matchedPhrase}' matched (${w.method}) with command: $cmd")
+                sendCommand(cmd, "Wake phrase"); awakenUntil = 0
             } else {
-                DiagLog.add("WAKE", "Wake phrase detected; waiting for command")
+                DiagLog.add("WAKE", "Wake phrase '${w.matchedPhrase}' detected (${w.method}); waiting for command")
                 status = "Wake phrase detected — listening for command"
             }
             return
         }
         if (now < awakenUntil) {
-            sendCommand(text, "Wake phrase"); awakenUntil = 0
+            val cmd = text.trim()
+            if (cmd.isNotBlank()) {
+                DiagLog.add("VOICE", "Command recognized in wake window: $cmd")
+                sendCommand(cmd, "Wake phrase"); awakenUntil = 0
+            }
         } else {
+            val trimmed = text.trim()
+            if (trimmed.isNotBlank()) {
+                DiagLog.add("VOICE", "Heard in standby: \"$trimmed\" (no wake match)")
+            }
             status = "Listening — wake phrase for " + CompanionPrefs.assistantName(this)
         }
     }
@@ -454,30 +470,35 @@ class VoiceService : Service() {
         else startForeground(NOTIFICATION_ID, n)
     }
 
-    private fun normalize(s: String): String =
-        s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]+"), " ").replace(Regex("\\s+"), " ").trim()
+    private fun matchWake(text: String): WakeWordMatcher.MatchResult {
+        val name = CompanionPrefs.assistantName(this)
+        val prefix = CompanionPrefs.prefix(this)
+        val aliases = CompanionPrefs.aliases(this)
+        return WakeWordMatcher.match(text, name, prefix, aliases)
+    }
 
-    private val phonetics = mapOf(
-        "may" to listOf("may", "mai", "mae", "mei", "mey"),
-        "sini" to listOf("sini", "siney", "cini", "cinny", "seeny", "sinee", "city", "sitting"),
-        "sin" to listOf("sin", "sign", "seen", "sen", "sinn"),
-        "tesla" to listOf("tesla", "teslas", "test la", "tessa")
-    )
-
-    private fun wakeMatch(text: String): Pair<String, String>? {
-        val t = normalize(text)
-        if (t.isBlank()) return null
-        val prefs = if (CompanionPrefs.prefix(this) == "any") listOf("hey", "hi", "hello") else listOf(CompanionPrefs.prefix(this))
-        val names = (listOf(CompanionPrefs.assistantName(this)) + CompanionPrefs.aliases(this)).filter { it.isNotBlank() }
-        for (p in prefs) for (n in names) {
-            val base = normalize(n)
-            val variants = (listOf(base) + (phonetics[base] ?: emptyList())).distinct()
-            for (v in variants) {
-                val phrase = normalize("$p $v")
-                if (t == phrase) return Pair("", phrase)
-                if (t.startsWith("$phrase ")) return Pair(t.substring(phrase.length).trim(), phrase)
+    private fun playWakeFeedback() {
+        try {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 60)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 80)
+            main.postDelayed({
+                try { tone.release() } catch (e: Exception) {}
+            }, 200)
+        } catch (e: Exception) {}
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
             }
-        }
-        return null
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(android.os.VibrationEffect.createOneShot(70, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(70)
+            }
+        } catch (e: Exception) {}
     }
 }

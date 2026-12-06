@@ -2,6 +2,20 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.5 — Stage 02.2 — Voice Recognition Reliability, Premium Mobile UX, Diagnostic Stability & Integrated Application Updates
+
+- Fixed continuous wake recognition: diagnosed Vosk audio pipeline and implemented robust `WakeWordMatcher` supporting exact word-boundary phrase matches, phonetic aliases (for Tesla, May, Sini, Hind, Lulu, Jarvis), Levenshtein fuzzy matching (<=2 edit distance for words >=4 chars), conversational prefixes (`Hey`, `Hi`, `Hello`, `Any`), and standalone name detection.
+- Added live Voice Recognition Diagnostics in Settings: genuine `VoiceDiagnostics.startSttTest` and `startWakeTest` streaming real AudioRecord RMS audio levels, partial transcripts, final transcripts, and wake match verdicts. Never mocks or simulates speech recognition.
+- Corrected Authentication UX: failed sign-in preserves entered username/email and password fields without resetting the form or wizard, added individual clear (`✕`) controls to each field, and added password visibility toggle (`👁`).
+- Corrected Setup Wizard: eliminated duplicate "Install Model" and "Grant Microphone" controls, added dynamic permission/model status indicators, and integrated live voice testing.
+- Refined Premium Android UI: redesigned `MicButton` with perfectly proportioned vector microphone icon (separate pill capsule fill, stroked cradle arc, stem, and base) and compact 150dp size; hid `WaveView` waveform when microphone is disabled; added 4-tab icon-based bottom navigation (`⌂ Home`, `⊞ Devices`, `⏱ Activity`, `⚙ Settings`); added two-row non-truncated header status badges.
+- Fixed Android WindowInsets and Navigation Bar collision: applied `setOnApplyWindowInsetsListener` to dynamically accommodate status bar, display cutout, and Android 3-button navigation bar; terminal overlay controls (Close, Export TXT, Export JSON, Copy, Clear) remain fully accessible without system bar overlap.
+- Fixed Settings scroll jumping: converted asynchronous actions (updates, model verification, connection test) to inline result TextViews, completely preserving user scroll position.
+- Corrected target identification: distinguished desktop browser targets ("Main PC — SEVT Browser") from vehicle browser targets ("Tesla — SEVT Browser") in companion and website.
+- Implemented Integrated Application Update System (IAUS): automated update detection on launch and manual check via `AppUpdater`, centered "New Update Available" modal, internal background APK download with live byte/percentage progress, SHA-256 integrity verification, in-place `PackageInstaller` session installation with `UpdateReceiver`, and post-update confirmation modal preserving all account sessions, pairing, Vosk models, and settings.
+- Release-signed APK `v1.2.0` (`versionCode 3`, SHA-256 `335dcb7be9c3488981fbf1701402b58be5233e777c35de20c7cbe187cb2c344d`, same dedicated release certificate). Updated website download card and `android-release.json`.
+- Frontend `main.js?v=65`. Verified 21/21 UVRS, 34/34 Stage 01, 48/48 Gate B.0.1, 18/18 May identity tests (121 total automated checks, 0 failures).
+
 ## Part 02 — Revision 02.4 — Stage 02.1 — Android Voice Engine Recovery, Premium Mobile Experience & Integrated Distribution
 
 - Root cause of Stage 02 Error 11 + repetitive beeping: continuous `SpeechRecognizer.startListening()` loop hit `ERROR_SERVER_DISCONNECTED` (11) on Samsung Android 16 and retried without bound, firing OS activation/error chimes while reporting "Listening"; stale `"Checking pairing code…"` text also persisted after pairing.

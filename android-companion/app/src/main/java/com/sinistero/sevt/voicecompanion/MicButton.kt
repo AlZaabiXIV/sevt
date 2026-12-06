@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
@@ -38,53 +39,86 @@ class MicButton(context: Context) : View(context) {
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f }
-    private val mic = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
-    private val glyph = Path()
+    private val micFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val micStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val cradlePath = Path()
+    private val cradleRect = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val want = (210 * resources.displayMetrics.density).toInt()
+        val want = (150 * resources.displayMetrics.density).toInt()
         val w = resolveSize(want, widthMeasureSpec)
         val h = resolveSize(want, heightMeasureSpec)
         setMeasuredDimension(minOf(w, h), minOf(w, h))
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f; val cy = height / 2f
-        val r = minOf(width, height) / 2f - 12
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = minOf(width, height) / 2f - 10f
         val st = if (longFired) "ptt" else visualState
+
         bg.color = when (st) {
             "ptt" -> Color.rgb(46, 168, 255)
             "listening" -> Color.rgb(240, 168, 32)
             "processing", "initializing" -> Color.rgb(138, 92, 246)
             "success" -> Color.rgb(67, 176, 107)
             "error" -> Color.rgb(220, 90, 80)
-            else -> Color.rgb(30, 37, 46)
+            else -> Color.rgb(22, 28, 36)
         }
         canvas.drawCircle(cx, cy, r, bg)
+
         ring.color = when (st) {
             "ptt" -> Color.rgb(120, 200, 255)
             "listening" -> Color.rgb(255, 217, 122)
             "processing", "initializing" -> Color.rgb(186, 156, 255)
             "success" -> Color.rgb(130, 224, 165)
             "error" -> Color.rgb(255, 145, 138)
-            else -> Color.rgb(90, 100, 114)
+            else -> Color.rgb(65, 75, 88)
         }
+        ring.strokeWidth = if (st == "listening" || st == "ptt") 6f else 4f
         canvas.drawCircle(cx, cy, r, ring)
-        val scale = r / 100f
-        glyph.reset()
-        glyph.addRoundRect(cx - 17 * scale, cy - 44 * scale, cx + 17 * scale, cy + 8 * scale, 17 * scale, 17 * scale, Path.Direction.CW)
-        glyph.moveTo(cx - 38 * scale, cy - 8 * scale)
-        glyph.quadTo(cx, cy + 48 * scale, cx + 38 * scale, cy - 8 * scale)
-        glyph.moveTo(cx, cy + 46 * scale); glyph.lineTo(cx, cy + 70 * scale)
-        mic.color = if (st == "listening" || st == "ptt" || st == "success") Color.rgb(7, 9, 12) else Color.WHITE
-        canvas.drawPath(glyph, mic)
+
+        val iconColor = if (st == "listening" || st == "ptt" || st == "success") Color.rgb(7, 9, 12) else Color.WHITE
+        micFill.color = iconColor
+        micStroke.color = iconColor
+
+        val s = r / 75f
+        micStroke.strokeWidth = 4.2f * s
+
+        // 1. Pill capsule
+        val capW = 12f * s
+        val capH = 26f * s
+        val capTop = cy - 22f * s
+        canvas.drawRoundRect(cx - capW, capTop, cx + capW, capTop + capH, capW, capW, micFill)
+
+        // 2. Cradle around capsule
+        val cradleW = 20f * s
+        val cradleH = 22f * s
+        val cradleTop = cy - 8f * s
+        cradleRect.set(cx - cradleW, cradleTop, cx + cradleW, cradleTop + cradleH)
+        cradlePath.reset()
+        cradlePath.arcTo(cradleRect, 0f, 180f, false)
+        canvas.drawPath(cradlePath, micStroke)
+
+        // 3. Vertical stem
+        val stemBot = cradleRect.bottom + 10f * s
+        canvas.drawLine(cx, cradleRect.bottom, cx, stemBot, micStroke)
+
+        // 4. Horizontal base
+        val baseW = 14f * s
+        canvas.drawLine(cx - baseW, stemBot, cx + baseW, stemBot, micStroke)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downAt = System.currentTimeMillis(); longFired = false
-                downX = event.x; downY = event.y
+                downAt = System.currentTimeMillis()
+                longFired = false
+                downX = event.x
+                downY = event.y
                 handler.postDelayed(longRunnable, 1000)
                 return true
             }
@@ -97,18 +131,29 @@ class MicButton(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longRunnable)
-                if (longFired) { longFired = false; onHoldEnd?.invoke(false); invalidate(); return true }
+                if (longFired) {
+                    longFired = false
+                    onHoldEnd?.invoke(false)
+                    invalidate()
+                    return true
+                }
                 if (downAt > 0 && System.currentTimeMillis() - downAt < 1000) {
                     if (hapticsEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                    onTap?.invoke(); performClick(); return true
+                    onTap?.invoke()
+                    performClick()
+                    return true
                 }
                 downAt = 0
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longRunnable)
-                if (longFired) { longFired = false; onHoldEnd?.invoke(true) }
-                downAt = 0; invalidate()
+                if (longFired) {
+                    longFired = false
+                    onHoldEnd?.invoke(true)
+                }
+                downAt = 0
+                invalidate()
                 return true
             }
         }

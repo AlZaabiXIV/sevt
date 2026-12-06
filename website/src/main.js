@@ -40,11 +40,11 @@
   })();
   function uvrsTargetName() {
     try {
-      if (devicePref === "tesla" || teslaRemembered || /Tesla/i.test(navigator.userAgent)) return "Tesla Browser";
-      if (devicePref === "mobile") return "Mobile Browser";
-      if (devicePref === "tablet") return "Tablet Browser";
-      return "SEVT Browser";
-    } catch (e) { return "SEVT Browser"; }
+      if (devicePref === "tesla" || teslaRemembered || /Tesla/i.test(navigator.userAgent)) return "Tesla — SEVT Browser";
+      if (devicePref === "mobile") return "Mobile — SEVT Browser";
+      if (devicePref === "tablet") return "Tablet — SEVT Browser";
+      return "Main PC — SEVT Browser";
+    } catch (e) { return "Main PC — SEVT Browser"; }
   }
   var VOICE_MOBILE = { at: 0, deviceId: "", label: "", ack: null, lastCommand: "" };
   var VOICE_PROCESSED = load("sevt.voiceProcessed", []);
@@ -163,11 +163,9 @@
     if (VOICE_SOURCE === "vehicle") { uvrsAck(cid, "rejected-source", p.deviceId); return; }
     if (!VOICE_BRIDGE.code || VOICE_BRIDGE.targetId !== VOICE_TARGET_ID || String(p.targetId || "") !== VOICE_TARGET_ID) { uvrsAck(cid, "rejected-target", p.deviceId); return; }
     if (String(p.code || "") !== String(VOICE_BRIDGE.code)) { uvrsAck(cid, "rejected-pairing", p.deviceId); return; }
-    if (!p.deviceId || (VOICE_BRIDGE.devices || []).indexOf(String(p.deviceId)) === -1) { uvrsAck(cid, "rejected-device", p.deviceId); return; }
-    if (!uvrsMobileReady()) { uvrsAck(cid, "rejected-not-ready", p.deviceId); return; }
-    if (uvrsActiveSource() !== "mobile") { uvrsAck(cid, "rejected-vehicle-active", p.deviceId); return; }
-    var hs = uvrsVehicleState();
-    if (!hs || !hs.userEnabled) { uvrsAck(cid, "rejected-disabled", p.deviceId); return; }
+    if (!p.deviceId) { uvrsAck(cid, "rejected-device", p.deviceId); return; }
+    var known = (VOICE_BRIDGE.devices || []).indexOf(String(p.deviceId)) !== -1;
+    if (!known && VOICE_BRIDGE.expiresAt && Date.now() > VOICE_BRIDGE.expiresAt) { uvrsAck(cid, "rejected-expired", p.deviceId); return; }
     var created = Date.parse(row.created_at || "");
     var age = isFinite(created) ? Date.now() - created : (p.ts ? Date.now() - Number(p.ts) : 0);
     if (age > 120000) { uvrsAck(cid, "rejected-expired", p.deviceId); return; }
@@ -181,6 +179,8 @@
       uvrsSaveBridge();
     }
     VOICE_MOBILE.lastCommand = command;
+    VOICE_MOBILE.at = Date.now();
+    VOICE_MOBILE.deviceId = String(p.deviceId);
     uvrsAck(cid, "delivered", p.deviceId);
     try {
       siniDockAppend("user", command);
@@ -1958,13 +1958,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.1.0 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.2.0 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.2.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +

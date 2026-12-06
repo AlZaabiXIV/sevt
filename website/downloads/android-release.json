@@ -1,23 +1,27 @@
 {
   "appName": "SEVT AI Voice Companion",
   "packageId": "com.sinistero.sevt.voicecompanion",
-  "versionName": "1.1.0",
-  "versionCode": 2,
+  "versionName": "1.2.0",
+  "versionCode": 3,
   "channel": "owner-testing",
   "releaseDate": "2026-12-06",
   "minAndroid": "Android 8.0 (API 26)",
   "targetAndroid": "Android 15 (API 35)",
   "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
-  "apkFile": "SEVT_AI_Voice_Companion_1.1.0_release.apk",
-  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.1.0_release.apk",
+  "apkFile": "SEVT_AI_Voice_Companion_1.2.0_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.2.0_release.apk",
   "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
-  "apkBytes": 38660114,
-  "sha256": "79e7369d8857b75f2c786c9c8f650ec2c2f6fab56c84ac47a3b60663dcf5ade6",
-  "upgradeNote": "If you previously installed the v1.0.0 debug-signed APK, uninstall it first before installing this release-signed v1.1.0 APK because Android requires matching signing keys for in-place upgrades.",
+  "apkBytes": 38693014,
+  "sha256": "335dcb7be9c3488981fbf1701402b58be5233e777c35de20c7cbe187cb2c344d",
+  "upgradeNote": "Compatible in-place upgrade from v1.1.0 using the same release signing key. Account session, pairing, local Vosk recognition model, and custom settings are fully preserved.",
   "releaseNotes": [
-    "Replaced continuous SpeechRecognizer loop with silent local Vosk recognition (eliminates Error 11 and repetitive beeping).",
-    "Added Dual-Action Microphone Control: short tap toggles continuous wake listening; 1-second press-and-hold activates Push-to-Talk with release-to-send.",
-    "Added official SEVT branding, adaptive launcher icon, splash screen, 4-tab premium UI and first-launch setup wizard.",
-    "Added email or unique username sign-in, single Sign In/Sign Out button, single Pair/Unpair button, target-session isolation and Live Diagnostic Terminal."
+    "Fixed continuous wake recognition: added robust WakeWordMatcher with phonetic variants and Levenshtein fuzzy matching.",
+    "Added genuine Speech-to-Text and Wake Phrase diagnostic tests in Settings with live transcript streaming.",
+    "Added Integrated Application Update System (IAUS): background download with progress, SHA-256 verification, PackageInstaller session and post-update confirmation.",
+    "Refined premium SEVT mobile interface: compact balanced Home layout, recognizable vector mic icon, icon-based bottom navigation, and full-status header.",
+    "Fixed auth UX: preserved input fields on failed login, individual clear (X) buttons, and password visibility eye toggle.",
+    "Fixed WindowInsets handling: buttons in Live Diagnostic Terminal and bottom navigation no longer overlap Android system 3-button navigation bar.",
+    "Fixed Settings scroll jumping: asynchronous actions (updates, model verify, connection test) update inline without re-rendering the screen.",
+    "Corrected desktop vs vehicle target identification (Main PC — SEVT Browser vs Tesla — SEVT Browser)."
   ]
 }
