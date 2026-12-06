@@ -8,6 +8,7 @@ token.txt
 # Binaries / installers — never commit
 *.exe
 *.apk
+!website/downloads/*.apk
 *.dmg
 cloudflared*
 
