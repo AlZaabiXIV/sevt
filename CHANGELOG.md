@@ -2,6 +2,15 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.2 — Stage 01 — GPS Controls & AI Standardization
+
+- Root cause of disappearing GPS controls: the active-navigation CSS hid the entire control layer for any started navigation, manual or AI. Removed that rule and added an active-navigation layout that keeps search, Back, Google Maps, recenter, route management, layers, zoom, fullscreen, route overview, destination/nav banner, audio control, Stop Navigation and the assistant visible.
+- Manual and AI navigation already share `setDest → drawRoute → startNavMode`; both now produce the same complete interface. Added a floating browser-fullscreen control and a Stop Navigation action in the route panel.
+- Navigation data synchronization: the banner now uses the authoritative route distance/duration and computes remaining distance/time along the route polyline. AI messages, route panel, summary and banner share `navSummary`; AI distance answers distinguish remaining from total.
+- Generic AI terminology: “SINI Audio Feedback” → “AI Audio Feedback”, “SINI Hands-Free Assistant” → “AI Hands-Free Assistant”; personalized identity remains only in the indicator, conversations and wake phrases.
+- Version `main.js?v=62`; May remains the default identity. Evidence: 34/34 Stage 01 checks; 48/48 Gate B.0.1; 18/18 identity; 33/33 GPS; 35/35 hands-free; 28/28 personalization; 41/41 media; 18/18 identity; 18/18 hybrid; 24/24 lifecycle; 59/59 Gate A.
+- No database, credential, Plex, Caddy, DuckDNS, router or speech-server changes.
+
 ## Part 02 — Revision 02.1a — Official Assistant Name: May
 
 - Official default Assistant Name is now **May**, replacing Sini, in one shared `src/assistant-config.js` consumed by SEVT, the hands-free engine and PLEXLA.

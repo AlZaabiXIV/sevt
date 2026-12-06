@@ -88,9 +88,9 @@ const INIT = `
     if(url.indexOf('router.project-osrm.org')!==-1){
       window.__fixture.route++;
       if(localStorage.getItem('sevt.test.route')==='fail')return json({routes:[]});
-      return json({routes:[{distance:24000,duration:1320,geometry:{coordinates:[[55.2,25.1],[55.3,25.2],[55.4,25.3]]},legs:[{steps:[
-        {maneuver:{type:'depart',modifier:'straight',location:[55.2,25.1]},name:'E11',distance:5000},
-        {maneuver:{type:'turn',modifier:'right',location:[55.3,25.2]},name:'Exit 2',distance:12000}
+      return json({routes:[{distance:24000,duration:1320,geometry:{coordinates:[[55.5136,25.4052],[55.35,25.25],[55.2003,25.1181]]},legs:[{steps:[
+        {maneuver:{type:'depart',modifier:'straight',location:[55.5136,25.4052]},name:'E11',distance:5000},
+        {maneuver:{type:'turn',modifier:'right',location:[55.35,25.25]},name:'Exit 2',distance:12000}
       ]}]}]});
     }
     return real(url,opts);
@@ -363,8 +363,8 @@ const INIT = `
   log('RG04 existing PLEXLA and other SEVT applications remain functional', /PLEXLA/.test(mediaTxt) && !(await ev(`document.body.classList.contains('ine-immersive')`)), 'media view contains PLEXLA');
   const mainSrc = await ev(`(function(){var s=document.querySelector('script[src*="main.js"]');return s?s.getAttribute('src'):'';})()`);
   const hfSrc = await ev(`(function(){var s=document.querySelector('script[src*="sini-handsfree.js"]');return s?s.getAttribute('src'):'';})()`);
-  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=61/.test(mainSrc) && /sini-handsfree\.js\?v=5/.test(hfSrc), mainSrc + ' | ' + hfSrc);
-  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=61/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
+  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=62/.test(mainSrc) && /sini-handsfree\.js\?v=5/.test(hfSrc), mainSrc + ' | ' + hfSrc);
+  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=62/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
   await clickSel('.tab[data-view="navigate"]'); await sleep(900);
 
   fs.writeFileSync(path.join(OUT, '_b01_results.json'), JSON.stringify(R, null, 2));

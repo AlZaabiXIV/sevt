@@ -2146,6 +2146,10 @@
     if (intent.type === "distance" || intent.type === "duration") {
       if (!navSummary) return siniSay("There's no active route right now. Tell me where you'd like to go.", botEl, cb);
       var km = Math.round(navSummary.distanceKm * 10) / 10, min = Math.round(navSummary.durationMin);
+      if (navActive && navSummary.remainingKm != null) {
+        var rk = Math.round(navSummary.remainingKm * 10) / 10, rm = Math.max(1, Math.round(navSummary.remainingMin));
+        return siniSay("About " + rk + " km remaining, " + rm + " minutes left. The total route to " + (navSummary.destName || "your destination") + " is " + km + " km, about " + min + " minutes.", botEl, cb);
+      }
       return siniSay("To " + (navSummary.destName || "your destination") + ": " + km + " km, about " + min + " minutes.", botEl, cb);
     }
     if (intent.type === "destination") {
@@ -2273,12 +2277,12 @@
   var mapLayer = localStorage.getItem("sevt.mapLayer") || "standard";
   var standardLayer = null, satelliteLayer = null;
   var navSteps = [], navStepIndex = 0, navActive = false, navReady = false;
-  var navUserMarker = null, navPosWatch = null, navFollow = true, navMuted = false, navRouteCoords = [];
+  var navUserMarker = null, navPosWatch = null, navFollow = true, navMuted = false, navRouteCoords = [], navRouteCum = [];
   var navRecalcAt = 0;
   /* INE state: panels, camera following, reduced controls, request generations. */
   var INE = {
     panel: "CLOSED", follow: "FREE_EXPLORE", reduced: false,
-    results: [], sel: null, pos: null, searchSeq: 0, routeSeq: 0, panelSeq: 0, built: false, lastQuery: ""
+    results: [], sel: null, pos: null, searchSeq: 0, routeSeq: 0, panelSeq: 0, built: false, lastQuery: "", fsBound: false
   };
   var inePosMarker = null, ineAccuracyCircle = null, ineWatchId = null, ineStatusTimer = null;
   var INE_ICONS = {
@@ -2329,6 +2333,8 @@
             '<button class="ine-btn" id="ineRecenter" aria-label="Recenter on current location" title="Recenter on current location">' + ineSvg("locate") + '</button>' +
             '<button class="ine-btn" id="ineRouteBtn" aria-label="Route information" title="Route information" hidden>' + ineSvg("route") + '</button>' +
             '<button class="ine-btn ine-layers-btn" id="ineLayers" aria-label="Map layers" title="Map layers">' + ineSvg("layers") + '</button>' +
+            '<button class="ine-btn ine-google-mobile" id="ineGoogleMobile" aria-label="Use Google Maps" title="Use Google Maps">' + ineSvg("external") + '</button>' +
+            '<button class="ine-btn" id="ineFullscreen" aria-label="Enter fullscreen" title="Enter fullscreen">' + ineSvg("fit") + '</button>' +
             '<div class="ine-zoom">' +
               '<button id="ineZoomIn" aria-label="Zoom in" title="Zoom in">+</button>' +
               '<button id="ineZoomOut" aria-label="Zoom out" title="Zoom out">\u2212</button>' +
@@ -2352,7 +2358,7 @@
             '<div class="hud-turn" id="hudTurn">\u2191</div>' +
             '<div class="hud-info"><div class="hud-instr" id="hudInstr">\u2014</div><div class="hud-sub"><span id="hudDist"></span><span id="hudRemain"></span></div></div>' +
             '<button class="hud-btn" id="hudMute" title="Mute voice">\ud83d\udd0a</button>' +
-            '<button class="hud-btn" id="hudExit" title="Exit navigation">\u00d7</button>' +
+            '<button class="hud-btn" id="hudExit" title="Stop navigation" aria-label="Stop navigation">\u00d7</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -2369,6 +2375,8 @@
       this.hidden = true;
     });
     $("#mapGoogle").addEventListener("click", openInGoogle);
+    $("#ineGoogleMobile").addEventListener("click", openInGoogle);
+    $("#ineFullscreen").addEventListener("click", toggleFullscreen);
     $("#ineRecenter").addEventListener("click", ineRecenter);
     $("#ineRouteBtn").addEventListener("click", function () {
       if (navSummary) ineOpenPanel("ROUTE");
@@ -2391,6 +2399,7 @@
       else if (action === "google") openInGoogle();
       else if (action === "overview") ineFitRoute();
       else if (action === "start") startNavMode();
+      else if (action === "stop") exitNavMode();
       else if (action === "cancel-route") ineClearRoute();
       else if (action === "layer") ineSetLayer(el.getAttribute("data-layer"));
       else if (action === "close") ineClosePanel();
@@ -2407,6 +2416,11 @@
         if (e.key === "Escape" && state.view === "navigate" && INE.panel !== "CLOSED") ineClosePanel();
       });
     }
+    if (!INE.fsBound) {
+      INE.fsBound = true;
+      document.addEventListener("fullscreenchange", function () { try { updateIneChrome(); } catch (e) {} });
+      document.addEventListener("webkitfullscreenchange", function () { try { updateIneChrome(); } catch (e) {} });
+    }
     try {
       window.__ine = {
         openGPS: function () { switchView("navigate"); },
@@ -2414,7 +2428,7 @@
         search: ineSearch, selectResult: ineSelectResult, route: ineRouteFromHere,
         recenter: ineRecenter, fitRoute: ineFitRoute, setLayer: ineSetLayer,
         zoom: ineZoom, toggleReduced: ineToggleReduced, clearRoute: ineClearRoute,
-        googleUrl: ineGoogleUrl
+        googleUrl: ineGoogleUrl, fullscreen: toggleFullscreen
       };
     } catch (e) {}
     updateIneChrome();
@@ -2540,7 +2554,7 @@
     var gen = ++INE.routeSeq;
     if (navRouteLine) navMap.removeLayer(navRouteLine);
     if (navOriginMarker) navMap.removeLayer(navOriginMarker);
-    navRouteLine = null; navOriginMarker = null; navRouteCoords = [];
+    navRouteLine = null; navOriginMarker = null; navRouteCoords = []; navRouteCum = [];
     navOrigin = a;
     navSummary = null; navReady = false;
     updateIneChrome();
@@ -2551,6 +2565,7 @@
       var route = d.routes[0];
       var coords = route.geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
       navRouteCoords = coords;
+      navRouteCum = buildRouteCumulative(coords);
       navRouteLine = L.polyline(coords, { color: "#f0a820", weight: 5, opacity: 0.9 }).addTo(navMap);
       navOriginMarker = L.marker([a.lat, a.lon]).addTo(navMap).bindPopup("Start");
       var pad = { paddingTopLeft: [70, 80], paddingBottomRight: [70, 80] };
@@ -2567,6 +2582,10 @@
       navSummary = {
         distanceKm: Number(route.distance || 0) / 1000,
         durationMin: Number(route.duration || 0) / 60,
+        totalDistanceM: Number(route.distance || 0),
+        totalDurationS: Number(route.duration || 0),
+        remainingKm: Number(route.distance || 0) / 1000,
+        remainingMin: Number(route.duration || 0) / 60,
         destName: navDestName,
         origin: { lat: a.lat, lon: a.lon },
         dest: { lat: b.lat, lon: b.lon },
@@ -2594,7 +2613,7 @@
       if (navRouteLine) navMap.removeLayer(navRouteLine);
       if (navOriginMarker) navMap.removeLayer(navOriginMarker);
     }
-    navRouteLine = null; navOriginMarker = null; navOrigin = null; navRouteCoords = [];
+    navRouteLine = null; navOriginMarker = null; navOrigin = null; navRouteCoords = []; navRouteCum = [];
   }
 
   /* ---------- INE: overlays, search, location and camera ---------- */
@@ -2715,6 +2734,7 @@
           '<button class="ine-action" data-ine="overview">' + ineSvg("fit") + 'Route overview</button>' +
           '<button class="ine-action" data-ine="google">' + ineSvg("external") + 'Use Google Maps</button>' +
           (navReady && !navActive ? '<button class="ine-action primary" data-ine="start">Start Navigation</button>' : "") +
+          (navActive ? '<button class="ine-action" data-ine="stop">' + ineSvg("x") + 'Stop Navigation</button>' : "") +
           '<button class="ine-action danger" data-ine="cancel-route">' + ineSvg("x") + 'Cancel route</button>' +
           '<button class="ine-action" data-ine="close">Collapse panel</button>' +
         '</div>';
@@ -2918,7 +2938,7 @@
       zoom: zoom,
       layer: mapLayer,
       destination: navDest ? { lat: navDest.lat, lon: navDest.lon, name: navDestName, display: navDestDisplay } : null,
-      route: navSummary ? { distanceKm: navSummary.distanceKm, durationMin: navSummary.durationMin, destName: navSummary.destName } : null,
+      route: navSummary ? { distanceKm: navSummary.distanceKm, durationMin: navSummary.durationMin, remainingKm: navSummary.remainingKm, remainingMin: navSummary.remainingMin, destName: navSummary.destName } : null,
       routePoints: navRouteCoords.length,
       results: INE.results.length,
       position: INE.pos,
@@ -2926,7 +2946,17 @@
     };
   }
 
+  function ineSyncFullscreen() {
+    var b = $("#ineFullscreen");
+    if (!b) return;
+    var on = isFull();
+    b.innerHTML = ineSvg(on ? "shrink" : "fit");
+    b.setAttribute("aria-label", on ? "Exit fullscreen" : "Enter fullscreen");
+    b.title = on ? "Exit fullscreen" : "Enter fullscreen";
+  }
+
   function updateIneChrome() {
+    try { ineSyncFullscreen(); } catch (e) {}
     var gps = $("#ineGps");
     if (gps) {
       gps.classList.toggle("ine-reduced", !!INE.reduced);
@@ -2971,7 +3001,7 @@
 
   /* ---------- Turn-by-turn navigation ---------- */
   function resetNavSession() {
-    navActive = false; navReady = false; navSteps = []; navStepIndex = 0; navRouteCoords = [];
+    navActive = false; navReady = false; navSteps = []; navStepIndex = 0; navRouteCoords = []; navRouteCum = [];
     if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} navPosWatch = null; }
     if (navUserMarker && navMap) { try { navMap.removeLayer(navUserMarker); } catch (e) {} }
     navUserMarker = null;
@@ -2992,7 +3022,9 @@
       if (navUserMarker) navMap.removeLayer(navUserMarker);
       navUserMarker = L.marker([navOrigin.lat, navOrigin.lon], { icon: userIcon(0), zIndexOffset: 1000 }).addTo(navMap);
       navMap.setView([navOrigin.lat, navOrigin.lon], Math.max(navMap.getZoom(), 16));
+      updateNavHud(navOrigin.lat, navOrigin.lon);
     }
+    updateIneChrome();
     if (navPosWatch != null) { try { navigator.geolocation.clearWatch(navPosWatch); } catch (e) {} }
     navPosWatch = navigator.geolocation.watchPosition(onNavPos, function () { toast("GPS lost"); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     toast("Navigation started");
@@ -3006,6 +3038,7 @@
     var hud = $("#navHud"); if (hud) hud.hidden = true;
     if (navRouteLine) { var start = $("#mapStart"); if (start) start.hidden = false; }
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    if (INE.panel === "ROUTE") renderInePanel("ROUTE");
     updateIneChrome();
   }
   function toggleNavMute() {
@@ -3032,10 +3065,46 @@
     if (navFollow) navMap.panTo([lat, lon], { animate: true });
     updateNavHud(lat, lon);
   }
+  function buildRouteCumulative(coords) {
+    var out = [0];
+    for (var i = 1; i < coords.length; i++) {
+      out[i] = out[i - 1] + haversine(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+    }
+    return out;
+  }
+  // Metres travelled along the authoritative route polyline at the nearest
+  // projection of the current position. Used for remaining distance/time so the
+  // banner and the route summary share one route calculation.
+  function distanceAlongRoute(lat, lon) {
+    if (!navRouteCoords.length) return 0;
+    if (navRouteCum.length !== navRouteCoords.length) navRouteCum = buildRouteCumulative(navRouteCoords);
+    var best = Infinity, bestAlong = 0, p = Math.PI / 180, R = 6371000, cos = Math.cos(lat * p);
+    var qx = lon * p * cos, qy = lat * p;
+    for (var i = 0; i < navRouteCoords.length - 1; i++) {
+      var a = navRouteCoords[i], b = navRouteCoords[i + 1];
+      var x1 = a[1] * p * cos, y1 = a[0] * p, x2 = b[1] * p * cos, y2 = b[0] * p;
+      var dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+      var t = len2 ? ((qx - x1) * dx + (qy - y1) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      var d = Math.sqrt(Math.pow(qx - (x1 + t * dx), 2) + Math.pow(qy - (y1 + t * dy), 2)) * R;
+      if (d < best) {
+        best = d;
+        bestAlong = navRouteCum[i] + (navRouteCum[i + 1] - navRouteCum[i]) * t;
+      }
+    }
+    return bestAlong;
+  }
   function updateNavHud(lat, lon) {
     if (!navActive) return;
     var instr = $("#hudInstr"), dist = $("#hudDist"), remain = $("#hudRemain"), turn = $("#hudTurn");
     if (!instr) return;
+    var totalM = navSummary ? (navSummary.totalDistanceM || navSummary.distanceKm * 1000) : 0;
+    var totalS = navSummary ? (navSummary.totalDurationS || navSummary.durationMin * 60) : 0;
+    var along = distanceAlongRoute(lat, lon);
+    var remM = Math.max(0, totalM - along);
+    var remS = totalM > 0 ? totalS * (remM / totalM) : 0;
+    if (navSummary) { navSummary.remainingKm = remM / 1000; navSummary.remainingMin = remS / 60; }
+    if (remain) remain.textContent = (remM >= 1000 ? (remM / 1000).toFixed(1) + " km" : Math.round(remM) + " m") + " \u00b7 " + Math.max(0, Math.round(remS / 60)) + " min";
     if (!navSteps.length) { instr.textContent = "Continue straight"; return; }
     var si = Math.min(navStepIndex, navSteps.length - 1);
     var cur = navSteps[si];
@@ -3053,10 +3122,6 @@
     instr.textContent = txt;
     if (turn) turn.textContent = arrowFor(cur && cur.maneuver ? cur.maneuver.modifier : null);
     if (dist) dist.textContent = dNext >= 1000 ? (dNext / 1000).toFixed(1) + " km" : Math.round(dNext) + " m";
-    var rem = dNext;
-    for (var j = si + 1; j < navSteps.length; j++) rem += navSteps[j].distance || 0;
-    var remMin = Math.max(0, Math.round(rem / 13.9 / 60));
-    if (remain) remain.textContent = (rem >= 1000 ? (rem / 1000).toFixed(1) + " km" : Math.round(rem) + " m") + " \u00b7 " + remMin + " min";
     var arrived = si >= navSteps.length - 1 && dNext < 30;
     if (arrived) {
       instr.textContent = "You have arrived";
@@ -3874,15 +3939,15 @@
       '<div class="field"><label>Big reply bubble (button mode)</label><div style="display:flex;gap:10px"><button class="btn' + (bigBubbleEnabled ? " primary" : "") + '" id="bbOn">On</button><button class="btn' + (bigBubbleEnabled ? "" : " primary") + '" id="bbOff">Off</button></div></div>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiRemoveKey">Remove key</button><button class="btn" id="aiRefresh">Refresh status</button></div>' +
       '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">' + esc(note) + '</div></div>' +
-      '<div class="panel" style="margin-top:12px">' + sh("SINI Audio Feedback") +
+      '<div class="panel" style="margin-top:12px">' + sh("AI Audio Feedback") +
       '<div class="field"><label>Enable audio feedback</label><div style="display:flex;gap:10px"><button class="btn' + (SINI_AUDIO.cfg.enabled ? " primary" : "") + '" id="siniOn">On</button><button class="btn' + (SINI_AUDIO.cfg.enabled ? "" : " primary") + '" id="siniOff">Off</button></div></div>' +
       '<div class="field"><label>Sounds</label><div style="display:flex;gap:8px;flex-wrap:wrap">' +
         ['activation','deactivation','error'].map(function (k) { return '<button class="btn' + (SINI_AUDIO.cfg[k] ? " primary" : "") + '" data-sini-toggle="' + k + '">' + (k === 'activation' ? 'Activation' : k === 'deactivation' ? 'Deactivation' : 'Error') + '</button>'; }).join('') +
       '</div></div>' +
       '<div class="field"><label>Feedback volume <span id="siniVolVal">' + Number(SINI_AUDIO.cfg.volume) + '%</span></label><input class="input" id="siniVolume" type="range" min="0" max="100" step="5" value="' + Number(SINI_AUDIO.cfg.volume) + '"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="siniPrevAct">Preview activation</button><button class="btn" id="siniPrevDeact">Preview deactivation</button><button class="btn" id="siniPrevErr">Preview error</button></div>' +
-      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">SINI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>' +
-      '<div class="panel" style="margin-top:12px">' + sh("SINI Hands-Free Assistant") +
+      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">AI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>' +
+      '<div class="panel" style="margin-top:12px">' + sh("AI Hands-Free Assistant") +
       handsFreeSettingsHtml() + '</div>';
     $("#aiSave").addEventListener("click", function () {
       var provider = $("#aiProvider").value;
