@@ -94,7 +94,15 @@
       targetId: VOICE_TARGET_ID, targetName: uvrsTargetName(), pairedTarget: VOICE_BRIDGE.targetId || "", pairedTargetName: VOICE_BRIDGE.targetName || "",
       pairingExpiresAt: VOICE_BRIDGE.expiresAt || 0,
       lastAck: VOICE_MOBILE.ack || null,
-      processedCommands: VOICE_PROCESSED.length
+      processedCommands: VOICE_PROCESSED.length,
+      ivsa: {
+        activeSource: uvrsActiveSource(),
+        ownerSource: ivsaOwnerSource(),
+        ownerAgeMs: IVSA.owner ? (Date.now() - IVSA.owner.at) : null,
+        dedupCount: IVSA.recentInteractions.length,
+        lastInteraction: IVSA.recentInteractions.length ? IVSA.recentInteractions[IVSA.recentInteractions.length - 1] : null,
+        recentEvents: IVSA.events.slice(-6)
+      }
     };
   }
   function uvrsPairingCode() {
@@ -134,7 +142,12 @@
       ms.textContent = "Mobile Voice Bridge: " + (VOICE_BRIDGE.code ? (uvrsMobileReady() ? "connected" + (VOICE_MOBILE.deviceId ? " (" + VOICE_MOBILE.deviceId.slice(0, 12) + ")" : "") + " \u00b7 " + age + "s ago" : (VOICE_MOBILE.at ? "last seen " + age + "s ago" : "paired, waiting for companion")) : "not paired");
     }
     var as = document.getElementById("uvrsActive");
-    if (as) as.textContent = "Active source: " + (active === "none" ? "none \u2014 manual AI interaction" : active === "vehicle" ? "vehicle microphone" : "Mobile Voice Bridge");
+    if (as) {
+      var _asBase = "Active source: " + (active === "none" ? "none — manual AI interaction" : active === "vehicle" ? "vehicle microphone" : "Mobile Voice Bridge");
+      var _asOwner = ivsaOwnerSource();
+      if (_asOwner) _asBase += " · IVSA owner: " + (_asOwner.indexOf("mobile") === 0 ? "Mobile Voice Bridge" : "vehicle microphone") + " (single execution)";
+      as.textContent = _asBase;
+    }
     var pb = document.getElementById("uvrsPairBox");
     if (pb) {
       pb.textContent = VOICE_BRIDGE.code
@@ -153,6 +166,109 @@
       }).then(function () {}, function () {});
     } catch (e) {}
   }
+  // --- Intelligent Voice Source Arbitration (IVSA) ---
+  // Both recognition sources (direct browser/vehicle microphone and the SEVT
+  // Mobile Voice Bridge) stay fully supported. IVSA guarantees that one spoken
+  // utterance produces at most one authoritative execution and one spoken
+  // response, while deliberately repeated commands still execute normally.
+  var IVSA = {
+    recentInteractions: [],
+    lastSpokenAt: 0,
+    lastSpokenText: "",
+    DEDUP_WINDOW_MS: 5000,
+    owner: null,          // { source, at } authoritative recognition source
+    OWNER_TTL_MS: 90000,
+    events: []
+  };
+  try { window.IVSA = IVSA; } catch (e) {}
+
+  function ivsaNormalize(s) {
+    return String(s || "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+  }
+
+  // Token-overlap correlation tolerates differing transcripts of the same
+  // utterance ("open gps" vs "open the gps please") without matching
+  // unrelated commands.
+  function ivsaSimilar(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (a.indexOf(b) !== -1 || b.indexOf(a) !== -1) return true;
+    var aw = a.split(" ").filter(Boolean), bw = b.split(" ").filter(Boolean);
+    if (!aw.length || !bw.length) return false;
+    var common = 0;
+    var seen = {};
+    aw.forEach(function (w) { seen[w] = 1; });
+    bw.forEach(function (w) { if (seen[w]) { common++; delete seen[w]; } });
+    var union = aw.length + bw.length - common;
+    return union > 0 && (common / union) >= 0.6;
+  }
+
+  function ivsaLog(evt, data) {
+    IVSA.events.push({ t: Date.now(), evt: evt, data: data || null });
+    if (IVSA.events.length > 40) IVSA.events.shift();
+  }
+
+  // Recognition-source identity for arbitration. Mobile wake, mobile
+  // Push-to-Talk and mobile manual commands all originate from the same
+  // physical device, so they share one arbitration identity. Only the direct
+  // browser/vehicle engine counts as a distinct source.
+  function ivsaSourceKind(source) {
+    return String(source || "").indexOf("mobile") === 0 ? "mobile" : "vehicle";
+  }
+
+  function ivsaCheckDuplicate(command, source, targetId) {
+    var srcKind = ivsaSourceKind(source);
+    var norm = ivsaNormalize(command);
+    if (!norm) return null;
+    var now = Date.now();
+    IVSA.recentInteractions = IVSA.recentInteractions.filter(function (x) { return now - x.at < 15000; });
+    for (var i = 0; i < IVSA.recentInteractions.length; i++) {
+      var prev = IVSA.recentInteractions[i];
+      if (prev.targetId !== targetId) continue;
+      if (now - prev.at >= IVSA.DEDUP_WINDOW_MS) continue;
+      // Only cross-source duplicates are suppressed; repeating the same
+      // request on the same source is a new intentional interaction.
+      if (ivsaSourceKind(prev.source) === srcKind) continue;
+      if (ivsaSimilar(prev.norm, norm)) return prev;
+    }
+    return null;
+  }
+
+  // Recognition-source ownership: exactly one authoritative source per target
+  // at a time. Published for the companion so it can show Active vs Standby.
+  function ivsaClaimOwner(source) {
+    IVSA.owner = { source: source, at: Date.now() };
+    // Publish ownership through the paired bridge settings so the mobile
+    // companion can display an accurate Active vs Standby state.
+    try {
+      VOICE_BRIDGE.owner = { source: source, at: IVSA.owner.at, targetId: VOICE_TARGET_ID };
+      if (typeof uvrsSaveBridge === "function") uvrsSaveBridge();
+    } catch (e) {}
+    ivsaLog("source-owned", { source: source });
+    try { if (typeof uvrsRefreshSettings === "function") uvrsRefreshSettings(); } catch (e) {}
+  }
+  function ivsaOwnerActive() {
+    return !!(IVSA.owner && (Date.now() - IVSA.owner.at) < IVSA.OWNER_TTL_MS);
+  }
+  function ivsaOwnerSource() {
+    return ivsaOwnerActive() ? IVSA.owner.source : "";
+  }
+
+  function ivsaRecordExecution(command, source, targetId, id) {
+    var norm = ivsaNormalize(command);
+    IVSA.recentInteractions.push({
+      id: id || ("exec-" + Date.now()),
+      command: command,
+      norm: norm,
+      source: source,
+      at: Date.now(),
+      targetId: targetId,
+      status: "executed"
+    });
+    if (IVSA.recentInteractions.length > 25) IVSA.recentInteractions = IVSA.recentInteractions.slice(-25);
+    ivsaLog("executed", { source: source, command: command });
+  }
+
   function uvrsHandleVoice(row) {
     var p = null;
     try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
@@ -181,6 +297,20 @@
     VOICE_MOBILE.lastCommand = command;
     VOICE_MOBILE.at = Date.now();
     VOICE_MOBILE.deviceId = String(p.deviceId);
+
+    // IVSA: check if this utterance was already executed by the direct vehicle/browser microphone
+    var isPtt = p.source === "Push-to-Talk";
+    var dup = isPtt ? null : ivsaCheckDuplicate(command, "mobile", VOICE_TARGET_ID);
+    if (dup) {
+      console.log("[IVSA] Suppressing duplicate mobile command:", command, "already executed by:", dup.source);
+      ivsaLog("command-duplicate-suppressed", { source: "mobile", command: command, owner: dup.source });
+      uvrsAck(cid, "dedup-suppressed", p.deviceId);
+      uvrsRefreshSettings();
+      return;
+    }
+    ivsaClaimOwner(isPtt ? "mobile-ptt" : "mobile");
+    ivsaRecordExecution(command, isPtt ? "mobile-ptt" : "mobile", VOICE_TARGET_ID, cid);
+
     uvrsAck(cid, "delivered", p.deviceId);
     try {
       siniDockAppend("user", command);
@@ -1332,13 +1462,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=35";
+    location.href = url || "apps/plexla.html?v=36";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=35", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=36", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -1844,7 +1974,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=35&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=36&sini=1"; }, 260);
     return true;
   }
 
@@ -1958,13 +2088,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.2.0 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.0 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.2.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -1998,6 +2128,16 @@
       playSound: function (kind) { siniAudioEnsure(); siniAudioPlay(kind); },
       onState: siniHandsState,
       onCommand: function (text, done) {
+        var dup = ivsaCheckDuplicate(text, "vehicle", VOICE_TARGET_ID);
+        if (dup) {
+          console.log("[IVSA] Suppressing duplicate direct browser command:", text, "already executed by:", dup.source);
+          ivsaLog("wake-duplicate-suppressed", { source: "vehicle", command: text, owner: dup.source });
+          uvrsRefreshSettings();
+          done();
+          return;
+        }
+        ivsaClaimOwner("vehicle");
+        ivsaRecordExecution(text, "vehicle", VOICE_TARGET_ID, "browser-" + Date.now());
         siniDockAppend("user", text);
         var bot = siniDockAppend("bot", "\u2026");
         respond(text, bot, function (t) {
@@ -2460,7 +2600,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=35", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=36", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5431,22 +5571,67 @@
   }
   function closeAuth() { $("#authModal").hidden = true; }
   function setAuthError(sel, msg) { var e = $(sel); if (e) e.textContent = msg; }
+  // Secure identifier sign-in. Prefers the auth-identifier Edge Function, which
+  // resolves a username to an email inside Supabase and never returns the
+  // address. If that function is not deployed yet, it falls back to the legacy
+  // RPC so the owner is never locked out during the rolling deployment.
+  function sevtSecureSignin(ident, pass) {
+    var base = (cloudEndpoint() || "").replace(/\/+$/, "");
+    if (!base || !/^https:\/\//.test(base)) return Promise.resolve({ ok: false, reason: "unavailable" });
+    return fetch(base + "/functions/v1/auth-identifier", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": cloudKey(), "Authorization": "Bearer " + cloudKey() },
+      body: JSON.stringify({ identifier: ident, password: pass })
+    }).then(function (r) {
+      if (r.status === 404 || r.status === 501) return { ok: false, reason: "not-deployed" };
+      if (r.status === 429) return { ok: false, reason: "rate-limited" };
+      if (r.status === 401 || r.status === 400) return { ok: false, reason: "invalid" };
+      if (!r.ok) return { ok: false, reason: "unavailable" };
+      return r.json().then(function (j) { return { ok: true, session: j }; });
+    }).catch(function () { return { ok: false, reason: "unavailable" }; });
+  }
+  function sevtApplySession(sess) {
+    try {
+      var payload = {
+        access_token: sess.access_token,
+        refresh_token: sess.refresh_token,
+        token_type: sess.token_type || "bearer",
+        expires_in: sess.expires_in,
+        expires_at: Math.floor(Date.now() / 1000) + (Number(sess.expires_in) || 3600),
+        user: sess.user
+      };
+      localStorage.setItem(SB_SESSION_KEY, JSON.stringify(payload));
+      return true;
+    } catch (e) { return false; }
+  }
   function doSignin() {
     var ident = $("#siIdent").value.trim();
     var pass = $("#siPass").value;
     if (!ident || !pass) { setAuthError("#authErr", "Enter your email/username and password."); return; }
     if (!sb) { setAuthError("#authErr", "Accounts unavailable."); return; }
-    var p;
-    if (ident.indexOf("@") !== -1) p = Promise.resolve(ident);
-    else p = sb.rpc("email_for_username", { uname: ident }).then(function (r) { return r.data; });
-    p.then(function (email) {
-      if (!email) { setAuthError("#authErr", "Username not found."); return; }
-      return sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
-        if (r.error) { setAuthError("#authErr", r.error.message); return; }
+    sevtSecureSignin(ident, pass).then(function (res) {
+      if (res.ok) {
+        sevtApplySession(res.session);
         closeAuth();
         toast("Signed in");
-      });
-    }).catch(function (e) { setAuthError("#authErr", (e && e.message) || "Sign in failed."); });
+        setTimeout(function () { location.reload(); }, 400);
+        return;
+      }
+      if (res.reason === "invalid") { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
+      if (res.reason === "rate-limited") { setAuthError("#authErr", "Too many attempts. Please wait and try again."); return; }
+      // Legacy fallback (pre-deployment). Behaviour is unchanged for now.
+      var p;
+      if (ident.indexOf("@") !== -1) p = Promise.resolve(ident);
+      else p = sb.rpc("email_for_username", { uname: ident }).then(function (r) { return r.data; });
+      p.then(function (email) {
+        if (!email) { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
+        return sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
+          if (r.error) { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
+          closeAuth();
+          toast("Signed in");
+        });
+      }).catch(function (e) { setAuthError("#authErr", (e && e.message) || "Sign in failed."); });
+    });
   }
   function doSignup() {
     var email = $("#suEmail").value.trim();
