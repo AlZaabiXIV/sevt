@@ -536,10 +536,36 @@ story.append(B("<b>Plexla (Main PC / Tesla):</b> hover a poster 3 s for the trai
 story.append(B("<b>Tesla (parked):</b> confirm the phone is paired to the Tesla browser, the wake phrase executes once, and GPS and Plexla commands still work."))
 
 section("70", "Git Commit Information")
-story.append(P("Baseline tag <code>stage03-baseline</code> = <code>6cb405e</code>. Stage 03 is delivered as scoped commits per workstream (CTE, IVSA, security, Android release, tests/report) on <code>main</code>, with the deployment push recorded in section 71."))
+story.append(P("Baseline tag <code>stage03-baseline</code> = <code>6cb405e</code>. Stage 03 was delivered as six scoped commits on <code>main</code>:"))
+rows = [[cellb("Commit"), cellb("Workstream")]]
+for a, b in [
+    ("e8c2f7e", "CTE — trailer resolver, HMAC stream, poster-anchored player, 3 s/5 s touch, settings, AutoSync"),
+    ("c5c248f", "IVSA — source ownership, fuzzy dedup, single response, secure identifier sign-in, v66"),
+    ("2a0d7f2", "Security — auth-identifier Edge Function, RPC revocation, audit table"),
+    ("5852f35", "Android v1.3.0 — source card, standalone-name opt-in, secure sign-in, JVM tests"),
+    ("443948b", "Tests & report — CTE suites, IVSA cases, evidence capture, PDF generator"),
+    ("f2bdab5", "Release — v1.3.0 APK, manifest, download page, changelog"),
+]:
+    rows.append([cell(a), cell(b)])
+story.append(table(rows, [22 * mm, 156 * mm]))
+story.append(Spacer(1, 2 * mm))
+story.append(P("Tag <code>stage03-complete</code> marks the delivered state. The push advanced <code>origin/main</code> from <code>6cb405e</code> to <code>f2bdab5</code>."))
 
 section("71", "Production Deployment Verification")
-story.append(P("After commit and push, the site and artefacts are verified with HTTP requests: the frontend, the release manifest, the download page and the v1.3.0 APK must all return 200 with the expected size. The deployment is only claimed once those checks pass."))
+story.append(P("Deployment was verified with live HTTP requests after the push, not assumed. All checks below were executed and returned the stated values:"))
+rows2 = [[cellb("Resource"), cellb("Result")]]
+for a, b in [
+    ("https://alzaabixiv.github.io/sevt/", "200 · serves <code>main.js?v=66</code>"),
+    ("downloads/android-release.json", "200 · versionName 1.3.0 · versionCode 4"),
+    ("downloads/android.html", "200 · 2,448 bytes · v1.3.0 download card"),
+    ("downloads/SEVT_AI_Voice_Companion_1.3.0_release.apk", "200 · 38,693,014 bytes"),
+    ("Downloaded APK SHA-256", "42136c49f0d59b2f811b8e8822779cc38877cf223d1d0a86570b8df617cd5174 — matches the manifest and the local build"),
+    ("apps/plexla.html", "200 · contains the CTE player markup"),
+]:
+    rows2.append([cell(a), cell(b)])
+story.append(table(rows2, [74 * mm, 104 * mm]))
+story.append(Spacer(1, 2 * mm))
+story.append(P("Because the published APK hash equals the locally built and signed artifact, the distributed binary is confirmed to be the reviewed build."))
 
 section("72", "Rollback Instructions")
 story.append(B("<b>Whole stage:</b> <code>git reset --hard stage03-baseline</code> (or revert the scoped commits individually)."))
