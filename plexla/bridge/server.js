@@ -19,8 +19,10 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
+const TM = require("./trailer-match");
+const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 
-const VERSION = "2.0.1";
+const VERSION = "2.1.0";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -235,6 +237,229 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
+// ---------------------------------------------------------------------------
+// Cinematic Trailer Experience (CTE) — official trailer resolution.
+// Tier 1: Plex trailer/extras already in the owner's library (no credentials).
+// Tier 2: TMDB (optional free key configured on this host only) for official
+//         YouTube trailers with authoritative movie/TV identity matching.
+// Tier 3: Owner-curated override map (DATA_DIR/trailers.json).
+// No credential is ever sent to the browser; the browser receives only a
+// resolved playback descriptor.
+// ---------------------------------------------------------------------------
+const TMDB_API_KEY = String(pick("TMDB_API_KEY", "tmdbApiKey", "") || "");
+const TMDB_BASE = "https://api.themoviedb.org/3";
+const TRAILER_FOUND_MS = Math.max(60000, parseInt(pick("TRAILER_CACHE_MS", "trailerCacheMs", String(6 * 3600 * 1000)), 10) || 6 * 3600 * 1000);
+const TRAILER_NONE_MS = Math.max(30000, parseInt(pick("TRAILER_NONE_CACHE_MS", "trailerNoneCacheMs", String(30 * 60 * 1000)), 10) || 30 * 60 * 1000);
+const trailerCache = new Map();
+const trailerInflight = new Map();
+const TRAILER_CACHE_MAX = 800;
+
+function httpJson(urlObj, headers) {
+  return new Promise(function (resolve) {
+    var lib = urlObj.protocol === "https:" ? https : http;
+    var req = lib.request(urlObj, { method: "GET", headers: Object.assign({ Accept: "application/json" }, headers || {}) }, function (up) {
+      var b = "";
+      up.on("data", function (c) { b += c; });
+      up.on("end", function () {
+        if (up.statusCode < 200 || up.statusCode >= 300) return resolve(null);
+        try { resolve(JSON.parse(b)); } catch (e) { resolve(null); }
+      });
+    });
+    req.on("error", function () { resolve(null); });
+    req.setTimeout(8000, function () { req.destroy(); resolve(null); });
+    req.end();
+  });
+}
+
+function plexJson(plexPath) {
+  var u;
+  try { u = new URL(plexPath, PLEX_URL + "/"); } catch (e) { return Promise.resolve(null); }
+  return httpJson(u, { "X-Plex-Token": PLEX_TOKEN });
+}
+
+function loadTrailerOverrides() {
+  try {
+    var p = path.join(DATA_DIR, "trailers.json");
+    if (!fs.existsSync(p)) return {};
+    return JSON.parse(fs.readFileSync(p, "utf8")) || {};
+  } catch (e) { return {}; }
+}
+
+// Short-lived HMAC stream tokens let an HTML <video> element play an
+// authenticated Plex part (which cannot send an Authorization header).
+// Tokens are user-bound, path-bound and expire; the Plex token never leaves
+// this process and no long-lived credential appears in a URL.
+const STREAM_SECRET = crypto.randomBytes(32);
+const STREAM_TTL_MS = Math.max(60000, parseInt(pick("TRAILER_STREAM_TTL_MS", "trailerStreamTtlMs", String(30 * 60 * 1000)), 10) || 30 * 60 * 1000);
+function b64url(buf) { return Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function b64urlDecode(s) { return Buffer.from(String(s).replace(/-/g, "+").replace(/_/g, "/"), "base64"); }
+function signStream(userId, plexPath) {
+  var payload = JSON.stringify({ u: String(userId), p: String(plexPath), e: Date.now() + STREAM_TTL_MS });
+  var body = b64url(payload);
+  var mac = b64url(crypto.createHmac("sha256", STREAM_SECRET).update(body).digest());
+  return body + "." + mac;
+}
+function verifyStream(token) {
+  var parts = String(token || "").split(".");
+  if (parts.length !== 2) return null;
+  var expect = b64url(crypto.createHmac("sha256", STREAM_SECRET).update(parts[0]).digest());
+  if (!safeEqual(expect, parts[1])) return null;
+  try {
+    var j = JSON.parse(b64urlDecode(parts[0]).toString("utf8"));
+    if (!j || !j.p || !j.u) return null;
+    if (Date.now() > Number(j.e)) return null;
+    return j;
+  } catch (e) { return null; }
+}
+
+async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
+  if (!TMDB_API_KEY) return null;
+  var key = "api_key=" + encodeURIComponent(TMDB_API_KEY) + "&language=en-US";
+  var imdb = guidOf(item, "imdb") || (showItem && guidOf(showItem, "imdb")) || "";
+  var tmdbId = guidOf(item, "tmdb") || (showItem && guidOf(showItem, "tmdb")) || "";
+  var isTv = typeHint === "show" || typeHint === "season" || typeHint === "episode" || (item && item.type === "episode");
+  var wantTitle = (showItem && showItem.title) || (item && (item.grandparentTitle || item.title)) || "";
+  var wantYear = parseInt((showItem && showItem.year) || (item && (item.year || String(item.originallyAvailableAt || "").slice(0, 4))) || 0, 10) || 0;
+
+  var lookupId = "";
+  // 1. Resolve by authoritative external id when available.
+  if (tmdbId) lookupId = tmdbId;
+  else if (imdb) {
+    var found = await httpJson(new URL(TMDB_BASE + "/find/" + encodeURIComponent(imdb) + "?" + key + "&external_source=imdb_id"));
+    if (found) {
+      var arr = (isTv ? found.tv_results : found.movie_results) || [];
+      if (!arr.length) arr = (found.movie_results || []).concat(found.tv_results || []);
+      if (arr.length && arr[0].id) lookupId = String(arr[0].id);
+    }
+  }
+  // 2. Fall back to a strict title+year search, rejecting weak matches.
+  if (!lookupId) {
+    var endpoint = isTv ? "/search/tv" : "/search/movie";
+    var params = isTv
+      ? "&query=" + encodeURIComponent(wantTitle) + (wantYear ? "&first_air_date_year=" + wantYear : "")
+      : "&query=" + encodeURIComponent(wantTitle) + (wantYear ? "&year=" + wantYear : "");
+    var sr = await httpJson(new URL(TMDB_BASE + endpoint + "?" + key + params));
+    var res = (sr && sr.results) || [];
+    var best = null;
+    for (var i = 0; i < res.length; i++) {
+      var r = res[i];
+      var cYear = parseInt(String(r.release_date || r.first_air_date || "").slice(0, 4), 10) || 0;
+      var conf = titleMatch(wantTitle, wantYear, r.title || r.name, cYear);
+      if (conf >= 0.6 && (!best || conf > best.conf)) best = { conf: conf, id: r.id };
+    }
+    if (best) lookupId = String(best.id);
+  }
+  if (!lookupId) return null;
+
+  var vids = await httpJson(new URL(TMDB_BASE + (isTv ? "/tv/" : "/movie/") + encodeURIComponent(lookupId) + "/videos?" + key));
+  var v = pickTmdbVideo(vids, isTv ? seasonIndex : null);
+  if (!v) return null;
+  return {
+    kind: "youtube",
+    videoId: v.key,
+    title: v.name || "Official Trailer",
+    tmdbId: lookupId,
+    confidence: "tmdb"
+  };
+}
+
+async function resolveTrailer(ratingKey, typeHint) {
+  var itemRes = await plexJson("/library/metadata/" + encodeURIComponent(ratingKey));
+  var item = itemRes && itemRes.MediaContainer && itemRes.MediaContainer.Metadata && itemRes.MediaContainer.Metadata[0];
+  if (!item) return { status: "none", reason: "metadata-unavailable" };
+
+  var type = typeHint || item.type || "";
+  var showItem = null, showKey = "";
+  if (type === "episode" || type === "season") {
+    showKey = String(item.grandparentRatingKey || item.parentRatingKey || "");
+    if (showKey) {
+      var sRes = await plexJson("/library/metadata/" + encodeURIComponent(showKey));
+      showItem = sRes && sRes.MediaContainer && sRes.MediaContainer.Metadata && sRes.MediaContainer.Metadata[0];
+    }
+  }
+  var seasonIndex = type === "season" ? item.index : (type === "episode" && item.parentIndex != null ? item.parentIndex : null);
+
+  // Tier 1a: trailer extras on the item itself.
+  var ex = await plexJson("/library/metadata/" + encodeURIComponent(ratingKey) + "/extras");
+  var plexT = firstPlexTrailer(ex);
+  if (plexT) {
+    if (plexT.path) { plexT.partPath = plexT.path; delete plexT.path; }
+    return Object.assign({ status: "ok", source: "plex-extras", year: item.year || (showItem && showItem.year) || null }, plexT);
+  }
+
+  // Tier 1b: trailer extras on the parent series / album.
+  if (showKey) {
+    var ex2 = await plexJson("/library/metadata/" + encodeURIComponent(showKey) + "/extras");
+    var plexT2 = firstPlexTrailer(ex2);
+    if (plexT2) {
+      if (plexT2.path) { plexT2.partPath = plexT2.path; delete plexT2.path; }
+      return Object.assign({ status: "ok", source: "plex-extras-series", year: (showItem && showItem.year) || null }, plexT2);
+    }
+  }
+
+  // Tier 3 (cheap, local): owner-curated override map.
+  var overrides = loadTrailerOverrides();
+  var ovKeys = [String(ratingKey), showKey, "imdb:" + guidOf(item, "imdb"), "tmdb:" + guidOf(item, "tmdb")].filter(Boolean);
+  for (var oi = 0; oi < ovKeys.length; oi++) {
+    var ov = overrides[ovKeys[oi]];
+    if (!ov) continue;
+    if (typeof ov === "string") return { status: "ok", kind: "youtube", videoId: ov, title: "Official Trailer", source: "override" };
+    if (ov.videoId) return { status: "ok", kind: "youtube", videoId: ov.videoId, title: ov.title || "Official Trailer", source: "override" };
+    if (ov.url) return { status: "ok", kind: "mp4", url: ov.url, title: ov.title || "Official Trailer", source: "override" };
+  }
+
+  // Tier 2: TMDB official trailers (requires an optional free key on this host).
+  var tmdb = await tmdbLookup(item, showItem, type, seasonIndex);
+  if (tmdb) {
+    return Object.assign({
+      status: "ok",
+      source: "tmdb",
+      year: (showItem && showItem.year) || item.year || null,
+      mediaTitle: (showItem && showItem.title) || item.title || ""
+    }, tmdb);
+  }
+
+  return { status: "none", reason: TMDB_API_KEY ? "no-official-trailer" : "trailer-source-not-configured" };
+}
+
+function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
+  var userId = (user && user.id) || "";
+  if (!PLEX_TOKEN) return json(res, 503, { status: "unconfigured", reason: "plex-token-missing" }, origin);
+  if (!/^\d{1,18}$/.test(String(ratingKey || ""))) return json(res, 400, { status: "error", reason: "invalid-key" }, origin);
+  var tHint = String(typeHint || "").toLowerCase().replace(/[^a-z]/g, "").slice(0, 12);
+  var cacheKey = String(ratingKey) + ":" + tHint;
+  function present(payload) {
+    if (payload && payload.status === "ok" && payload.partPath) {
+      var out = Object.assign({}, payload);
+      out.url = "/plex/stream/" + signStream(userId, out.partPath);
+      delete out.partPath;
+      return out;
+    }
+    return payload;
+  }
+  var hit = trailerCache.get(cacheKey);
+  var now = Date.now();
+  if (hit && now - hit.at < hit.ttl) return json(res, 200, present(hit.payload), origin);
+  if (trailerInflight.has(cacheKey)) {
+    return trailerInflight.get(cacheKey).then(function (payload) {
+      json(res, 200, present(payload), origin);
+    });
+  }
+  var p = resolveTrailer(String(ratingKey), tHint).catch(function () {
+    return { status: "none", reason: "resolver-error" };
+  }).then(function (payload) {
+    var ttl = payload && payload.status === "ok" ? TRAILER_FOUND_MS : TRAILER_NONE_MS;
+    trailerCache.set(cacheKey, { at: Date.now(), ttl: ttl, payload: payload });
+    if (trailerCache.size > TRAILER_CACHE_MAX) trailerCache.delete(trailerCache.keys().next().value);
+    trailerInflight.delete(cacheKey);
+    return payload;
+  });
+  trailerInflight.set(cacheKey, p);
+  p.then(function (payload) { json(res, 200, present(payload), origin); }, function () {
+    json(res, 200, { status: "none", reason: "resolver-error" }, origin);
+  });
+}
+
 function localStatus(req, res) {
   var key = req.headers["x-plexla-management"] || "";
   if (!MANAGEMENT_KEY || !safeEqual(key, MANAGEMENT_KEY)) return json(res, 403, { ok: false, error: "forbidden" });
@@ -251,7 +476,9 @@ function localStatus(req, res) {
         supabase: !!(SUPABASE_URL && SUPABASE_ANON),
         managementKey: !!MANAGEMENT_KEY,
         mediaAccess: MEDIA_ALL ? "all" : MEDIA_LIST.length + " allowed account(s)",
-        publicHostname: PUBLIC_HOSTNAME || ""
+        publicHostname: PUBLIC_HOSTNAME || "",
+        trailerSource: TMDB_API_KEY ? "plex+tmdb" : "plex+override",
+        trailerCache: trailerCache.size
       }
     });
   });
@@ -270,6 +497,16 @@ var server = http.createServer(function (req, res) {
   if (pathOnly.indexOf("/plex") === 0) pathOnly = pathOnly.slice(5) || "/";
 
   if (pathOnly === "/local/status") return localStatus(req, res);
+
+  // Signed trailer stream: the HMAC token is the authorization, so an HTML
+  // <video> element can play and seek without an Authorization header.
+  if (pathOnly.indexOf("/stream/") === 0) {
+    var stok = pathOnly.slice("/stream/".length);
+    var grant = verifyStream(stok);
+    if (!grant) return json(res, 403, { error: "invalid or expired stream token" }, origin);
+    if (!/^\/library\/parts\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(grant.p)) return json(res, 400, { error: "invalid stream path" }, origin);
+    return proxy(req, res, grant.p, origin);
+  }
 
   if (req.method !== "GET") return json(res, 405, { error: "method not allowed" }, origin);
 
@@ -294,6 +531,13 @@ var server = http.createServer(function (req, res) {
         }, origin);
       });
       return;
+    }
+
+    // Cinematic Trailer Experience: authenticated, cached official-trailer resolution.
+    if (pathOnly === "/trailer") {
+      var tq = {};
+      try { new URL(req.url, "http://x").searchParams.forEach(function (v, k) { tq[k] = v; }); } catch (e) {}
+      return trailerHandler(req, res, tq.key || "", tq.type || "", origin, user);
     }
 
     if (!pathAllowed(pathOnly)) return json(res, 403, { error: "endpoint not permitted" }, origin);

@@ -496,6 +496,35 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .mp-title2{color:#fff;font-weight:700;font-size:.95rem}
 .mp-sub2{color:#cfd4da;font-size:.8rem}
 .mp-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;background:rgba(10,12,14,.88);border:1px solid var(--border);border-radius:20px;padding:6px 12px;font-size:.72rem;color:#fff;white-space:nowrap;pointer-events:none}
+
+/* Stage 03 — Cinematic Trailer Experience: poster-anchored floating bubble */
+.cte-layer{position:fixed;inset:0;z-index:60;pointer-events:none}
+.cte-layer[hidden]{display:none!important}
+.cte-bubble{position:fixed;left:0;top:0;background:#0b0d10;border:1px solid #333a42;border-radius:16px;
+  box-shadow:0 26px 70px rgba(0,0,0,.78),0 0 0 1px rgba(229,160,13,.16);
+  pointer-events:auto;opacity:0;transform:scale(.94);transform-origin:50% 100%;
+  transition:opacity .2s cubic-bezier(.2,.7,.3,1),transform .2s cubic-bezier(.2,.7,.3,1)}
+.cte-bubble.open{opacity:1;transform:scale(1)}
+.cte-bubble[data-side="below"]{transform-origin:50% 0}
+.cte-bubble::after{content:"";position:absolute;left:var(--cte-ax,50%);width:15px;height:15px;background:#0b0d10;transform:translateX(-50%) rotate(45deg);pointer-events:none}
+.cte-bubble[data-side="above"]::after{bottom:-7px;border-right:1px solid #333a42;border-bottom:1px solid #333a42}
+.cte-bubble[data-side="below"]::after{top:-7px;border-left:1px solid #333a42;border-top:1px solid #333a42}
+.cte-media{position:relative;width:100%;border-radius:15px 15px 0 0;overflow:hidden;background:#000}
+.cte-media video,.cte-media iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+.cte-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #232a31}
+.cte-tag{font-size:.58rem;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--accent);flex:none}
+.cte-title{font-size:.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cte-sub{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.cte-spacer{flex:1;min-width:0}
+.cte-btn{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.28);
+  background:rgba(0,0,0,.55);color:#fff;font-size:.95rem;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s}
+.cte-btn:hover,.cte-btn:focus-visible{background:rgba(229,160,13,.22);border-color:var(--accent);color:var(--accent);outline:none}
+.cte-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,12,.92);color:#cfd4da;font-size:.8rem;text-align:center;padding:16px;z-index:3}
+.cte-layer.reduced .cte-bubble{transition:none}
+@media (prefers-reduced-motion:reduce){.cte-bubble{transition:none!important;transform:none!important}}
+
 .carousel{position:relative}
 .row-scroll{scrollbar-width:none;-ms-overflow-style:none;scroll-behavior:smooth}
 .row-scroll::-webkit-scrollbar{display:none;width:0;height:0}
@@ -653,11 +682,21 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
 <div class="overlay" id="detailOverlay" hidden></div>
 
-<div class="mp-overlay" id="previewOverlay" hidden>
-  <div class="mp-cinema" id="previewCinema">
-    <video id="previewVideo" muted playsinline preload="auto"></video>
-    <button class="mp-close" id="previewClose" aria-label="Close Motion Preview">✕</button>
-    <div class="mp-cap"><span class="mp-live">Motion Preview</span><span class="mp-title2" id="previewTitle"></span><span class="mp-sub2" id="previewSub"></span></div>
+<div class="cte-layer" id="cteLayer" hidden>
+  <div class="cte-bubble" id="cteBubble" data-side="above" role="dialog" aria-label="Official trailer">
+    <div class="cte-media" id="cteMedia">
+      <video id="cteVideo" muted playsinline preload="auto"></video>
+      <iframe id="cteFrame" hidden title="Official trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div class="cte-status" id="cteStatus" hidden></div>
+    </div>
+    <div class="cte-bar">
+      <span class="cte-tag" id="cteTag">Trailer</span>
+      <span class="cte-title" id="cteTitle"></span>
+      <span class="cte-sub" id="cteSub"></span>
+      <span class="cte-spacer"></span>
+      <button class="cte-btn" id="cteMute" aria-label="Unmute trailer" title="Unmute">🔇</button>
+      <button class="cte-btn" id="cteClose" aria-label="Close trailer" title="Close">✕</button>
+    </div>
   </div>
 </div>
 
@@ -673,15 +712,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   <div class="modal-card">
     <h3>Plexla Settings</h3>
     <div class="field">
-      <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Motion Preview</label>
-      <div class="motion-row"><span class="lbl">Enable Motion Preview</span><select class="input" id="motionEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Desktop hover activation</span><select class="input" id="motionHover"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Touchscreen long-press</span><select class="input" id="motionTouch"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Desktop activation delay</span><select class="input" id="motionHoverDelay"><option value="3000">3 seconds</option><option value="4000">4 seconds</option><option value="5000">5 seconds</option></select></div>
-      <div class="motion-row"><span class="lbl">Touch activation delay</span><select class="input" id="motionTouchDelay"><option value="3000">3 seconds</option><option value="4000">4 seconds</option><option value="5000">5 seconds</option></select></div>
-      <div class="motion-row"><span class="lbl">Preview duration</span><select class="input" id="motionDuration"><option value="4">4 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></div>
-      <div class="motion-row"><span class="lbl">Scene selection</span><select class="input" id="motionScene"><option value="random">Random scene</option><option value="watched">Previously watched only</option></select></div>
-      <div class="motion-note">Motion Preview expands a large muted loop above Featured Spotlight. It uses the actual movie or episode and never changes your watch history or Resume position.</div>
+      <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">Cinematic Trailer Experience</label>
+      <div class="motion-row"><span class="lbl">Enable official trailers</span><select class="input" id="cteEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-row"><span class="lbl">Start trailers muted</span><select class="input" id="cteMuted"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu.</div>
+      <div class="motion-note">Official studio trailers are resolved by your PLEXLA connector (Plex extras, or TMDB when a key is configured). Playback quality is chosen automatically by the trailer provider. Trailers never change your Plex watch history or Resume position.</div>
     </div>
     <div class="field">
       <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Smart Discovery</label>
@@ -2721,16 +2756,10 @@ function clearArtCache() {
 
   // ---- Settings ----
   function openSettings() {
-    var m = prefs.motion || {};
-    var hd = m.hoverDelay || (m.delay && m.delay >= 3000 ? m.delay : 3000);
-    var td = m.touchDelay || 3000;
-    $("#motionEnabled").value = m.enabled === false ? "off" : "on";
-    $("#motionHover").value = m.hoverEnabled === false ? "off" : "on";
-    $("#motionTouch").value = m.touchEnabled === false ? "off" : "on";
-    $("#motionHoverDelay").value = String(hd);
-    $("#motionTouchDelay").value = String(td);
-    $("#motionDuration").value = String(m.duration || 6);
-    $("#motionScene").value = m.scene || "random";
+    var c = prefs.cte || {};
+    $("#cteEnabled").value = c.enabled === false ? "off" : "on";
+    $("#cteMuted").value = c.muted === false ? "off" : "on";
+    updateCteTouchInfo();
     var d = prefs.discovery || {};
     $("#discEnabled").value = d.enabled === false ? "off" : "on";
     $("#discBecause").value = d.because === false ? "off" : "on";
@@ -2762,18 +2791,25 @@ function clearArtCache() {
   }
   function closeSettings() { $("#settingsModal").hidden = true; }
   function saveMotionSettings() {
-    prefs.motion = {
-      enabled: $("#motionEnabled").value !== "off",
-      hoverEnabled: $("#motionHover").value !== "off",
-      touchEnabled: $("#motionTouch").value !== "off",
-      hoverDelay: parseInt($("#motionHoverDelay").value, 10) || 3000,
-      touchDelay: parseInt($("#motionTouchDelay").value, 10) || 3000,
-      duration: parseInt($("#motionDuration").value, 10) || 6,
-      scene: $("#motionScene").value === "watched" ? "watched" : "random"
+    prefs.cte = {
+      enabled: $("#cteEnabled").value !== "off",
+      muted: $("#cteMuted").value !== "off"
     };
+    // Retire the legacy random-scene Motion Preview preference.
+    prefs.motion = { enabled: prefs.cte.enabled, hoverEnabled: prefs.cte.enabled, touchEnabled: prefs.cte.enabled };
     savePrefs();
     updateMotionHint();
+    updateCteTouchInfo();
+    CTE.failed = {}; CTE.failedReason = {};
     cancelPreview();
+  }
+  function updateCteTouchInfo() {
+    var el = $("#cteTouchInfo");
+    if (!el) return;
+    var on = $("#cteEnabled") ? $("#cteEnabled").value !== "off" : (prefs.cte || {}).enabled !== false;
+    el.textContent = on
+      ? "Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu."
+      : "Touchscreen: hold a poster 3 seconds for the options menu. Trailers are disabled.";
   }
   $("#settingsBtn").addEventListener("click", openSettings);
   $("#settingsClose").addEventListener("click", closeSettings);
@@ -2783,241 +2819,399 @@ function clearArtCache() {
     saveDiscoverySettings();
     closeSettings();
   });
+  var _cteEnabledSel = document.getElementById("cteEnabled");
+  if (_cteEnabledSel) _cteEnabledSel.addEventListener("change", updateCteTouchInfo);
 
-  // ---- R01.8B.2 Stage A: cinematic Motion Preview ----
-  var MP = { timer: null, seq: 0, key: null, failed: {}, mode: null, card: null, open: false, suppressClick: false, loading: null, touchTimer: null, touch: null, spotWasRotating: false };
+  // ---- Stage 03: Cinematic Trailer Experience (CTE) ----
+  // Official movie/TV trailers in a poster-anchored floating bubble.
+  // Replaces the previous random-scene Motion Preview. The connector resolves
+  // verified official trailers; the browser never receives credentials.
+  var CTE = {
+    seq: 0, key: null, mode: null, card: null, open: false,
+    failed: {}, failedReason: {}, cache: {}, inflight: {}, pos: null,
+    hoverTimer: null, touchTimer: null, subTimer: null,
+    touch: null, suppressClick: false, submenuOpen: false,
+    last: null, spotWasRotating: false, muted: true,
+    kind: null, videoId: null, unavailableTimer: null
+  };
+  var MP = CTE; // compatibility alias for existing references
+  var cteLeaveTimer = null;
+
+  function ctePrefs() { return prefs.cte || {}; }
+  function cteEnabled() { return ctePrefs().enabled !== false; }
   function motionCfg() {
-    var m = prefs.motion || {};
-    var hd = parseInt(m.hoverDelay, 10); if (!hd || hd < 2000) hd = 3000;
-    var td = parseInt(m.touchDelay, 10); if (!td || td < 2000) td = 3000;
-    return {
-      enabled: m.enabled !== false,
-      hoverEnabled: m.hoverEnabled !== false,
-      touchEnabled: m.touchEnabled !== false,
-      hoverDelay: hd, touchDelay: td,
-      duration: parseInt(m.duration || 6, 10),
-      scene: m.scene === "watched" ? "watched" : "random"
-    };
+    return { enabled: cteEnabled(), muted: ctePrefs().muted !== false,
+             hoverDelay: 3000, touchDelay: 3000, submenuDelay: cteEnabled() ? 5000 : 3000 };
   }
   function hoverCapable() { return !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches); }
   function touchCapable() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || (navigator.maxTouchPoints || 0) > 0; }
   function prefersReduced() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  var CTE_POSTER_SEL = ".deck-card, .poster, .ep-card, .lib-row, .season-card, .epi";
   function motionHintText() {
-    var c = motionCfg(); if (!c.enabled) return "";
-    var h = c.hoverEnabled && hoverCapable(), t = c.touchEnabled && touchCapable();
-    var hs = Math.round(c.hoverDelay / 1000), ts = Math.round(c.touchDelay / 1000);
-    if (h && t) return "Hover or hold for " + (hs === ts ? hs : hs + "/" + ts) + " seconds to preview.";
-    if (t) return "Touch and hold a poster for " + ts + " seconds to preview.";
-    if (h) return "Hover over a poster for " + hs + " seconds to preview.";
+    if (!cteEnabled()) return "";
+    var t = touchCapable(), h = hoverCapable();
+    if (t) return "Hold a poster 3 s for the official trailer, 5 s for options.";
+    if (h) return "Hover a poster 3 s for the official trailer.";
     return "";
   }
   function updateMotionHint() { var el = $("#cwHint"); if (el) el.textContent = motionHintText(); }
-  function previewTimestamp(item, durSec, seg, mode) {
-    if (!(durSec > seg + 3)) return null;
-    var lo = Math.max(2, durSec * 0.08);
-    var hi = durSec - seg - 3;
-    if (mode === "watched") {
-      var watched = (item.viewOffset || 0) / 1000;
-      hi = Math.min(hi, watched - seg - 2);
-      if (hi <= lo) return null;
-    }
-    if (hi <= lo) return null;
-    return lo + Math.random() * (hi - lo);
-  }
-  function previewDest(card) {
-    var spot = $("#spotWrap"), sr = spot ? spot.getBoundingClientRect() : null;
-    var content = $("#content").getBoundingClientRect();
-    var pad = 8;
-    var maxW = Math.max(240, Math.min(window.innerWidth - 16, content.width - pad * 2));
-    var maxH = Math.max(180, window.innerHeight - 110);
-    var w = Math.min(maxW, 1180);
-    var h = Math.min(w * 9 / 16, maxH * 0.64);
-    w = Math.min(w, h * 16 / 9);
-    var top = (sr && sr.height > 40) ? (sr.top + 4) : Math.max(70, content.top + 50);
-    if (top + h > window.innerHeight - 12) top = Math.max(68, window.innerHeight - h - 12);
-    if (top < 64) top = 64;
-    if (card) {
-      var cardTop = card.getBoundingClientRect().top;
-      if (cardTop - 10 > top + 180) h = Math.min(h, cardTop - 10 - top);
-      w = Math.min(w, h * 16 / 9);
-    }
-    var left = content.left + Math.max(0, (content.width - w) / 2);
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    return { left: left, top: top, width: w, height: h };
-  }
-  function showLoading(card) {
-    clearLoading();
-    var img = card && card.querySelector(".deck-img"); if (!img) return;
-    var d = document.createElement("div"); d.className = "mp-loading"; d.textContent = "Loading preview\u2026";
-    img.appendChild(d); MP.loading = d;
-  }
-  function clearLoading() { if (MP.loading && MP.loading.parentNode) MP.loading.parentNode.removeChild(MP.loading); MP.loading = null; }
-  function animateOpen(card, dest) {
-    var cinema = $("#previewCinema");
-    cinema.style.left = dest.left + "px"; cinema.style.top = dest.top + "px";
-    cinema.style.width = dest.width + "px"; cinema.style.height = dest.height + "px";
-    if (!card || prefersReduced()) return;
-    var r = card.getBoundingClientRect();
-    var sx = r.width / dest.width, sy = r.height / dest.height;
-    var dx = r.left - dest.left, dy = r.top - dest.top;
+
+  function cteTrace(evt, data) {
     try {
-      cinema.animate([{ transform: "translate(" + dx + "px," + dy + "px) scale(" + sx + "," + sy + ")", opacity: .65 },
-                      { transform: "none", opacity: 1 }], { duration: 320, easing: "cubic-bezier(.2,.75,.25,1)" });
+      if (!window.__plexlaCte) window.__plexlaCte = { events: [] };
+      window.__plexlaCte.events.push({ t: Date.now(), evt: evt, data: data || null });
+      if (window.__plexlaCte.events.length > 60) window.__plexlaCte.events.shift();
     } catch (e) {}
   }
-  function animateClose(done) {
-    if (prefersReduced() || !MP.card || !document.body.contains(MP.card)) { done(); return; }
-    var cinema = $("#previewCinema"), dest = previewDest(MP.card), r = MP.card.getBoundingClientRect();
-    var sx = r.width / dest.width, sy = r.height / dest.height;
-    var dx = r.left - dest.left, dy = r.top - dest.top;
-    var finished = false;
-    function fin() { if (finished) return; finished = true; done(); }
-    try {
-      var a = cinema.animate([{ transform: "none", opacity: 1 },
-                              { transform: "translate(" + dx + "px," + dy + "px) scale(" + sx + "," + sy + ")", opacity: .35 }],
-                             { duration: 260, easing: "cubic-bezier(.4,0,.7,.3)" });
-      a.onfinish = fin; a.oncancel = fin;
-      setTimeout(fin, 380);
-    } catch (e) { fin(); }
-  }
-  function cancelPreview() {
-    MP.seq++;
-    var mySeq = MP.seq;
-    clearTimeout(MP.timer); MP.timer = null;
-    if (MP.touchTimer) { clearTimeout(MP.touchTimer); MP.touchTimer = null; }
-    if (MP.touch) MP.touch.active = false;
-    clearLoading();
-    var v = $("#previewVideo");
-    var wasOpen = MP.open;
-    MP.open = false;
-    var finish = function () {
-      if (MP.seq !== mySeq) return;
-      try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
-      $("#previewOverlay").hidden = true;
-      MP.key = null; MP.mode = null; MP.card = null;
-      if (wasOpen) resumeSpotlight();
+  function ctePublicState() {
+    return {
+      open: !!CTE.open, key: CTE.key, mode: CTE.mode, kind: CTE.kind,
+      muted: CTE.muted, enabled: cteEnabled(),
+      touch: CTE.touch ? { active: !!CTE.touch.active, trailer: !!CTE.touch.trailer, submenu: !!CTE.touch.submenu } : null,
+      submenuOpen: !!CTE.submenuOpen
     };
-    if (wasOpen) { animateClose(finish); } else { finish(); }
   }
-  function stopSpotlightForPreview() {
-    MP.spotWasRotating = !!spotTimer;
-    stopSpotRotation();
-  }
-  function resumeSpotlight() {
-    if (!MP.spotWasRotating) return;
-    MP.spotWasRotating = false;
-    if (state.view === "home" && spotItems.length && document.querySelector("#spotWrap .spot")) startSpotRotation();
-  }
-  function startPreview(card, mode) {
-    var cfg = motionCfg();
-    if (!cfg.enabled || !card || !document.body.contains(card)) return;
-    if (mode === "hover" && !cfg.hoverEnabled) return;
-    if (mode === "touch" && !cfg.touchEnabled) return;
-    var key = card.getAttribute("data-key"); if (!key || MP.failed[key]) return;
-    cancelPreview();
-    var seq = ++MP.seq; MP.key = key; MP.mode = mode; MP.card = card;
-    showLoading(card);
-    function go(item) {
-      if (seq !== MP.seq || !document.body.contains(card)) { clearLoading(); return; }
-      var media = item.Media && item.Media[0], part = media && media.Part && media.Part[0];
-      if (!media || !part || !part.key || !canDirectPlay(media)) { clearLoading(); MP.failed[key] = 1; return; }
-      var durSec = (item.duration || media.duration || 0) / 1000;
-      var start = previewTimestamp(item, durSec, cfg.duration, cfg.scene);
-      if (start == null) { clearLoading(); return; }
-      var v = $("#previewVideo");
-      v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = "auto";
-      v.setAttribute("data-start", start.toFixed(2)); v.setAttribute("data-seg", String(cfg.duration)); v.setAttribute("data-preview-key", key);
-      var title = item.grandparentTitle || item.title || "Untitled";
-      var sub = item.type === "episode"
-        ? ((item.parentIndex != null ? "S" + item.parentIndex : "") + (item.index != null ? " \u00b7 E" + item.index : "") + (item.title ? " \u00b7 " + item.title : ""))
-        : (item.year ? String(item.year) : "");
-      $("#previewTitle").textContent = title;
-      $("#previewSub").textContent = sub;
-      v.onloadedmetadata = function () { try { v.currentTime = start; } catch (e) {} };
-      v.oncanplay = function () {
-        if (seq !== MP.seq) return;
-        clearLoading();
-        if (!MP.open) {
-          MP.open = true;
-          $("#previewOverlay").hidden = false;
-          animateOpen(card, previewDest(card));
-          stopSpotlightForPreview();
-        }
-        v.play().catch(function () { if (seq === MP.seq) { MP.failed[key] = 1; cancelPreview(); } });
-      };
-      v.ontimeupdate = function () {
-        if (seq !== MP.seq) return;
-        if (v.currentTime >= start + cfg.duration || v.currentTime < start - 1) { try { v.currentTime = start; } catch (e) {} }
-      };
-      v.onerror = function () { if (seq !== MP.seq) return; MP.failed[key] = 1; cancelPreview(); };
-      v.src = BRIDGE + "/plex" + part.key + "#t=" + start.toFixed(2);
-      v.load();
+  try { if (IS_LOCAL_DEV) window.__cte = {
+    state: ctePublicState,
+    events: function () { return (window.__plexlaCte || {}).events || []; },
+    activate: function (sel) { var c = typeof sel === "string" ? document.querySelector(sel) : sel; if (c) cteActivate(c, "hover"); },
+    dismiss: function () { cteDismiss(); },
+    place: function (sel) { var c = typeof sel === "string" ? document.querySelector(sel) : sel; return c ? ctePlace(c) : null; }
+  }; } catch (e) {}
+
+  // Poster-anchored placement: prefer above the poster, adapt below / clamp,
+  // never overflow the viewport, and keep the pointer aimed at the poster.
+  function ctePlace(card) {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var r = card.getBoundingClientRect();
+    var w = Math.max(280, Math.min(vw - 16, Math.max(340, r.width * 2.7)));
+    if (vw >= 1400) w = Math.min(w, 640);
+    else if (vw >= 1000) w = Math.min(w, 560);
+    var mediaH = Math.round(w * 9 / 16);
+    var barH = 50, arrow = 10, gap = 12;
+    var h = mediaH + barH + arrow;
+    var aboveTop = r.top - h - gap;
+    var belowTop = r.bottom + gap;
+    var top, side;
+    if (aboveTop >= 8) { top = aboveTop; side = "above"; }
+    else if (belowTop + h <= vh - 8) { top = belowTop; side = "below"; }
+    else {
+      var roomAbove = r.top - gap - 8;
+      var roomBelow = vh - r.bottom - gap - 8;
+      side = roomAbove >= roomBelow ? "above" : "below";
+      top = side === "above" ? r.top - h - gap : r.bottom + gap;
+      top = Math.max(8, Math.min(top, vh - h - 8));
     }
-    var it = deckItems[key];
-    if (it) go(it);
-    else mdm(key).then(function (res) { if (res.status === "ok" && res.item) go(res.item); else { if (seq === MP.seq) { MP.failed[key] = 1; clearLoading(); } } });
+    var left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
+    var ax = Math.max(22, Math.min(w - 22, r.left + r.width / 2 - left));
+    return { left: left, top: top, width: w, height: h, mediaH: mediaH, barH: barH, arrowX: ax, side: side };
   }
 
+  function cteApplyPlacement(card) {
+    var d = ctePlace(card);
+    CTE.pos = d;
+    var bubble = $("#cteBubble");
+    bubble.style.left = d.left + "px";
+    bubble.style.top = d.top + "px";
+    bubble.style.width = d.width + "px";
+    $("#cteMedia").style.height = d.mediaH + "px";
+    bubble.setAttribute("data-side", d.side);
+    bubble.style.setProperty("--cte-ax", d.arrowX + "px");
+    return d;
+  }
+
+  function clearLoading() { var st = $("#cteStatus"); if (st) { st.hidden = true; } }
+  function cteShowLoading(card) {
+    clearLoading();
+    cteApplyPlacement(card);
+    var st = $("#cteStatus");
+    $("#cteVideo").hidden = true;
+    $("#cteFrame").hidden = true;
+    st.textContent = "Finding the official trailer\u2026";
+    st.hidden = false;
+    $("#cteLayer").hidden = false;
+    $("#cteBubble").classList.add("open");
+    cteTrace("loading", { key: card && card.getAttribute("data-key") });
+  }
+
+  function stopSpotlightForPreview() { CTE.spotWasRotating = !!spotTimer; stopSpotRotation(); }
+  function resumeSpotlight() {
+    if (!CTE.spotWasRotating) return;
+    CTE.spotWasRotating = false;
+    if (state.view === "home" && spotItems.length && document.querySelector("#spotWrap .spot")) startSpotRotation();
+  }
+
+  function cteDismiss(opts) {
+    opts = opts || {};
+    CTE.seq++;
+    clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
+    clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
+    clearTimeout(CTE.subTimer); CTE.subTimer = null;
+    clearTimeout(CTE.unavailableTimer); CTE.unavailableTimer = null;
+    if (CTE.touch) CTE.touch.active = false;
+    clearLoading();
+    var v = $("#cteVideo"), f = $("#cteFrame");
+    if (CTE.open && CTE.key && CTE.kind === "plex-mp4" && v && !v.hidden) {
+      CTE.last = { key: CTE.key, kind: CTE.kind, pos: v.currentTime || 0, at: Date.now() };
+    }
+    var wasOpen = CTE.open;
+    CTE.open = false;
+    var finish = function () {
+      try { v.pause(); v.removeAttribute("src"); v.load(); v.hidden = true; } catch (e) {}
+      try { f.removeAttribute("src"); f.hidden = true; } catch (e) {}
+      var bubble = $("#cteBubble"); if (bubble) bubble.classList.remove("open");
+      setTimeout(function () {
+        if (!CTE.open) { var l = $("#cteLayer"); if (l) l.hidden = true; }
+      }, prefersReduced() ? 0 : 220);
+      CTE.kind = null; CTE.videoId = null; CTE.card = null; CTE.mode = null;
+      if (wasOpen) resumeSpotlight();
+    };
+    if (wasOpen && !prefersReduced()) setTimeout(finish, 190); else finish();
+    cteTrace("dismiss", { key: CTE.key });
+  }
+  function cancelPreview() { cteDismiss(); }
+
+  function cteResolve(key, type) {
+    var ck = key + ":" + type;
+    if (CTE.cache[ck]) return Promise.resolve(CTE.cache[ck]);
+    if (CTE.inflight[ck]) return CTE.inflight[ck];
+    var p = pmde("/trailer?key=" + encodeURIComponent(key) + "&type=" + encodeURIComponent(type), "GET", 14000)
+      .then(function (res) {
+        delete CTE.inflight[ck];
+        if (res.status === "ok" && res.data && res.data.status === "ok") {
+          CTE.cache[ck] = res.data;
+          return res.data;
+        }
+        return { status: res.status === "ok" ? "none" : res.status, reason: (res.data && res.data.reason) || "" };
+      })
+      .catch(function () { delete CTE.inflight[ck]; return { status: "network" }; });
+    CTE.inflight[ck] = p;
+    return p;
+  }
+
+  function cteShowUnavailable(card, reason) {
+    cteApplyPlacement(card);
+    $("#cteVideo").hidden = true;
+    try { $("#cteVideo").pause(); } catch (e) {}
+    $("#cteFrame").hidden = true;
+    var st = $("#cteStatus");
+    st.textContent = reason === "trailer-source-not-configured"
+      ? "Official trailers are not configured on your PLEXLA connector yet."
+      : "No official trailer is available for this title.";
+    st.hidden = false;
+    var item = deckItems[String(CTE.key)] || {};
+    $("#cteTitle").textContent = item.grandparentTitle || item.title || "";
+    $("#cteSub").textContent = "";
+    $("#cteTag").textContent = "Trailer";
+    $("#cteLayer").hidden = false;
+    $("#cteBubble").classList.add("open");
+    CTE.open = true; CTE.kind = "none";
+    CTE.muted = ctePrefs().muted !== false;
+    var mySeq = CTE.seq;
+    CTE.unavailableTimer = setTimeout(function () {
+      if (mySeq === CTE.seq) { CTE.seq++; CTE.open = false; var b = $("#cteBubble"); if (b) b.classList.remove("open"); setTimeout(function () { if (!CTE.open) $("#cteLayer").hidden = true; }, 220); }
+    }, 2400);
+    cteTrace("unavailable", { key: CTE.key, reason: reason });
+  }
+
+  function cteSetMuted(m) {
+    CTE.muted = !!m;
+    var btn = $("#cteMute");
+    if (btn) { btn.textContent = CTE.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A"; btn.setAttribute("aria-label", CTE.muted ? "Unmute trailer" : "Mute trailer"); }
+    var v = $("#cteVideo");
+    if (v && !v.hidden) { try { v.muted = CTE.muted; } catch (e) {} }
+    if (CTE.kind === "youtube" && CTE.videoId) {
+      try {
+        $("#cteFrame").contentWindow.postMessage(JSON.stringify({ event: "command", func: CTE.muted ? "mute" : "unMute", args: [] }), "*");
+      } catch (e) {}
+    }
+    cteTrace("mute", { muted: CTE.muted });
+  }
+
+  function cteActivate(card, mode) {
+    if (!cteEnabled() || !card || !document.body.contains(card)) return;
+    var key = card.getAttribute("data-key");
+    var type = card.getAttribute("data-type") || "";
+    if (!key) return;
+    // A recent failure is re-shown from cache without another network call,
+    // so the user always gets an honest status instead of a silent no-op.
+    if (CTE.failed[key] && (Date.now() - CTE.failed[key]) < 10 * 60 * 1000) {
+      CTE.key = key; CTE.mode = mode; CTE.card = card;
+      CTE.seq++;
+      cteShowUnavailable(card, CTE.failedReason[key] || "no-official-trailer");
+      return;
+    }
+    var seq = ++CTE.seq;
+    CTE.key = key; CTE.mode = mode; CTE.card = card;
+    cteShowLoading(card);
+    cteResolve(key, type).then(function (res) {
+      if (seq !== CTE.seq || !document.body.contains(card)) return;
+      if (!res || res.status !== "ok") {
+        CTE.failed[key] = Date.now();
+        CTE.failedReason[key] = (res && (res.reason || res.status)) || "no-official-trailer";
+        cteShowUnavailable(card, CTE.failedReason[key]);
+        return;
+      }
+      ctePlay(card, res, seq);
+    });
+  }
+
+  function ctePlay(card, res, seq) {
+    cteApplyPlacement(card);
+    var v = $("#cteVideo"), f = $("#cteFrame"), st = $("#cteStatus");
+    var muted = ctePrefs().muted !== false;
+    CTE.muted = muted; CTE.kind = res.kind;
+    $("#cteTag").textContent = res.kind === "youtube" ? "Official Trailer" : "Trailer";
+    $("#cteTitle").textContent = res.mediaTitle || res.title || "";
+    var sub = [];
+    if (res.year) sub.push(String(res.year));
+    if (res.source === "tmdb" || res.source === "override") sub.push("Official");
+    $("#cteSub").textContent = sub.join(" \u00b7 ");
+    var mb = $("#cteMute"); mb.textContent = muted ? "\uD83D\uDD07" : "\uD83D\uDD0A"; mb.setAttribute("aria-label", muted ? "Unmute trailer" : "Mute trailer");
+    st.hidden = true;
+
+    if (res.kind === "youtube" && res.videoId) {
+      v.hidden = true;
+      try { v.pause(); v.removeAttribute("src"); } catch (e) {}
+      f.hidden = false;
+      var org = encodeURIComponent(location.origin || "https://alzaabixiv.github.io");
+      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(res.videoId) +
+        "?autoplay=1&mute=" + (muted ? 1 : 0) + "&controls=0&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&origin=" + org;
+      CTE.videoId = res.videoId;
+    } else if (res.url) {
+      f.hidden = true;
+      try { f.removeAttribute("src"); } catch (e) {}
+      v.hidden = false;
+      var full = /^https?:\/\//i.test(res.url) ? res.url : (BRIDGE + res.url);
+      v.muted = muted; v.defaultMuted = muted; v.playsInline = true; v.preload = "auto";
+      var resume = 0;
+      if (CTE.last && CTE.last.key === CTE.key && CTE.last.kind === "plex-mp4" && (Date.now() - CTE.last.at) <= 5000) resume = CTE.last.pos || 0;
+      CTE.last = null;
+      v.onloadedmetadata = function () { if (resume > 0) { try { v.currentTime = resume; } catch (e) {} } };
+      v.onerror = function () { if (seq === CTE.seq) { CTE.failed[CTE.key] = Date.now(); CTE.failedReason[CTE.key] = "playback-error"; cteShowUnavailable(card, "playback-error"); } };
+      v.src = full;
+      v.load();
+      var pp = v.play();
+      if (pp && pp.catch) pp.catch(function () {});
+    } else {
+      CTE.failed[CTE.key] = Date.now();
+      CTE.failedReason[CTE.key] = "no-playable-url";
+      cteShowUnavailable(card, "no-playable-url");
+      return;
+    }
+
+    CTE.open = true;
+    $("#cteLayer").hidden = false;
+    $("#cteBubble").classList.add("open");
+    stopSpotlightForPreview();
+    cteTrace("trailer-open", { key: CTE.key, kind: res.kind, source: res.source || null });
+  }
+
+  // ---- Desktop: three-second hover ----
   $("#content").addEventListener("pointerover", function (e) {
-    if (!hoverCapable()) return;
-    if (e.pointerType && e.pointerType !== "mouse") return;
-    var card = e.target.closest ? e.target.closest(".deck-card") : null;
+    var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (!hoverCapable()) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
-    if (MP.open && MP.card === card) return;
-    cancelPreview();
-    var cfg = motionCfg(); if (!cfg.enabled || !cfg.hoverEnabled) return;
-    MP.timer = setTimeout(function () { startPreview(card, "hover"); }, cfg.hoverDelay);
+    clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
+    if (!cteEnabled()) return;
+    if (CTE.open && CTE.card === card) return;
+    if (CTE.open) cteDismiss();
+    CTE.hoverTimer = setTimeout(function () { cteActivate(card, "hover"); }, 3000);
   });
   $("#content").addEventListener("pointerout", function (e) {
-    var card = e.target.closest ? e.target.closest(".deck-card") : null;
+    var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
-    if (MP.mode === "hover" && MP.card && MP.open) {
-      var r = MP.card.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
+    if (CTE.mode === "hover" && CTE.open) {
+      // Grace period lets the pointer travel from the poster into the bubble.
+      clearTimeout(cteLeaveTimer);
+      cteLeaveTimer = setTimeout(function () { if (CTE.open && CTE.mode === "hover") cteDismiss(); }, 300);
+    } else if (!CTE.open) {
+      clearLoading();
     }
-    if (MP.mode === "hover") cancelPreview();
-    else { clearTimeout(MP.timer); MP.timer = null; clearLoading(); }
   });
-  // touchscreen: three-second stationary long-press
+  $("#cteBubble").addEventListener("pointerenter", function () { clearTimeout(cteLeaveTimer); });
+  $("#cteBubble").addEventListener("pointerleave", function () {
+    if (CTE.mode === "hover" && CTE.open) cteDismiss();
+  });
+
+  // ---- Touchscreen: 3 s trailer, 5 s submenu (3 s submenu when disabled) ----
   $("#content").addEventListener("pointerdown", function (e) {
-    if (e.pointerType !== "touch") return;
-    var card = e.target.closest ? e.target.closest(".deck-card") : null;
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+    var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
-    var cfg = motionCfg(); if (!cfg.enabled || !cfg.touchEnabled) return;
-    if (MP.touchTimer) clearTimeout(MP.touchTimer);
-    MP.touch = { x: e.clientX, y: e.clientY, active: true, card: card };
-    MP.touchTimer = setTimeout(function () {
-      if (!MP.touch || !MP.touch.active) return;
-      MP.suppressClick = true;
-      setTimeout(function () { MP.suppressClick = false; }, 900);
-      startPreview(card, "touch");
-    }, cfg.touchDelay);
+    if (e.target.closest(".more")) return;
+    clearTimeout(CTE.touchTimer); clearTimeout(CTE.subTimer);
+    CTE.submenuOpen = false;
+    CTE.touch = { x: e.clientX, y: e.clientY, active: true, card: card, trailer: false, submenu: false,
+                  key: card.getAttribute("data-key"), type: card.getAttribute("data-type") || "" };
+    var enabled = cteEnabled();
+    var subDelay = enabled ? 5000 : 3000;
+    if (enabled) {
+      CTE.touchTimer = setTimeout(function () {
+        if (!CTE.touch || !CTE.touch.active || CTE.touch.card !== card) return;
+        CTE.touch.trailer = true;
+        cteActivate(card, "touch");
+      }, 3000);
+    }
+    CTE.subTimer = setTimeout(function () {
+      if (!CTE.touch || !CTE.touch.active || CTE.touch.card !== card) return;
+      CTE.touch.submenu = true;
+      CTE.submenuOpen = true;
+      CTE.suppressClick = true;
+      setTimeout(function () { CTE.suppressClick = false; }, 900);
+      var r = card.getBoundingClientRect();
+      openContextMenu(r.left + Math.min(Math.max(12, r.width * 0.3), Math.max(12, r.width - 12)),
+                      Math.min(window.innerHeight - 24, r.top + 30),
+                      CTE.touch.key, CTE.touch.type, card, { keepTrailer: true });
+      cteTrace("submenu-open", { key: CTE.touch.key });
+    }, subDelay);
+    cteTrace("touch-down", { key: CTE.touch.key, subDelay: subDelay });
   });
   $("#content").addEventListener("pointermove", function (e) {
-    if (!MP.touch || !MP.touch.active || e.pointerType !== "touch") return;
-    if (Math.abs(e.clientX - MP.touch.x) > 12 || Math.abs(e.clientY - MP.touch.y) > 12) {
-      MP.touch.active = false; clearTimeout(MP.touchTimer); MP.touchTimer = null;
-      if (!MP.open) clearLoading();
+    if (!CTE.touch || !CTE.touch.active) return;
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+    if (Math.abs(e.clientX - CTE.touch.x) > 12 || Math.abs(e.clientY - CTE.touch.y) > 12) {
+      CTE.touch.active = false;
+      clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
+      clearTimeout(CTE.subTimer); CTE.subTimer = null;
+      if (!CTE.open) clearLoading();
+      cteTrace("touch-cancel-move");
     }
   });
-  function endTouch(e) {
-    if (!MP.touch) return;
-    MP.touch.active = false;
-    clearTimeout(MP.touchTimer); MP.touchTimer = null;
-    if (!MP.open) clearLoading();
+  function cteEndTouch() {
+    if (!CTE.touch) return;
+    var t = CTE.touch;
+    CTE.touch.active = false;
+    clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
+    clearTimeout(CTE.subTimer); CTE.subTimer = null;
+    if (t.submenu || t.trailer) {
+      // Keep the trailer and/or submenu visible; suppress the synthetic tap.
+      CTE.suppressClick = true;
+      setTimeout(function () { CTE.suppressClick = false; }, 650);
+      cteTrace("touch-release", { trailer: t.trailer, submenu: t.submenu });
+    } else if (!CTE.open) {
+      clearLoading();
+    }
+    CTE.touch = null;
   }
-  $("#content").addEventListener("pointerup", endTouch, true);
-  $("#content").addEventListener("pointercancel", endTouch, true);
+  $("#content").addEventListener("pointerup", cteEndTouch, true);
+  $("#content").addEventListener("pointercancel", cteEndTouch, true);
   $("#content").addEventListener("click", function (e) {
-    if (MP.suppressClick) { MP.suppressClick = false; e.preventDefault(); e.stopPropagation(); }
+    if (CTE.suppressClick) { CTE.suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+    var b = $("#cteBubble");
+    if (b && (b === e.target || b.contains(e.target))) e.stopPropagation();
   }, true);
   $("#content").addEventListener("contextmenu", function (e) {
-    if (e.target.closest && e.target.closest(".deck-card") && (MP.open || (MP.touch && MP.touch.active))) e.preventDefault();
+    if (e.target.closest && e.target.closest(CTE_POSTER_SEL) && (CTE.open || (CTE.touch && CTE.touch.active))) e.preventDefault();
   }, true);
-  $("#previewClose").addEventListener("click", function (e) { e.stopPropagation(); cancelPreview(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && MP.open) cancelPreview(); });
+  $("#cteClose").addEventListener("click", function (e) { e.stopPropagation(); cteDismiss(); });
+  $("#cteMute").addEventListener("click", function (e) { e.stopPropagation(); cteSetMuted(!CTE.muted); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && CTE.open) cteDismiss(); });
+
 
 
 
@@ -3162,8 +3356,8 @@ function clearArtCache() {
       btn.disabled = false; btn.classList.remove("pending");
     });
   }
-  function openContextMenu(x, y, key, type, trigger) {
-    cancelPreview();
+  function openContextMenu(x, y, key, type, trigger, opts) {
+    if (!(opts && opts.keepTrailer)) cancelPreview();
     ctxTrigger = trigger || null;
     var m = $("#ctxMenu");
     var mySeq = ++ctxSeq;
@@ -3379,6 +3573,11 @@ function clearArtCache() {
   };
   var prefs = {};
   try { prefs = JSON.parse(readLSMigrated(LS_PREFS, "plexer.prefs") || "{}"); } catch (e) { prefs = {}; }
+  // Stage 03 migration: the legacy random-scene Motion Preview becomes the
+  // official Cinematic Trailer Experience. Preserve the owner's on/off choice.
+  if (!prefs.cte) {
+    prefs.cte = { enabled: !(prefs.motion && prefs.motion.enabled === false), muted: true };
+  }
   function savePrefsLocal() { try { localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); } catch (e) {} }
   function savePrefs() { savePrefsLocal(); scheduleCloudSave(); }
 
@@ -3582,7 +3781,7 @@ function clearArtCache() {
     prefs.libView = p.libView || prefs.libView || "grid";
     prefs.watchlist = Array.isArray(p.watchlist) ? p.watchlist.slice() : [];
   }
-  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "motion", "discovery", "profileLink"];
+  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "cte", "motion", "discovery", "profileLink"];
   function cloudPayload() {
     captureProfilePrefs();
     var account = {};
@@ -3749,7 +3948,7 @@ function clearArtCache() {
     homeSeq++; reqSeq++;
     detailSeq++; closeDetail();
     cancelPreview();
-    MP.failed = {};
+    MP.failed = {}; MP.failedReason = {};
     applyProfilePrefs();
     savePrefs();
     renderSidebar();
