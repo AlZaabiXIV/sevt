@@ -55,3 +55,7 @@ android-companion/local.properties
 android-companion/signing.properties
 *.jks
 *.keystore
+# Stage 03 test scratch
+.vs03-*/
+.tmp-cte-test/
+.tmp-probe.mjs

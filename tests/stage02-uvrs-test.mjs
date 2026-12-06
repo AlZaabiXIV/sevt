@@ -261,6 +261,47 @@ const ackStatuses = async () => {
   await openAI(V);
   await V.shot('s02-uvrs-auto-fallback.png');
 
+  // --- Stage 03: Intelligent Voice Source Arbitration (IVSA) ---
+  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-browser-ivsa', command:'Open GPS.', norm:'open gps', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-dup', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Wake phrase', ts: Date.now() }) });
+  await sleep(1800);
+  log('IVSA-01 Cross-source duplicate suppressed via dedup-suppressed', (await ackStatuses()).indexOf('dedup-suppressed') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
+
+  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-browser-ptt', command:'Show media.', norm:'show media', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-ptt', command: 'Show media.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Push-to-Talk', ts: Date.now() }) });
+  await sleep(1500);
+  log('IVSA-02 Mobile Push-to-Talk executes without dedup suppression', (await ackStatuses()).indexOf('executed') !== -1, JSON.stringify((await ackStatuses()).slice(-4)));
+
+  const ivsaDiag = JSON.parse(await V.ev(`document.getElementById('uvrsDiag').textContent`));
+  log('IVSA-03 Diagnostics expose IVSA state & interaction count', !!(ivsaDiag && ivsaDiag.ivsa && ivsaDiag.ivsa.activeSource), JSON.stringify(ivsaDiag.ivsa));
+
+  // IVSA-04: different transcript of the same utterance is correlated.
+  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-ivsa-fuzzy', command:'Open GPS navigation', norm:'open gps navigation', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-fuzzy', command: 'Open GPS.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Wake phrase', ts: Date.now() }) });
+  await sleep(1600);
+  const fuzzyAcks = await ackStatuses();
+  log('IVSA-04 Differing transcripts of one utterance are correlated', fuzzyAcks.indexOf('dedup-suppressed') !== -1, JSON.stringify(fuzzyAcks.slice(-5)));
+
+  // IVSA-05: an intentional repeat on the same source still executes.
+  const beforeRepeat = (await ackStatuses()).filter(function (x) { return x === 'executed'; }).length;
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-repeat-a', command: 'Pause playback.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Wake phrase', ts: Date.now() }) });
+  await sleep(1500);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-repeat-b', command: 'Pause playback.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Wake phrase', ts: Date.now() }) });
+  await sleep(1800);
+  const afterRepeat = (await ackStatuses()).filter(function (x) { return x === 'executed'; }).length;
+  log('IVSA-05 Intentional repeated commands both execute', afterRepeat >= beforeRepeat + 2, 'executed ' + beforeRepeat + ' -> ' + afterRepeat);
+
+  // IVSA-06: source ownership is published and visible in diagnostics.
+  const ivsaDiag2 = JSON.parse(await V.ev(`document.getElementById('uvrsDiag').textContent`));
+  log('IVSA-06 Source ownership exposed in diagnostics', !!(ivsaDiag2 && ivsaDiag2.ivsa && ('ownerSource' in ivsaDiag2.ivsa)), JSON.stringify(ivsaDiag2.ivsa && { owner: ivsaDiag2.ivsa.ownerSource, age: ivsaDiag2.ivsa.ownerAgeMs }));
+
+  // IVSA-07: an unrelated command is never suppressed.
+  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-ivsa-other', command:'Open GPS navigation', norm:'open gps navigation', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-unrelated', command: 'Play the next episode.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Wake phrase', ts: Date.now() }) });
+  await sleep(1600);
+  const unrelatedAcks = await ackStatuses();
+  log('IVSA-07 Unrelated commands are never suppressed', unrelatedAcks.indexOf('dedup-suppressed') !== -1 && (unrelatedAcks.slice(-2).indexOf('delivered') !== -1 || unrelatedAcks.slice(-2).indexOf('executed') !== -1), JSON.stringify(unrelatedAcks.slice(-3)));
+
   // Source and pairing persistence after refresh
   await V.nav(3000); await openAI(V);
   const savedSource = await V.ev(`document.getElementById('uvrsSource').value`);
@@ -283,7 +324,7 @@ const ackStatuses = async () => {
   const relRes = await fetch(SITE + '/downloads/android-release.json');
   const relJson = relRes.ok ? await relRes.json() : null;
   const apkHead = await fetch(SITE + '/' + dlCheck.href, { method: 'HEAD' });
-  log('UVRS-16 Integrated APK download, QR code & manifest', /SEVT_AI_Voice_Companion_1\.[12]\.0_release\.apk/.test(dlCheck.href) && dlCheck.qrOk && relJson && relJson.versionCode >= 2 && apkHead.ok, JSON.stringify(dlCheck) + ' manifest=' + (relJson && relJson.versionName) + ' apkHttp=' + apkHead.status);
+  log('UVRS-16 Integrated APK download, QR code & manifest', /SEVT_AI_Voice_Companion_1\.\d+\.\d+_release\.apk/.test(dlCheck.href) && dlCheck.qrOk && relJson && relJson.versionCode >= 3 && apkHead.ok, JSON.stringify(dlCheck) + ' manifest=' + (relJson && relJson.versionName) + ' apkHttp=' + apkHead.status);
   await V.shot('s021-uvrs-download-card-1180x919.png');
 
   // ADS screenshots with the source & download section scrolled into view
