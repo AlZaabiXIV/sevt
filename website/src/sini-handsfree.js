@@ -18,7 +18,7 @@
   function acSchema() { return AC.SCHEMA_VERSION || 2; }
   function acLegacyName() { return AC.LEGACY_DEFAULT_NAME || "Sini"; }
   var LANGS = ["en-US"];
-  var DEFAULTS = { enabled: false, continuous: true, timeout: 15, engine: "auto", centralUrl: "" };
+  var DEFAULTS = { enabled: false, userEnabled: false, source: "auto", continuous: true, timeout: 15, engine: "auto", centralUrl: "" };
   var VALID = [5, 10, 15, 20, 25, 30, 60, 120];
   var state = "OFF", convActive = false, prefs = loadPrefs(), persona = loadPersona();
   var rec = null, running = false, stopping = false, fatal = false, busy = false, desired = false;
@@ -48,6 +48,7 @@
     EXECUTING: "Executing…",
     FOLLOW_UP: "Listening for follow-up…",
     RETURNING: "Returning to standby…",
+    MOBILE_BRIDGE: "Mobile Voice Bridge",
     TEST_READY: "Test: say the wake phrase",
     TEST_OK: "Wake phrase recognized",
     SUSPENDED: "Paused",
@@ -176,6 +177,8 @@
       var j = JSON.parse(localStorage.getItem(KEY) || "null") || {};
       return {
         enabled: !!j.enabled,
+        userEnabled: j.userEnabled === true || (j.enabled === true && j.userEnabled === undefined),
+        source: ["auto", "vehicle", "mobile"].indexOf(String(j.source)) !== -1 ? String(j.source) : "auto",
         continuous: j.continuous !== false,
         timeout: VALID.indexOf(Number(j.timeout)) !== -1 ? Number(j.timeout) : DEFAULTS.timeout,
         engine: ["auto", "native", "embedded", "central"].indexOf(String(j.engine)) !== -1 ? String(j.engine) : "auto",
@@ -783,6 +786,12 @@
     });
   }
   function activate() {
+    if (prefs.source === "mobile") {
+      busy = false; desired = true; fatal = false;
+      endConversation("mobile-source"); stopRec(true); stopRemote();
+      setState("MOBILE_BRIDGE", "Mobile Voice Bridge selected; vehicle microphone is not used.");
+      return Promise.resolve({ ok: true, mobile: true });
+    }
     if (busy) return Promise.resolve({ ok: false, reason: "Activation already running." });
     busy = true; desired = true; fatal = false;
     setState("CHECKING");
@@ -807,6 +816,7 @@
     });
   }
   function resume() {
+    if (prefs.source === "mobile") { setState("MOBILE_BRIDGE", "Mobile Voice Bridge selected."); return; }
     if (!prefs.enabled || owner || fatal) return;
     permissionState().then(function (p) {
       cap.permission = p;
@@ -866,14 +876,45 @@
     installModel: installModel,
     cancelActivation: cancelActivation,
     retry: function () { return activate(); },
-    getPrefs: function () { return { enabled: !!prefs.enabled, continuous: prefs.continuous, timeout: prefs.timeout }; },
-    status: function () { return { state: state, label: labelFor(state), detail: lastDetail, conv: convActive, active: active(), desired: desired, prefs: this.getPrefs(), cap: cap, persona: persona, diag: makeDiag(), engine: { pref: prefs.engine, active: activeEngine, centralUrl: prefs.centralUrl, consent: centralConsent() } }; },
+    getPrefs: function () { return { enabled: !!prefs.enabled, userEnabled: !!prefs.userEnabled, source: prefs.source, continuous: prefs.continuous, timeout: prefs.timeout }; },
+    status: function () { return { state: state, label: labelFor(state), detail: lastDetail, conv: convActive, active: active(), desired: desired, source: prefs.source, userEnabled: !!prefs.userEnabled, prefs: this.getPrefs(), cap: cap, persona: persona, diag: makeDiag(), engine: { pref: prefs.engine, active: activeEngine, centralUrl: prefs.centralUrl, consent: centralConsent() } }; },
     getEngine: function () { return { pref: prefs.engine, active: activeEngine, centralUrl: prefs.centralUrl, consent: centralConsent() }; },
     setEngine: function (pref, url) {
       if (["auto", "native", "embedded", "central"].indexOf(String(pref)) !== -1) prefs.engine = String(pref);
       if (url != null) prefs.centralUrl = String(url).trim().replace(/\/+$/, "");
       savePrefs();
       return this.getEngine();
+    },
+    setUserEnabled: function (on) {
+      prefs.userEnabled = !!on;
+      if (!on) { savePrefs(); disable("Hands-Free Assistant disabled."); return false; }
+      if (prefs.source === "mobile") {
+        prefs.enabled = false; savePrefs();
+        busy = false; desired = true; endConversation("mobile-source"); stopRec(true); stopRemote();
+        setState("MOBILE_BRIDGE", "Mobile Voice Bridge selected; vehicle microphone is not used.");
+        return true;
+      }
+      savePrefs();
+      activate();
+      return true;
+    },
+    setSource: function (src) {
+      if (["auto", "vehicle", "mobile"].indexOf(String(src)) === -1) return prefs.source;
+      prefs.source = String(src); savePrefs();
+      if (!prefs.userEnabled) { setState("OFF"); return prefs.source; }
+      if (prefs.source === "mobile") {
+        busy = false; desired = true; endConversation("mobile-source"); stopRec(true); stopRemote();
+        setState("MOBILE_BRIDGE", "Mobile Voice Bridge selected; vehicle microphone is not used.");
+      } else {
+        busy = false; desired = false; stopRec(true); stopRemote(); activate();
+      }
+      return prefs.source;
+    },
+    setMobileBridgeStatus: function (ready, detail) {
+      if (prefs.source !== "mobile" && !(prefs.source === "auto" && !active())) return state;
+      if (ready) setState("MOBILE_BRIDGE", detail || "Mobile Voice Bridge connected.");
+      else if (prefs.source === "mobile") setState("MOBILE_BRIDGE", detail || "Mobile Voice Bridge not connected.");
+      return state;
     },
     setCentralConsent: function (on) { setCentralConsent(!!on); if (!on) { stopRemote(); if (activeEngine === "central") disable("Remote microphone consent revoked."); } return centralConsent(); },
     getCentralConsent: function () { return centralConsent(); },
@@ -936,7 +977,8 @@
     setPrefs: function (p) {
       p = p || {};
       if (typeof p.enabled === "boolean") {
-        if (p.enabled) activate(); else disable();
+        if (p.enabled) { prefs.userEnabled = true; activate(); }
+        else disable();
       }
       if (typeof p.continuous === "boolean") prefs.continuous = p.continuous;
       if (p.timeout != null) { var t = Number(p.timeout); if (VALID.indexOf(t) !== -1) prefs.timeout = t; }

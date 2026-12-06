@@ -1,0 +1,132 @@
+package com.sinistero.sevt.voicecompanion
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class Session(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
+
+object SupabaseClient {
+    private const val TIMEOUT = 15000
+
+    private fun request(
+        method: String, path: String, body: String?, access: String?, extra: Map<String, String> = emptyMap()
+    ): Pair<Int, String> {
+        val url = URL(Config.SUPABASE_URL + path)
+        val c = url.openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = TIMEOUT
+        c.readTimeout = TIMEOUT
+        c.setRequestProperty("apikey", Config.SUPABASE_ANON)
+        c.setRequestProperty("Content-Type", "application/json")
+        if (access != null) c.setRequestProperty("Authorization", "Bearer $access")
+        for ((k, v) in extra) c.setRequestProperty(k, v)
+        if (body != null) {
+            c.doOutput = true
+            OutputStreamWriter(c.outputStream, Charsets.UTF_8).use { it.write(body) }
+        }
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        val text = stream?.let {
+            BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() }
+        } ?: ""
+        c.disconnect()
+        return code to text
+    }
+
+    fun signIn(email: String, password: String): Result<Session> = try {
+        val body = JSONObject().put("email", email).put("password", password).toString()
+        val (code, text) = request("POST", "/auth/v1/token?grant_type=password", body, null)
+        if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Sign in failed"))
+        val o = JSONObject(text)
+        val user = o.optJSONObject("user")
+        val access = o.optString("access_token")
+        val refresh = o.optString("refresh_token")
+        val id = user?.optString("id") ?: ""
+        val mail = user?.optString("email") ?: email
+        if (access.isBlank() || id.isBlank()) throw IllegalStateException("Sign in response was incomplete.")
+        Result.success(Session(access, refresh, id, mail))
+    } catch (e: Exception) { Result.failure(e) }
+
+    fun refresh(refreshToken: String): Result<Session> = try {
+        val body = JSONObject().put("refresh_token", refreshToken).toString()
+        val (code, text) = request("POST", "/auth/v1/token?grant_type=refresh_token", body, null)
+        if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Session refresh failed"))
+        val o = JSONObject(text)
+        val user = o.optJSONObject("user")
+        Result.success(Session(o.optString("access_token"), o.optString("refresh_token"), user?.optString("id") ?: "", user?.optString("email") ?: ""))
+    } catch (e: Exception) { Result.failure(e) }
+
+    fun fetchSettings(access: String, userId: String): Result<JSONObject> = try {
+        val (code, text) = request("GET", "/rest/v1/user_settings?user_id=eq.$userId&select=data", null, access)
+        if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Could not read account settings"))
+        val arr = JSONArray(if (text.isBlank()) "[]" else text)
+        val data = if (arr.length() > 0) arr.getJSONObject(0).optJSONObject("data") ?: JSONObject() else JSONObject()
+        Result.success(data)
+    } catch (e: Exception) { Result.failure(e) }
+
+    fun insertRow(access: String, userId: String, kind: String, label: String): Result<Unit> = try {
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("kind", kind)
+            .put("label", label)
+            .toString()
+        val (code, text) = request(
+            "POST", "/rest/v1/nav_requests", body, access,
+            mapOf("Prefer" to "return=minimal")
+        )
+        if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Could not deliver command"))
+        Result.success(Unit)
+    } catch (e: Exception) { Result.failure(e) }
+
+    fun sendVoice(access: String, userId: String, command: String, deviceId: String, code: String, commandId: String): Result<Unit> {
+        val payload = JSONObject()
+            .put("v", 1)
+            .put("id", commandId)
+            .put("command", command)
+            .put("deviceId", deviceId)
+            .put("code", code)
+            .put("ts", System.currentTimeMillis())
+            .put("label", "SEVT AI Voice Companion")
+            .toString()
+        return insertRow(access, userId, "voice", payload)
+    }
+
+    fun sendPresence(access: String, userId: String, deviceId: String, code: String, listening: Boolean): Result<Unit> {
+        val payload = JSONObject()
+            .put("v", 1)
+            .put("deviceId", deviceId)
+            .put("code", code)
+            .put("listening", listening)
+            .put("label", "SEVT AI Voice Companion")
+            .put("ts", System.currentTimeMillis())
+            .toString()
+        return insertRow(access, userId, "voice-presence", payload)
+    }
+
+    fun latestAck(access: String, userId: String, commandId: String): String? {
+        return try {
+            val (code, text) = request("GET", "/rest/v1/nav_requests?user_id=eq.$userId&kind=eq.voice-ack&order=created_at.desc&limit=8", null, access)
+            if (code !in 200..299) return null
+            val arr = JSONArray(if (text.isBlank()) "[]" else text)
+            for (i in 0 until arr.length()) {
+                val row = arr.getJSONObject(i)
+                val label = row.optString("label")
+                val o = try { JSONObject(label) } catch (e: Exception) { continue }
+                if (o.optString("commandId") == commandId) return o.optString("status")
+            }
+            null
+        } catch (e: Exception) { null }
+    }
+
+    private fun errorMessage(text: String, fallback: String): String {
+        return try {
+            val o = JSONObject(text)
+            o.optString("msg").ifBlank { o.optString("message", fallback) }
+        } catch (e: Exception) { fallback }
+    }
+}

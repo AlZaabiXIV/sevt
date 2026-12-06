@@ -2,6 +2,17 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.3 — Stage 02 — Universal Voice Recognition System
+
+- Added UVRS source selection (Automatic / Vehicle Microphone / Mobile Voice Bridge) in AI Assistant settings, with vehicle capability diagnostics, pairing-code generation, device authorization and status.
+- Added secure Mobile Voice Bridge intake over the existing `nav_requests` table/RLS/realtime (no schema change): presence, voice command, delivery/execution acknowledgements, pairing-code validation, 120-second expiry, duplicate-ID rejection, device authorization and source gating.
+- Added automatic fallback: direct vehicle recognition is preferred; an authorized, ready mobile bridge is selected when the vehicle microphone/engine is unavailable. Vehicle-only mode ignores mobile commands.
+- Added the native Android **SEVT AI Voice Companion** (`com.sinistero.sevt.voicecompanion`, 1.0.0) with a foreground microphone service, on-device/system SpeechRecognizer, dynamic May/custom wake matching, encrypted token storage, account sign-in, pairing, presence and command delivery.
+- Reused the existing AI command controller and preserved Stage 01 GPS controls, May default identity, generic AI terminology, PLEXLA, authentication and AutoSync.
+- Evidence: 19/19 UVRS checks, 34/34 Stage 01, 48/48 Gate B.0.1, 18/18 identity, 35/35 hands-free, 28/28 personalization, 33/33 GPS, 18/18 identity, 24/24 lifecycle, 41/41 media, 49/49 AutoSync. APK built and installed on an Android emulator; sign-in error path verified.
+- Frontend `main.js?v=63`, `sini-handsfree.js?v=6`, PLEXLA v35, assistant-config v1. APK `SEVT_AI_Voice_Companion_1.0.0_debug.apk` SHA-256 `d39f98cc8619e3cf3029881df07e43506a525d1f6e4fb8b567b8d332456d75c8`.
+- No database migration, credential rotation, Plex/Caddy/DuckDNS/router change or paid service.
+
 ## Part 02 — Revision 02.2 — Stage 01 — GPS Controls & AI Standardization
 
 - Root cause of disappearing GPS controls: the active-navigation CSS hid the entire control layer for any started navigation, manual or AI. Removed that rule and added an active-navigation layout that keeps search, Back, Google Maps, recenter, route management, layers, zoom, fullscreen, route overview, destination/nav banner, audio control, Stop Navigation and the assistant visible.

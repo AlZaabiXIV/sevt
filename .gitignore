@@ -43,3 +43,10 @@ speech-server/models/
 speech-server/node_modules/
 speech-server/.venv/
 speech-server/__pycache__/
+
+# Android companion build artifacts
+android-companion/.gradle/
+android-companion/build/
+android-companion/app/build/
+android-companion/local.properties
+.vs02/

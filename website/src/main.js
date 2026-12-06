@@ -26,6 +26,181 @@
     USER_STOP: 1, USER_CANCEL: 1, NORMAL_COMPLETION: 1, TASK_SUCCESS: 1, NORMAL_TIMEOUT: 1,
     VIEW_TRANSITION: 1, RECOGNITION_RESTART: 1, NO_SPEECH: 1
   };
+  /* ---------- UVRS: voice recognition source and Mobile Voice Bridge ---------- */
+  var VOICE_SOURCES = ["auto", "vehicle", "mobile"];
+  var VOICE_SOURCE = (function () {
+    var v = localStorage.getItem("sevt.voiceSource");
+    return VOICE_SOURCES.indexOf(v) !== -1 ? v : "auto";
+  })();
+  var VOICE_BRIDGE = load("sevt.voiceBridge", { code: "", devices: [], createdAt: 0 });
+  var VOICE_MOBILE = { at: 0, deviceId: "", label: "", ack: null, lastCommand: "" };
+  var VOICE_PROCESSED = load("sevt.voiceProcessed", []);
+  function uvrsSaveBridge() { save("sevt.voiceBridge", VOICE_BRIDGE); if (sb && currentUser) saveSettings(); }
+  function uvrsMobileReady() {
+    return !!(VOICE_BRIDGE && VOICE_BRIDGE.code && VOICE_MOBILE.at && Date.now() - VOICE_MOBILE.at < 75000);
+  }
+  function uvrsVehicleState() {
+    try { return window.SiniHandsFree ? SiniHandsFree.status() : null; } catch (e) { return null; }
+  }
+  function uvrsActiveSource() {
+    if (VOICE_SOURCE === "vehicle") return "vehicle";
+    if (VOICE_SOURCE === "mobile") return "mobile";
+    var hs = uvrsVehicleState();
+    if (hs && hs.userEnabled && hs.active && !/OFF|FAILED|UNSUPPORTED|MOBILE_BRIDGE|MODEL_REQUIRED/.test(hs.state)) return "vehicle";
+    if (uvrsMobileReady()) return "mobile";
+    return "none";
+  }
+  function uvrsDiagnostics() {
+    var hs = uvrsVehicleState();
+    var dg = {};
+    try { dg = window.SiniHandsFree ? SiniHandsFree.diagnostics() : {}; } catch (e) {}
+    var enumState = "unavailable";
+    try { enumState = navigator.mediaDevices && navigator.mediaDevices.enumerateDevices ? "available" : "unavailable"; } catch (e) {}
+    return {
+      source: VOICE_SOURCE,
+      activeSource: uvrsActiveSource(),
+      secureContext: !!window.isSecureContext,
+      mediaDevices: !!(navigator.mediaDevices),
+      getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      deviceEnumeration: enumState,
+      speechApi: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+      onDeviceApi: !!(dg.api),
+      onDeviceAvailable: !!(dg.available),
+      onDeviceModel: dg.model || "",
+      wasm: typeof WebAssembly === "object",
+      worker: typeof Worker === "function",
+      audioContext: !!(window.AudioContext || window.webkitAudioContext),
+      handsfreeState: hs ? hs.state : "unavailable",
+      handsfreeLabel: hs ? hs.label : "Unavailable",
+      userEnabled: hs ? !!hs.userEnabled : false,
+      paired: !!(VOICE_BRIDGE && VOICE_BRIDGE.code),
+      pairedDevices: (VOICE_BRIDGE.devices || []).length,
+      mobileSeenAt: VOICE_MOBILE.at || 0,
+      mobileReady: uvrsMobileReady(),
+      mobileDevice: VOICE_MOBILE.deviceId || "",
+      lastAck: VOICE_MOBILE.ack || null,
+      processedCommands: VOICE_PROCESSED.length
+    };
+  }
+  function uvrsPairingCode() {
+    VOICE_BRIDGE = { code: String(Math.floor(100000 + Math.random() * 900000)), devices: [], createdAt: Date.now() };
+    uvrsSaveBridge();
+    return VOICE_BRIDGE.code;
+  }
+  function uvrsUnpair() {
+    VOICE_BRIDGE = { code: "", devices: [], createdAt: 0 };
+    uvrsSaveBridge();
+    VOICE_MOBILE = { at: 0, deviceId: "", label: "", ack: null, lastCommand: "" };
+    return true;
+  }
+  function uvrsSelectSource(src) {
+    if (VOICE_SOURCES.indexOf(String(src)) === -1) return VOICE_SOURCE;
+    VOICE_SOURCE = String(src);
+    try { localStorage.setItem("sevt.voiceSource", VOICE_SOURCE); } catch (e) {}
+    try { if (window.SiniHandsFree) SiniHandsFree.setSource(VOICE_SOURCE); } catch (e) {}
+    if (sb && currentUser) saveSettings();
+    uvrsRefreshSettings();
+    return VOICE_SOURCE;
+  }
+  function uvrsRefreshSettings() {
+    var sel = document.getElementById("uvrsSource");
+    if (sel && sel.value !== VOICE_SOURCE) sel.value = VOICE_SOURCE;
+    var hs = uvrsVehicleState();
+    var active = uvrsActiveSource();
+    var vs = document.getElementById("uvrsVehicleStatus");
+    if (vs) vs.textContent = hs ? ("Vehicle microphone: " + hs.label + " \u00b7 " + hs.state + (VOICE_SOURCE === "mobile" ? " \u00b7 disarmed by source selection" : "")) : "Vehicle microphone: engine unavailable";
+    var ms = document.getElementById("uvrsMobileStatus");
+    if (ms) {
+      var age = VOICE_MOBILE.at ? Math.round((Date.now() - VOICE_MOBILE.at) / 1000) : -1;
+      ms.textContent = "Mobile Voice Bridge: " + (VOICE_BRIDGE.code ? (uvrsMobileReady() ? "connected" + (VOICE_MOBILE.deviceId ? " (" + VOICE_MOBILE.deviceId.slice(0, 12) + ")" : "") + " \u00b7 " + age + "s ago" : (VOICE_MOBILE.at ? "last seen " + age + "s ago" : "paired, waiting for companion")) : "not paired");
+    }
+    var as = document.getElementById("uvrsActive");
+    if (as) as.textContent = "Active source: " + (active === "none" ? "none \u2014 manual AI interaction" : active === "vehicle" ? "vehicle microphone" : "Mobile Voice Bridge");
+    var pb = document.getElementById("uvrsPairBox");
+    if (pb) {
+      pb.textContent = VOICE_BRIDGE.code
+        ? "Pairing code: " + VOICE_BRIDGE.code + " \u00b7 authorized device IDs: " + ((VOICE_BRIDGE.devices || []).join(", ") || "none yet") + ". On the Samsung phone: SEVT AI Voice Companion \u2192 sign in with this SEVT account \u2192 enter this code \u2192 Start Listening."
+        : "No pairing code. Generate one here, then enter it in SEVT AI Voice Companion on the Samsung phone.";
+    }
+    var dg = document.getElementById("uvrsDiag");
+    if (dg) dg.textContent = JSON.stringify(uvrsDiagnostics(), null, 1);
+  }
+  function uvrsAck(commandId, status, deviceId) {
+    if (!sb || !currentUser || !commandId) return;
+    try {
+      sb.from("nav_requests").insert({
+        user_id: currentUser.id, kind: "voice-ack",
+        label: JSON.stringify({ commandId: commandId, status: status, deviceId: deviceId || "", ts: Date.now() })
+      }).then(function () {}, function () {});
+    } catch (e) {}
+  }
+  function uvrsHandleVoice(row) {
+    var p = null;
+    try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
+    if (!p || !p.command) return;
+    var command = String(p.command || "").trim();
+    if (!command) return;
+    var cid = String(p.id || row.id);
+    if (VOICE_SOURCE === "vehicle") { uvrsAck(cid, "rejected-source", p.deviceId); return; }
+    if (!VOICE_BRIDGE.code || String(p.code || "") !== String(VOICE_BRIDGE.code)) { uvrsAck(cid, "rejected-pairing", p.deviceId); return; }
+    if (!uvrsMobileReady()) { uvrsAck(cid, "rejected-not-ready", p.deviceId); return; }
+    if (uvrsActiveSource() !== "mobile") { uvrsAck(cid, "rejected-vehicle-active", p.deviceId); return; }
+    var hs = uvrsVehicleState();
+    if (!hs || !hs.userEnabled) { uvrsAck(cid, "rejected-disabled", p.deviceId); return; }
+    var created = Date.parse(row.created_at || "");
+    var age = isFinite(created) ? Date.now() - created : (p.ts ? Date.now() - Number(p.ts) : 0);
+    if (age > 120000) { uvrsAck(cid, "rejected-expired", p.deviceId); return; }
+    if (VOICE_PROCESSED.indexOf(cid) !== -1 || VOICE_PROCESSED.indexOf(row.id) !== -1) { uvrsAck(cid, "duplicate", p.deviceId); return; }
+    VOICE_PROCESSED.push(cid);
+    if (row.id !== cid) VOICE_PROCESSED.push(row.id);
+    if (VOICE_PROCESSED.length > 50) VOICE_PROCESSED = VOICE_PROCESSED.slice(-50);
+    save("sevt.voiceProcessed", VOICE_PROCESSED);
+    if (p.deviceId && (VOICE_BRIDGE.devices || []).indexOf(p.deviceId) === -1) {
+      VOICE_BRIDGE.devices = (VOICE_BRIDGE.devices || []).concat([p.deviceId]).slice(0, 8);
+      uvrsSaveBridge();
+    }
+    VOICE_MOBILE.lastCommand = command;
+    uvrsAck(cid, "delivered", p.deviceId);
+    try {
+      siniDockAppend("user", command);
+      var bot = siniDockAppend("bot", "\u2026");
+      respond(command, bot, function () { uvrsAck(cid, "executed", p.deviceId); uvrsRefreshSettings(); });
+    } catch (e) {
+      uvrsAck(cid, "execution-error", p.deviceId);
+    }
+    toast("Voice command received");
+    uvrsRefreshSettings();
+  }
+  function uvrsHandlePresence(row) {
+    var p = null;
+    try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
+    if (!p || !p.deviceId) return;
+    if (!VOICE_BRIDGE.code || String(p.code || "") !== String(VOICE_BRIDGE.code)) return;
+    if (p.listening === false) { VOICE_MOBILE.at = 0; uvrsRefreshSettings(); return; }
+    VOICE_MOBILE.at = Date.now();
+    VOICE_MOBILE.deviceId = String(p.deviceId);
+    VOICE_MOBILE.label = String(p.label || "SEVT AI Voice Companion");
+    if ((VOICE_BRIDGE.devices || []).indexOf(VOICE_MOBILE.deviceId) === -1) {
+      VOICE_BRIDGE.devices = (VOICE_BRIDGE.devices || []).concat([VOICE_MOBILE.deviceId]).slice(0, 8);
+      uvrsSaveBridge();
+    }
+    try { if (window.SiniHandsFree) SiniHandsFree.setMobileBridgeStatus(true, "Mobile Voice Bridge connected: " + VOICE_MOBILE.label); } catch (e) {}
+    uvrsRefreshSettings();
+  }
+  function uvrsHandleAck(row) {
+    var p = null;
+    try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
+    if (!p) return;
+    VOICE_MOBILE.ack = { commandId: p.commandId, status: p.status, at: Date.now() };
+    uvrsRefreshSettings();
+  }
+  function uvrsCopyDiagnostics() {
+    var text = JSON.stringify(uvrsDiagnostics(), null, 2);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { toast("Diagnostics copied"); }, function () { toast("Copy not available"); });
+    } catch (e) {}
+    toast("Diagnostics: " + text.slice(0, 120) + "\u2026");
+  }
   function siniAudioSave() { save("sevt.siniAudio", SINI_AUDIO.cfg); if (sb && currentUser) saveSettings(); }
   function siniAudioEnsure() {
     try {
@@ -296,6 +471,7 @@
     updateEvc();
   }
   setInterval(tick, 1000); tick();
+  setInterval(function () { try { uvrsRefreshSettings(); } catch (e) {} }, 8000);
 
   /* ---------- Tabs / routing ---------- */
   function switchView(name) {
@@ -1744,6 +1920,17 @@
       '<div class="sini-test" id="engActive">Preferred: ' + esc(eng.pref) + ' · Active: ' + esc(eng.active || "none") + '</div></div>' +
       '<div class="field"><label>Central speech server address</label><input class="input" id="centralUrl" placeholder="https://plexla-sinistero.duckdns.org/speech" value="' + esc(eng.centralUrl || "") + '"></div>' +
       '<div class="field"><label>Remote microphone consent</label><label class="sini-test" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="centralConsent"' + (eng.consent ? " checked" : "") + '> <span>Allow this device to send microphone audio to my private speech server for wake detection. Requires a network connection; the server does not retain ambient audio. Off by default.</span></label></div>' +
+      '<div class="field"><label>Voice Recognition Source</label><select class="input" id="uvrsSource">' +
+        '<option value="auto"' + (VOICE_SOURCE === "auto" ? " selected" : "") + '>Automatic — Recommended</option>' +
+        '<option value="vehicle"' + (VOICE_SOURCE === "vehicle" ? " selected" : "") + '>Vehicle Microphone</option>' +
+        '<option value="mobile"' + (VOICE_SOURCE === "mobile" ? " selected" : "") + '>Mobile Voice Bridge</option>' +
+      '</select>' +
+      '<div class="sini-test" id="uvrsActive"></div>' +
+      '<div class="sini-test" id="uvrsVehicleStatus"></div>' +
+      '<div class="sini-test" id="uvrsMobileStatus"></div></div>' +
+      '<div class="field"><label>Mobile Voice Bridge pairing</label><div class="sini-test" id="uvrsPairBox" style="margin-bottom:6px"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="uvrsPair">Generate pairing code</button><button class="btn" id="uvrsUnpair">Unpair / revoke</button><button class="btn" id="uvrsRefresh">Refresh diagnostics</button><button class="btn" id="uvrsCopy">Copy diagnostics</button></div></div>' +
+      '<details class="field"><summary style="cursor:pointer;color:var(--muted);font-size:.8rem">UVRS diagnostics</summary><pre class="sini-test" id="uvrsDiag" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre></details>' +
       '<div class="field"><label>Enable “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
         (canInstall ? '<button class="btn" id="hfInstall">Install speech recognition model</button>' : '') +
         (st.state === "FAILED" || st.state === "UNSUPPORTED" ? '<button class="btn" id="hfRetry">Retry initialization</button>' : '') +
@@ -1778,8 +1965,12 @@
         });
       }
     });
+    try {
+      if (VOICE_SOURCE === "mobile" && SiniHandsFree.getPrefs().source !== "mobile" && SiniHandsFree.setSource) SiniHandsFree.setSource("mobile");
+    } catch (e) {}
     var st = window.SiniHandsFree.status();
     siniHandsState(st.state, { label: st.label, detail: "" });
+    uvrsRefreshSettings();
   }
   function siniDockBuild() {
     if (document.getElementById("siniDock")) return;
@@ -1800,7 +1991,7 @@
     });
     document.getElementById("siniDockClose").addEventListener("click", function () { document.getElementById("siniPanel").hidden = true; });
     document.getElementById("siniMicOff").addEventListener("click", function () {
-      if (window.SiniHandsFree) window.SiniHandsFree.setPrefs({ enabled: false });
+      if (window.SiniHandsFree) window.SiniHandsFree.setUserEnabled(false);
       siniHandsState("DISABLED", { label: "Wake word off", detail: "" });
       toast("Wake microphone off");
     });
@@ -3234,6 +3425,9 @@
   /* ---------- Phone share -> Tesla (Supabase Realtime) ---------- */
   function handleNavRequest(row) {
     if (!row) return;
+    if (row.kind === "voice-presence") { uvrsHandlePresence(row); return; }
+    if (row.kind === "voice-ack") { uvrsHandleAck(row); return; }
+    if (row.kind === "voice") { uvrsHandleVoice(row); return; }
     switchView("navigate");
     setTimeout(function () {
       var origin = (row.origin_lat != null && row.origin_lon != null) ? { lat: row.origin_lat, lon: row.origin_lon } : null;
@@ -3283,12 +3477,17 @@
       .select("*")
       .eq("user_id", currentUser.id)
       .order("created_at", { ascending: false })
-      .limit(1)
+      .limit(12)
       .then(function (r) {
         if (r.error) return;
-        var row = r.data && r.data[0];
-        if (row && (Date.now() - new Date(row.created_at).getTime() < 10 * 60 * 1000)) {
-          handleNavRequest(row);
+        var rows = r.data || [];
+        rows.forEach(function (x) {
+          if (x.kind === "voice-presence" || x.kind === "voice-ack") handleNavRequest(x);
+        });
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].kind === "voice-presence" || rows[i].kind === "voice-ack") continue;
+          if (Date.now() - new Date(rows[i].created_at).getTime() < 10 * 60 * 1000) handleNavRequest(rows[i]);
+          break;
         }
       });
   }
@@ -4013,12 +4212,12 @@
         saveSettings(); renderSettingsContent();
       });
       $("#hfOn").addEventListener("click", function () {
-        HS.setPrefs({ enabled: true });
+        HS.setUserEnabled(true);
         toast("Checking device capabilities…");
         refreshSoon(600); refreshSoon(2600);
       });
       $("#hfOff").addEventListener("click", function () {
-        HS.setPrefs({ enabled: false }); saveSettings(); renderSettingsContent();
+        HS.setUserEnabled(false); saveSettings(); renderSettingsContent();
       });
       if ($("#hfInstall")) $("#hfInstall").addEventListener("click", function () {
         toast("Installing local speech model…");
@@ -4041,7 +4240,7 @@
         });
       });
       $("#hfStop").addEventListener("click", function () {
-        HS.setPrefs({ enabled: false }); saveSettings(); renderSettingsContent(); toast("Wake microphone off");
+        HS.setUserEnabled(false); saveSettings(); renderSettingsContent(); toast("Wake microphone off");
       });
       $("#hfSavePersona").addEventListener("click", function () {
         HS.setPersona({ name: $("#hfName").value, aliases: $("#hfAliases").value, prefix: $("#hfPrefix").value });
@@ -4050,6 +4249,16 @@
       $("#hfRestore").addEventListener("click", function () {
         HS.restorePersona(); siniApplyPersonaUI(); saveSettings(); renderSettingsContent(); toast("Reset to " + siniName() + " (default)");
       });
+      if ($("#uvrsSource")) $("#uvrsSource").addEventListener("change", function () { uvrsSelectSource(this.value); renderSettingsContent(); });
+      if ($("#uvrsPair")) $("#uvrsPair").addEventListener("click", function () {
+        var code = uvrsPairingCode(); uvrsRefreshSettings(); renderSettingsContent(); toast("Pairing code " + code + " generated");
+      });
+      if ($("#uvrsUnpair")) $("#uvrsUnpair").addEventListener("click", function () {
+        uvrsUnpair(); uvrsRefreshSettings(); renderSettingsContent(); toast("Mobile Voice Bridge pairing revoked");
+      });
+      if ($("#uvrsRefresh")) $("#uvrsRefresh").addEventListener("click", function () { uvrsRefreshSettings(); toast("UVRS diagnostics refreshed"); });
+      if ($("#uvrsCopy")) $("#uvrsCopy").addEventListener("click", uvrsCopyDiagnostics);
+      uvrsRefreshSettings();
     }
   }
   function renderSitesTab(d) {
@@ -4565,7 +4774,9 @@
       bigBubble: bigBubbleEnabled,
       siniAudio: { enabled: !!SINI_AUDIO.cfg.enabled, activation: !!SINI_AUDIO.cfg.activation, deactivation: !!SINI_AUDIO.cfg.deactivation, error: !!SINI_AUDIO.cfg.error, volume: Number(SINI_AUDIO.cfg.volume) },
       siniHands: window.SiniHandsFree ? SiniHandsFree.getPrefs() : { enabled: false, continuous: true, timeout: 15 },
-      siniPersona: window.SiniHandsFree ? SiniHandsFree.getPersona() : { name: siniName(), aliases: [], prefix: "hey" }
+      siniPersona: window.SiniHandsFree ? SiniHandsFree.getPersona() : { name: siniName(), aliases: [], prefix: "hey" },
+      voiceSource: VOICE_SOURCE,
+      voiceBridge: { code: VOICE_BRIDGE.code || "", devices: (VOICE_BRIDGE.devices || []).slice(0, 8), createdAt: Number(VOICE_BRIDGE.createdAt || 0) }
     };
   }
   function _eq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return a === b; } }
@@ -4612,7 +4823,7 @@
     if (typeof renderBrand === "function") renderBrand();
     aiCfg = { provider: "", apiKey: "", model: "", baseUrl: "", hasKey: false, backend: false }; save(LS_AI, aiCfg);
     SINI_AUDIO.cfg = { enabled: true, activation: true, deactivation: true, error: true, volume: 65 }; save("sevt.siniAudio", SINI_AUDIO.cfg);
-    try { if (window.SiniHandsFree) { SiniHandsFree.setPrefs({ enabled: false, continuous: true, timeout: 15 }); SiniHandsFree.restorePersona(); } } catch (e) {}
+    try { if (window.SiniHandsFree) { SiniHandsFree.setUserEnabled(false); SiniHandsFree.setPrefs({ continuous: true, timeout: 15 }); SiniHandsFree.restorePersona(); } } catch (e) {}
     timeFormat = "24h"; speedUnit = "kmh"; tempUnit = "C"; avatarSize = "medium"; avatarShape = "circle"; activeEmblem = "";
     try { localStorage.setItem("sevt.timeFormat", "24h"); localStorage.setItem("sevt.speedUnit", "kmh"); localStorage.setItem("sevt.tempUnit", "C"); localStorage.setItem("sevt.avatarSize", "medium"); localStorage.setItem("sevt.avatarShape", "circle"); localStorage.removeItem("sevt.emblem"); } catch (e) {}
     layouts = {}; layout = null; save("sevt.layouts", layouts);
@@ -4951,6 +5162,23 @@
       SiniHandsFree.applySyncedPersona(d.siniPersona);
       siniApplyPersonaUI();
     }
+    if (d.voiceSource && VOICE_SOURCES.indexOf(String(d.voiceSource)) !== -1) {
+      VOICE_SOURCE = String(d.voiceSource);
+      try { localStorage.setItem("sevt.voiceSource", VOICE_SOURCE); } catch (e) {}
+      try { if (window.SiniHandsFree) SiniHandsFree.setSource(VOICE_SOURCE); } catch (e) {}
+    }
+    if (d.voiceBridge && typeof d.voiceBridge === "object") {
+      var vb = d.voiceBridge, vcode = String(vb.code || "");
+      if (!vcode || /^[0-9]{6}$/.test(vcode)) {
+        VOICE_BRIDGE = {
+          code: vcode,
+          devices: Array.isArray(vb.devices) ? vb.devices.slice(0, 8).map(function (x) { return String(x).slice(0, 80); }) : [],
+          createdAt: Number(vb.createdAt || 0)
+        };
+        save("sevt.voiceBridge", VOICE_BRIDGE);
+      }
+    }
+    uvrsRefreshSettings();
     if (d.siniHands && window.SiniHandsFree) {
       var hp = d.siniHands;
       SiniHandsFree.setPrefs({
