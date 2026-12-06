@@ -2,6 +2,16 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.4 — Stage 02.1 — Android Voice Engine Recovery, Premium Mobile Experience & Integrated Distribution
+
+- Root cause of Stage 02 Error 11 + repetitive beeping: continuous `SpeechRecognizer.startListening()` loop hit `ERROR_SERVER_DISCONNECTED` (11) on Samsung Android 16 and retried without bound, firing OS activation/error chimes while reporting "Listening"; stale `"Checking pairing code…"` text also persisted after pairing.
+- Replaced continuous `SpeechRecognizer` with silent local `VoskEngine` (`AudioRecord` + `com.alphacephei:vosk-android:0.3.47`) and `ModelManager` reusing SEVT's Apache-2.0 `vosk-model-small-en-us-0.15.tar.gz` (SHA-256 verified, storage check, integrity verification, repair/remove).
+- Added Dual-Action Microphone Control (`MicButton`): short tap toggles silent continuous wake listening; 1-second press-and-hold activates Push-to-Talk with release-to-send and prior-state restoration; real `WaveView` RMS bars; optional haptics; multi-state color feedback.
+- Upgraded Android UI to 4-tab premium dark/gold layout (`Home`, `Devices`, `Activity`, `Settings`), official SEVT adaptive launcher icon, `SplashActivity`, 5-step Setup Wizard, email or unique username sign-in, single Sign In/Sign Out and Pair/Unpair buttons, locked authenticated/paired fields, greeting prefix selector (`Hey`/`Hi`/`Hello`/`Any`), and sanitized Live Diagnostic Terminal with filters, search, copy, and TXT/JSON export.
+- Added target-session isolation (`VOICE_TARGET_ID`, 15-minute pairing expiry, authorized-device check) and bounded `nav_requests` cleanup (`uvrsCleanupBridge`: 24h presence/ack, 7d voice).
+- Built release-signed APK (`v1.1.0`, `versionCode 2`, APK Signature Scheme v2 RSA-2048, SHA-256 `79e7369d8857b75f2c786c9c8f650ec2c2f6fab56c84ac47a3b60663dcf5ade6`) and integrated direct APK download, update manifest (`downloads/android-release.json`), mobile download page (`downloads/android.html`), and OpenCV-verified QR code (`downloads/sevt-companion-qr.png`) inside SEVT Settings.
+- Frontend `main.js?v=64`, `sini-handsfree.js?v=6`, PLEXLA `v35`, `assistant-config.js?v=1`. Verified 21/21 UVRS, 34/34 Stage 01, 48/48 Gate B.0.1, 18/18 May identity, 35/35 hands-free, 33/33 GPS, plus emulator install/launch/UI/export with 0 crashes.
+
 ## Part 02 — Revision 02.3 — Stage 02 — Universal Voice Recognition System
 
 - Added UVRS source selection (Automatic / Vehicle Microphone / Mobile Voice Bridge) in AI Assistant settings, with vehicle capability diagnostics, pairing-code generation, device authorization and status.
