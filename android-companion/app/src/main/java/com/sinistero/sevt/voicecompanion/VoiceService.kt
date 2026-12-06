@@ -474,7 +474,7 @@ class VoiceService : Service() {
         val name = CompanionPrefs.assistantName(this)
         val prefix = CompanionPrefs.prefix(this)
         val aliases = CompanionPrefs.aliases(this)
-        return WakeWordMatcher.match(text, name, prefix, aliases)
+        return WakeWordMatcher.match(text, name, prefix, aliases, CompanionPrefs.standaloneNameEnabled(this))
     }
 
     private fun playWakeFeedback() {

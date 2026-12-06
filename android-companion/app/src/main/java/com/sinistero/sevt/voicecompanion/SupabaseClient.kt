@@ -47,6 +47,42 @@ object SupabaseClient {
         Result.success(mail)
     } catch (e: Exception) { Result.failure(e) }
 
+    /** Secure identifier sign-in via the auth-identifier Edge Function.
+     *  The function resolves a username server-side and never returns an email.
+     *  Falls back to the legacy flow when the function is not deployed yet. */
+    fun signInWithIdentifier(identifier: String, password: String): Result<Session> {
+        if (identifier.isBlank() || password.isBlank()) {
+            return Result.failure(IllegalStateException("Invalid username or password. Please try again."))
+        }
+        val id = identifier.trim()
+        try {
+            val body = JSONObject().put("identifier", id).put("password", password).toString()
+            val (code, text) = request("POST", "/functions/v1/auth-identifier", body, null,
+                mapOf("apikey" to Config.SUPABASE_ANON))
+            if (code in 200..299) {
+                val o = JSONObject(text)
+                val user = o.optJSONObject("user")
+                val access = o.optString("access_token")
+                val refresh = o.optString("refresh_token")
+                val uid = user?.optString("id") ?: ""
+                val mail = user?.optString("email") ?: ""
+                if (access.isNotBlank() && uid.isNotBlank()) return Result.success(Session(access, refresh, uid, mail))
+                return Result.failure(IllegalStateException("Sign in response was incomplete."))
+            }
+            if (code == 401 || code == 400) {
+                return Result.failure(IllegalStateException("Invalid username or password. Please try again."))
+            }
+            if (code == 429) {
+                return Result.failure(IllegalStateException("Too many attempts. Please wait and try again."))
+            }
+            // 404/501/5xx: the function is not deployed yet — use the legacy path.
+        } catch (e: Exception) {
+            // Network/parse problem: fall through to the legacy path.
+        }
+        val emailRes = if (id.contains("@")) Result.success(id) else emailForUsername(id)
+        return emailRes.fold({ mail -> signIn(mail, password) }, { Result.failure(it) })
+    }
+
     fun signIn(email: String, password: String): Result<Session> = try {
         val body = JSONObject().put("email", email).put("password", password).toString()
         val (code, text) = request("POST", "/auth/v1/token?grant_type=password", body, null)

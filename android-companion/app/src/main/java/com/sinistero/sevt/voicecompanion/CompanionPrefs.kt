@@ -48,6 +48,14 @@ object CompanionPrefs {
     fun setContinuous(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("continuous", on).apply() }
     fun setupDone(ctx: Context): Boolean = p(ctx).getBoolean("setupDone", false)
     fun setSetupDone(ctx: Context, done: Boolean) { p(ctx).edit().putBoolean("setupDone", done).apply() }
+    fun standaloneNameEnabled(ctx: Context): Boolean = p(ctx).getBoolean("standaloneName", false)
+    fun setStandaloneNameEnabled(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("standaloneName", on).apply() }
+
+    fun ownerSource(ctx: Context): String = p(ctx).getString("ownerSource", "") ?: ""
+    fun ownerAt(ctx: Context): Long = p(ctx).getLong("ownerAt", 0L)
+    fun setOwner(ctx: Context, source: String, at: Long) {
+        p(ctx).edit().putString("ownerSource", source).putLong("ownerAt", at).apply()
+    }
     fun lastKnownVersionCode(ctx: Context): Int = p(ctx).getInt("lastKnownVersionCode", 0)
     fun setLastKnownVersionCode(ctx: Context, code: Int) { p(ctx).edit().putInt("lastKnownVersionCode", code).apply() }
     fun hapticsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("haptics", true)
@@ -100,6 +108,10 @@ object CompanionPrefs {
             val tid = bridge.optString("targetId", "")
             val tname = bridge.optString("targetName", "")
             if (tid.isNotBlank()) setTarget(ctx, tid, tname.ifBlank { "SEVT session" })
+            val owner = bridge.optJSONObject("owner")
+            if (owner != null) {
+                setOwner(ctx, owner.optString("source", ""), owner.optLong("at", 0L))
+            }
         }
     }
 

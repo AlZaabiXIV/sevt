@@ -153,6 +153,7 @@ object VoiceDiagnostics {
         assistantName: String,
         prefix: String,
         aliases: List<String>,
+        standaloneEnabled: Boolean = false,
         maxDurationMs: Long = 8000,
         callback: WakeCallback
     ): TestSession {
@@ -160,7 +161,7 @@ object VoiceDiagnostics {
             override fun onLevel(level: Float) = callback.onLevel(level)
             override fun onPartial(text: String) {
                 callback.onPartial(text)
-                val match = WakeWordMatcher.match(text, assistantName, prefix, aliases)
+                val match = WakeWordMatcher.match(text, assistantName, prefix, aliases, standaloneEnabled)
                 if (match.matched) {
                     callback.onResult(match)
                 }
@@ -168,7 +169,7 @@ object VoiceDiagnostics {
             override fun onFinal(text: String) {}
             override fun onError(error: String) = callback.onError(error)
             override fun onComplete(fullText: String) {
-                val match = WakeWordMatcher.match(fullText, assistantName, prefix, aliases)
+                val match = WakeWordMatcher.match(fullText, assistantName, prefix, aliases, standaloneEnabled)
                 DiagLog.add(
                     "WAKE",
                     "Wake test ${if (match.matched) "PASSED" else "REJECTED"}: \"$fullText\" -> phrase='${match.matchedPhrase}' (${match.method})"

@@ -18,8 +18,8 @@ android {
         applicationId = "com.sinistero.sevt.voicecompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -55,4 +55,5 @@ android {
 
 dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47")
+    testImplementation("junit:junit:4.13.2")
 }

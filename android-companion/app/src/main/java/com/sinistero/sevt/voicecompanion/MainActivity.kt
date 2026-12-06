@@ -632,28 +632,23 @@ class MainActivity : Activity() {
         accountEmail?.isEnabled = false
         accountPass?.isEnabled = false
 
-        DiagLog.add("AUTH", "Authentication request started for $id")
+        DiagLog.add("AUTH", "Authentication request started")
         Thread {
-            val emailRes = if (id.contains("@")) Result.success(id) else SupabaseClient.emailForUsername(id)
-            emailRes.onSuccess { mail ->
-                SupabaseClient.signIn(mail, pw).onSuccess { s ->
-                    CompanionPrefs.setTokens(this, s.accessToken, s.refreshToken)
-                    CompanionPrefs.setAccount(this, s.userId, s.email.ifBlank { mail })
-                    SupabaseClient.fetchSettings(s.accessToken, s.userId).onSuccess {
-                        CompanionPrefs.applySettings(this, it)
-                    }
-                    DiagLog.add("AUTH", "Authentication successful as ${s.email}")
-                    runOnUiThread {
-                        authBusy = false
-                        accountPass = null
-                        if (wizardOverlay != null) renderWizard() else renderTab()
-                        toast("Signed in successfully")
-                    }
-                }.onFailure { e ->
-                    failAuth("Invalid username or password. Please try again.")
+            SupabaseClient.signInWithIdentifier(id, pw).onSuccess { s ->
+                CompanionPrefs.setTokens(this, s.accessToken, s.refreshToken)
+                CompanionPrefs.setAccount(this, s.userId, s.email.ifBlank { id })
+                SupabaseClient.fetchSettings(s.accessToken, s.userId).onSuccess {
+                    CompanionPrefs.applySettings(this, it)
+                }
+                DiagLog.add("AUTH", "Authentication successful")
+                runOnUiThread {
+                    authBusy = false
+                    accountPass = null
+                    if (wizardOverlay != null) renderWizard() else renderTab()
+                    toast("Signed in successfully")
                 }
             }.onFailure { e ->
-                failAuth("Invalid username or password. Please try again.")
+                failAuth(e.message ?: "Invalid username or password. Please try again.")
             }
         }.start()
     }
@@ -963,8 +958,20 @@ class MainActivity : Activity() {
             CompanionPrefs.setHapticsEnabled(this, !CompanionPrefs.hapticsEnabled(this))
             toast("Haptics: " + if (CompanionPrefs.hapticsEnabled(this)) "Enabled" else "Disabled")
         })
+        voice.addView(ghostButton(
+            if (CompanionPrefs.standaloneNameEnabled(this)) "Standalone Name Activation: On"
+            else "Standalone Name Activation: Off"
+        ) {
+            CompanionPrefs.setStandaloneNameEnabled(this, !CompanionPrefs.standaloneNameEnabled(this))
+            DiagLog.add("WAKE", "Standalone name activation " + if (CompanionPrefs.standaloneNameEnabled(this)) "enabled" else "disabled")
+            toast(if (CompanionPrefs.standaloneNameEnabled(this)) "The assistant name alone can activate" else "A greeting prefix is required")
+            renderTab()
+        })
+        voice.addView(body("Off (recommended): a greeting prefix such as “Hey” is required, so ordinary conversation never activates the assistant."))
         voice.addView(body("Activation sounds are disabled; standby recognition is silent."))
         c.addView(voice)
+
+        c.addView(buildSourceCard())
 
         // Recognition Model Card
         c.addView(buildModelCard())
@@ -1027,6 +1034,37 @@ class MainActivity : Activity() {
         c.addView(privacy)
 
         return scroll(c)
+    }
+
+    private fun buildSourceCard(): LinearLayout {
+        val card = card()
+        card.addView(cardTitle("RECOGNITION SOURCE (IVSA)"))
+        val owner = CompanionPrefs.ownerSource(this)
+        val ownerAt = CompanionPrefs.ownerAt(this)
+        val fresh = owner.isNotBlank() && (System.currentTimeMillis() - ownerAt) < 90000
+        val ownerLabel = when {
+            !fresh -> "None claimed"
+            owner.startsWith("mobile") -> "This phone (Mobile Voice Bridge)"
+            else -> "Paired browser / vehicle microphone"
+        }
+        card.addView(textRow("Authoritative source: $ownerLabel"))
+        card.addView(body(
+            if (fresh && !owner.startsWith("mobile"))
+                "Standby: the paired browser is currently the authoritative recognition source. Push-to-Talk on this phone still works."
+            else
+                "Both recognition sources stay authorized. Duplicate recognition is correlated so one spoken request executes once and replies once."
+        ))
+        card.addView(ghostButton("Refresh Source Status") {
+            val token = CompanionPrefs.accessToken(this)
+            val uid = CompanionPrefs.userId(this)
+            if (!token.isNullOrBlank() && uid.isNotBlank()) {
+                Thread {
+                    SupabaseClient.fetchSettings(token, uid).onSuccess { CompanionPrefs.applySettings(this, it) }
+                }.start()
+            }
+            renderTab()
+        })
+        return card
     }
 
     private fun buildModelCard(): LinearLayout {
@@ -1146,7 +1184,8 @@ class MainActivity : Activity() {
         val aliases = CompanionPrefs.aliases(this)
         diagWakeStatusText?.text = "Say: \"Hey, $name\" (listening…)"
 
-        activeWakeSession = VoiceDiagnostics.startWakeTest(this, name, prefix, aliases, 8000, object : VoiceDiagnostics.WakeCallback {
+        val standalone = CompanionPrefs.standaloneNameEnabled(this)
+        activeWakeSession = VoiceDiagnostics.startWakeTest(this, name, prefix, aliases, standalone, 8000, object : VoiceDiagnostics.WakeCallback {
             override fun onLevel(level: Float) {
                 runOnUiThread {
                     val bars = (level * 20).toInt().coerceIn(1, 20)

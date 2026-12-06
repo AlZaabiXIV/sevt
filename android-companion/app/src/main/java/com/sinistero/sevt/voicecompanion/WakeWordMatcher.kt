@@ -57,7 +57,8 @@ object WakeWordMatcher {
         text: String,
         assistantName: String,
         prefixPref: String = "any",
-        aliases: List<String> = emptyList()
+        aliases: List<String> = emptyList(),
+        standaloneEnabled: Boolean = false
     ): MatchResult {
         val norm = normalize(text)
         if (norm.isBlank()) {
@@ -111,8 +112,10 @@ object WakeWordMatcher {
             }
         }
 
-        // 3. Direct assistant name without prefix if standalone or starts with name
-        for (name in names) {
+        // 3. Direct assistant name without a greeting prefix. Only when the user
+        // has explicitly enabled standalone invocation: without a prefix this
+        // could otherwise trigger on ordinary conversation.
+        if (standaloneEnabled) for (name in names) {
             val base = normalize(name)
             val variants = (listOf(base) + (PHONETICS[base] ?: emptyList())).distinct()
             for (v in variants) {
