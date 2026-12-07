@@ -269,6 +269,156 @@
     ivsaLog("executed", { source: source, command: command });
   }
 
+  // ---- Stage 03.2: Intelligent Target Device Management (ITDM) ----
+  // A stable per-installation device identity plus a server-side registry.
+  // Commands are addressed to one registered device and claimed atomically, so
+  // an online Main PC can never execute a command meant for the Tesla.
+  var ITDM = { key: "", id: "", name: "", type: "other", ready: false, devices: [], lastBeat: 0 };
+
+  function itdmRand() {
+    try {
+      if (window.crypto && crypto.getRandomValues) {
+        var a = new Uint8Array(12); crypto.getRandomValues(a);
+        return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      }
+    } catch (e) {}
+    return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+  function itdmLoadLocal() {
+    try {
+      ITDM.key = localStorage.getItem("sevt.deviceKey") || "";
+      if (!ITDM.key) { ITDM.key = "dev-" + itdmRand() + itdmRand(); localStorage.setItem("sevt.deviceKey", ITDM.key); }
+      ITDM.name = localStorage.getItem("sevt.deviceName") || "";
+      ITDM.type = localStorage.getItem("sevt.deviceType") || "";
+    } catch (e) { if (!ITDM.key) ITDM.key = "dev-" + itdmRand() + itdmRand(); }
+  }
+  function itdmDetectedProfile() {
+    try { return typeof detectProfile === "function" ? detectProfile() : "desktop"; } catch (e) { return "desktop"; }
+  }
+  function itdmDefaultName() {
+    var d = itdmDetectedProfile();
+    if (/tesla/.test(d)) return "My Tesla";
+    if (/mobile/.test(d)) return "Mobile Browser";
+    if (/tablet/.test(d)) return "Tablet";
+    if (/laptop/.test(d)) return "Laptop";
+    return "Main PC";
+  }
+  function itdmDefaultType() {
+    var d = itdmDetectedProfile();
+    var tesla = false;
+    try { tesla = (typeof teslaRemembered !== "undefined" && teslaRemembered) || (typeof devicePref !== "undefined" && devicePref === "tesla"); } catch (e) {}
+    if (/tesla/.test(d) || tesla) return "vehicle";
+    if (/mobile/.test(d)) return "mobile";
+    if (/tablet/.test(d)) return "tablet";
+    return "desktop";
+  }
+  function itdmRpc(name, args) {
+    if (!sb) return Promise.resolve(null);
+    return sb.rpc(name, args).then(function (r) { return r && r.error ? { __error: r.error.message } : r.data; }).catch(function () { return null; });
+  }
+  function itdmBoot() {
+    if (!sb || !currentUser) return Promise.resolve();
+    itdmLoadLocal();
+    if (!ITDM.name) ITDM.name = itdmDefaultName();
+    if (!ITDM.type) ITDM.type = itdmDefaultType();
+    return itdmRpc("itdm_register_device", {
+      p_key: ITDM.key, p_name: ITDM.name, p_type: ITDM.type, p_platform: String(navigator.platform || "").slice(0, 120)
+    }).then(function (rows) {
+      var d = Array.isArray(rows) ? rows[0] : rows;
+      if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
+      itdmBeat();
+      return itdmRefreshList();
+    });
+  }
+  function itdmBeat() {
+    if (!ITDM.ready || !sb || !currentUser) return;
+    if (Date.now() - ITDM.lastBeat < 25000) return;
+    ITDM.lastBeat = Date.now();
+    itdmRpc("itdm_heartbeat", { p_key: ITDM.key });
+  }
+  function itdmRefreshList() {
+    if (!sb || !currentUser || !ITDM.key) return Promise.resolve([]);
+    return itdmRpc("itdm_list_devices", { p_controller_key: ITDM.key }).then(function (rows) {
+      ITDM.devices = Array.isArray(rows) ? rows : [];
+      itdmRenderCard();
+      return ITDM.devices;
+    });
+  }
+  function itdmClaim(id) {
+    if (!ITDM.ready || !ITDM.id) return Promise.resolve("not-ready");
+    return itdmRpc("itdm_claim_command", { p_id: id, p_device_id: ITDM.id }).then(function (r) {
+      return typeof r === "string" ? r : (r && r.__error ? "error" : "unknown");
+    });
+  }
+  function itdmMarkExecuted(id) {
+    if (!ITDM.ready || !ITDM.id) return;
+    itdmRpc("itdm_mark_executed", { p_id: id, p_device_id: ITDM.id });
+  }
+  function itdmOnline(lastSeen) {
+    var t = Date.parse(lastSeen || "");
+    return isFinite(t) && (Date.now() - t) < 90000;
+  }
+  function itdmTypeLabel(t) {
+    return ({ vehicle: "Vehicle", desktop: "Desktop", laptop: "Laptop", mobile: "Mobile", tablet: "Tablet" })[t] || "Other browser";
+  }
+  function itdmTypeIcon(t) {
+    return ({ vehicle: "\uD83D\uDE97", desktop: "\uD83D\uDDA5", laptop: "\uD83D\uDCBB", mobile: "\uD83D\uDCF1", tablet: "\uD83D\uDD32" })[t] || "\uD83C\uDF10";
+  }
+
+  function itdmRenderCard() {
+    var host = document.getElementById("itdmList");
+    if (!host) return;
+    if (!sb || !currentUser) {
+      host.innerHTML = '<div class="sini-test">Sign in to manage devices.</div>';
+      return;
+    }
+    if (!ITDM.ready) {
+      host.innerHTML = '<div class="sini-test">Registering this device\u2026</div>';
+      return;
+    }
+    var rows = ITDM.devices.length ? ITDM.devices : [];
+    if (!rows.length) { host.innerHTML = '<div class="sini-test">No registered devices yet.</div>'; return; }
+    host.innerHTML = rows.map(function (d) {
+      var online = itdmOnline(d.last_seen_at);
+      var last = d.last_seen_at ? new Date(d.last_seen_at) : null;
+      var when = last ? last.toLocaleString() : "never";
+      var self = d.id === ITDM.id;
+      return '<div class="itdm-row" style="display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:var(--panel2)">' +
+        '<div style="font-size:1.4rem;flex:none">' + itdmTypeIcon(d.device_type) + '</div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<div style="font-weight:700;font-size:.92rem">' + esc(d.name) + (self ? ' <span style="color:var(--accent);font-size:.7rem">THIS DEVICE</span>' : '') + '</div>' +
+          '<div class="sini-test">' + esc(itdmTypeLabel(d.device_type)) + ' \u00b7 ' +
+            (online ? '<span style="color:var(--ok,#43b06b)">Online</span>' : 'Offline') + ' \u00b7 last seen ' + esc(when) + '</div>' +
+        '</div>' +
+        '<button class="btn" data-itdm-rename="' + esc(d.id) + '" data-name="' + esc(d.name) + '">Rename</button>' +
+        (self ? '' : '<button class="btn" data-itdm-revoke="' + esc(d.id) + '">Revoke</button>') +
+      '</div>';
+    }).join("");
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-rename]"), function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-itdm-rename");
+        var cur = b.getAttribute("data-name");
+        var next = prompt("Device name", cur);
+        if (!next) return;
+        itdmRpc("itdm_rename_device", { p_id: id, p_name: next }).then(function (ok) {
+          if (id === ITDM.id) { ITDM.name = next; try { localStorage.setItem("sevt.deviceName", next); } catch (e) {} }
+          toast(ok ? "Device renamed" : "Rename failed");
+          itdmRefreshList();
+        });
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-revoke]"), function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-itdm-revoke");
+        if (!confirm("Revoke this device? It will stop receiving commands.")) return;
+        itdmRpc("itdm_revoke_device", { p_id: id }).then(function (ok) {
+          toast(ok ? "Device revoked" : "Revoke failed");
+          itdmRefreshList();
+        });
+      });
+    });
+  }
+
   function uvrsHandleVoice(row) {
     var p = null;
     try { p = JSON.parse(row.label || "null"); } catch (e) { p = null; }
@@ -276,6 +426,30 @@
     var command = String(p.command || "").trim();
     if (!command) return;
     var cid = String(p.id || row.id);
+
+    // ITDM envelope: the command names exactly one registered destination.
+    // Only that device may claim and execute it; every other signed-in browser
+    // ignores it silently so the phone never sees a false acknowledgement.
+    var targetDev = String(p.targetDeviceId || "");
+    if (targetDev) {
+      if (!ITDM.ready || targetDev !== ITDM.id) return;
+      var createdTs = Date.parse(row.created_at || "");
+      var ageTs = isFinite(createdTs) ? Date.now() - createdTs : (p.ts ? Date.now() - Number(p.ts) : 0);
+      if (ageTs > 120000) { itdmAck(cid, "expired", p); return; }
+      itdmClaim(cid).then(function (res) {
+        if (res === "expired" || res === "wrong-target" || res === "not-authorized") { itdmAck(cid, res, p); return; }
+        if (res !== "claimed" && res !== "already-claimed-by-me") return;
+        if (VOICE_PROCESSED.indexOf(cid) !== -1) { itdmAck(cid, "duplicate", p); return; }
+        VOICE_PROCESSED.push(cid);
+        if (row.id !== cid) VOICE_PROCESSED.push(row.id);
+        if (VOICE_PROCESSED.length > 50) VOICE_PROCESSED = VOICE_PROCESSED.slice(-50);
+        save("sevt.voiceProcessed", VOICE_PROCESSED);
+        uvrsExecute(p, cid, command, true);
+      });
+      return;
+    }
+
+    // Legacy envelope (pre-ITDM clients): existing session pairing checks.
     if (VOICE_SOURCE === "vehicle") { uvrsAck(cid, "rejected-source", p.deviceId); return; }
     if (!VOICE_BRIDGE.code || VOICE_BRIDGE.targetId !== VOICE_TARGET_ID || String(p.targetId || "") !== VOICE_TARGET_ID) { uvrsAck(cid, "rejected-target", p.deviceId); return; }
     if (String(p.code || "") !== String(VOICE_BRIDGE.code)) { uvrsAck(cid, "rejected-pairing", p.deviceId); return; }
@@ -294,15 +468,25 @@
       VOICE_BRIDGE.devices = (VOICE_BRIDGE.devices || []).concat([p.deviceId]).slice(0, 8);
       uvrsSaveBridge();
     }
+    uvrsExecute(p, cid, command, false);
+  }
+
+  function itdmAck(cid, status, p) {
+    var dev = (p && p.deviceId) || "";
+    uvrsAck(cid, status, dev);
+  }
+
+  function uvrsExecute(p, cid, command, isItdm) {
     VOICE_MOBILE.lastCommand = command;
     VOICE_MOBILE.at = Date.now();
-    VOICE_MOBILE.deviceId = String(p.deviceId);
+    VOICE_MOBILE.deviceId = String(p.deviceId || "");
 
     // IVSA: Push-to-Talk is a deliberate user action, but if the paired browser
     // already executed the same request moments ago it must not run twice.
     // Same-source repeats (mobile wake → mobile PTT) are never suppressed.
     var isPtt = p.source === "Push-to-Talk";
-    var dup = ivsaCheckDuplicate(command, isPtt ? "mobile-ptt" : "mobile", VOICE_TARGET_ID);
+    var scopeKey = isItdm ? (ITDM.id || VOICE_TARGET_ID) : VOICE_TARGET_ID;
+    var dup = ivsaCheckDuplicate(command, isPtt ? "mobile-ptt" : "mobile", scopeKey);
     if (dup) {
       console.log("[IVSA] Suppressing duplicate mobile command:", command, "already executed by:", dup.source);
       ivsaLog("command-duplicate-suppressed", { source: isPtt ? "mobile-ptt" : "mobile", command: command, owner: dup.source });
@@ -311,13 +495,17 @@
       return;
     }
     ivsaClaimOwner(isPtt ? "mobile-ptt" : "mobile");
-    ivsaRecordExecution(command, isPtt ? "mobile-ptt" : "mobile", VOICE_TARGET_ID, cid);
+    ivsaRecordExecution(command, isPtt ? "mobile-ptt" : "mobile", scopeKey, cid);
 
     uvrsAck(cid, "delivered", p.deviceId);
     try {
       siniDockAppend("user", command);
       var bot = siniDockAppend("bot", "\u2026");
-      respond(command, bot, function () { uvrsAck(cid, "executed", p.deviceId); uvrsRefreshSettings(); });
+      respond(command, bot, function () {
+        uvrsAck(cid, "executed", p.deviceId);
+        if (isItdm) itdmMarkExecuted(cid);
+        uvrsRefreshSettings();
+      });
     } catch (e) {
       uvrsAck(cid, "execution-error", p.deviceId);
     }
@@ -707,7 +895,16 @@
     { id: "links", title: "My Sites", removable: false, locked: true, resizable: true, autofit: true, desc: "Your quick links and custom sites.", render: renderLinksBody },
     { id: "clock", title: "Clock", removable: true, defaultOn: true, resizable: true, scale: true, refW: 320, refH: 168, desc: "Live clock with date.", render: renderClockBody },
     { id: "weather", title: "Weather", removable: true, defaultOn: true, resizable: true, scale: true, refW: 300, refH: 200, desc: "Current weather for your location.", render: renderWeatherBody },
-    { id: "speed", title: "Speedometer", removable: true, defaultOn: false, resizable: true, scale: true, refW: 300, refH: 180, desc: "Current speed from GPS.", render: renderSpeedBody },
+    { id: "speed", title: "Speedometer", removable: true, defaultOn: false, resizable: true, scale: true, refW: 300, refH: 180, desc: "Current speed from GPS with the dynamic arch. Speed only.", render: renderSpeedBody },
+    { id: "gear", title: "Gear Selector", removable: true, defaultOn: false, resizable: true, scale: true, refW: 260, refH: 150, desc: "P, R, N, D indicator. Shows unavailable until a verified gear source exists.", render: renderGearBody },
+    { id: "compass", title: "Compass", removable: true, defaultOn: false, resizable: true, scale: true, refW: 240, refH: 240, desc: "GPS course of travel. Not the parked vehicle orientation.", render: renderCompassBody },
+    { id: "drive", title: "Front & Rear Drive", removable: true, defaultOn: false, resizable: true, scale: true, refW: 200, refH: 280, desc: "Front and rear motor visualisation. Unavailable without motor telemetry.", render: renderDriveBody },
+    { id: "accel", title: "Acceleration & Regeneration", removable: true, defaultOn: false, resizable: true, scale: true, refW: 300, refH: 150, desc: "Power and regenerative-braking visualisation. Unavailable without vehicle power data.", render: renderAccelBody },
+    { id: "battery", title: "Battery Level", removable: true, defaultOn: false, resizable: true, scale: true, refW: 240, refH: 160, desc: "Vehicle battery state of charge. Never shows the phone battery.", render: renderBatteryBody },
+    { id: "charging", title: "Charging", removable: true, defaultOn: false, resizable: true, scale: true, refW: 220, refH: 170, desc: "Charging state. Unavailable without verified charging data.", render: renderChargingBody },
+    { id: "battemp", title: "Battery Temperature", removable: true, defaultOn: false, resizable: true, scale: true, refW: 220, refH: 170, desc: "Vehicle battery temperature. Unavailable without telemetry.", render: renderBattTempBody },
+    { id: "range", title: "Estimated Range", removable: true, defaultOn: false, resizable: true, scale: true, refW: 240, refH: 160, desc: "Remaining vehicle range. Unavailable without telemetry.", render: renderRangeBody },
+    { id: "vinfo", title: "Vehicle Information", removable: true, defaultOn: false, resizable: true, scale: true, refW: 280, refH: 160, desc: "This device's registered identity. Not live vehicle telemetry.", render: renderVehicleInfoBody },
     { id: "ai", title: "AI", removable: true, defaultOn: false, resizable: true, desc: "Chat with SEVT right on your homepage.", render: renderAiGadgetBody }
   ];
   function gadgetById(id) { for (var i = 0; i < GADGETS.length; i++) { if (GADGETS[i].id === id) return GADGETS[i]; } return null; }
@@ -750,27 +947,63 @@
     g.render(el.querySelector(".g-body"));
     makeDraggable(el, g.id);
     if (g.resizable) makeResizable(el, g.id);
-    if (g.scale && !isMobile()) applyGadgetScale(el);
+    if (g.scale && !isMobile()) { applyGadgetScale(el, true); ugcsObserve(el); }
     if (g.autofit && !isMobile()) fitLinksGadget(el);
     var xb = el.querySelector(".g-close");
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
   }
+  // ---- Stage 03.2: Universal Gadget Content Scaling (UGCS) ----
+  // Content must genuinely grow with the frame. The previous implementation
+  // measured the natural size while the gadget could still be hidden (width 0)
+  // and then never re-measured, so the inner content stayed small inside a
+  // large frame and the scale was additionally capped at 2.5.
   function applyGadgetScale(el, force) {
     if (isMobile()) return;
     var scaleEl = el.querySelector(".g-scale");
     var body = el.querySelector(".g-body");
     if (!scaleEl || !body) return;
-    if (force || !el._natW || !el._natH) {
-      scaleEl.style.transform = "none";
-      el._natW = scaleEl.offsetWidth;
-      el._natH = scaleEl.offsetHeight;
-    }
     var bw = body.clientWidth, bh = body.clientHeight;
-    if (!el._natW || !el._natH || !bw || !bh) return;
-    if (el._natW < 20 || el._natH < 20) return;
+    if (!bw || !bh) return;
+
+    var needMeasure = force || !el._natW || !el._natH || el._natW < 20 || el._natH < 20;
+    if (needMeasure) {
+      var prev = scaleEl.style.transform;
+      scaleEl.style.transform = "none";
+      var nw = scaleEl.offsetWidth, nh = scaleEl.offsetHeight;
+      scaleEl.style.transform = prev;
+      if (nw < 20 || nh < 20) {
+        // Still not laid out; retry once the frame is visible.
+        if (!el._ugcsRetry) {
+          el._ugcsRetry = setTimeout(function () { el._ugcsRetry = null; applyGadgetScale(el, true); }, 160);
+        }
+        return;
+      }
+      el._natW = nw; el._natH = nh;
+    }
+    if (!el._natW || !el._natH) return;
     var s = Math.min(bw / el._natW, bh / el._natH);
-    s = Math.max(0.6, Math.min(2.5, s));
+    s = Math.max(0.45, Math.min(4, s));
+    el._gs = s;
     scaleEl.style.transform = "scale(" + s + ")";
+    el.style.setProperty("--gs", String(s));
+  }
+
+  // Refit whenever the frame actually changes size, coalesced to one frame.
+  function ugcsObserve(el) {
+    if (typeof ResizeObserver !== "function") {
+      window.addEventListener("resize", function () { if (el._scale) applyGadgetScale(el, true); });
+      return;
+    }
+    if (el._ugcsRO) return;
+    var body = el.querySelector(".g-body");
+    if (!body) return;
+    var t = null;
+    var ro = new ResizeObserver(function () {
+      clearTimeout(t);
+      t = setTimeout(function () { if (el._scale) applyGadgetScale(el, true); if (el._autofit && el._fitLinks) el._fitLinks(); }, 70);
+    });
+    ro.observe(body);
+    el._ugcsRO = ro;
   }
   function refitGadgetFromBody(body) {
     var el = body && body.closest ? body.closest(".gadget") : null;
@@ -978,64 +1211,140 @@
     SPD.lastKmh = val;
   }
 
+  // Stage 03.2 — Speedometer contains speed only: number, unit, arch, status.
+  // Every other instrument moved into its own independent gadget below.
   function renderSpeedBody(body) {
     body.innerHTML =
-      '<div class="g-scale"><div class="evc">' +
-        '<div class="evc-top"><span class="mode" id="evcMode">\u2014</span><span class="time" id="evcTime">--:--</span></div>' +
-        '<div class="evc-main">' +
-          '<div class="evc-gear"><span class="gear" data-gear="P">P</span><span class="gear" data-gear="R">R</span><span class="gear" data-gear="N">N</span><span class="gear" data-gear="D">D</span></div>' +
-          '<div class="evc-dial">' +
-            '<svg class="spd-gauge" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
-              '<circle class="spd-track" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
-              '<circle class="spd-value" id="spdArc" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
-            '</svg>' +
-            '<div class="evc-speed"><span class="v" id="evcSpeed">--</span><span class="u" id="evcUnit">km/h</span></div>' +
-            '<div class="spd-state" id="spdState"></div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="evc-heading" id="evcHeading">Heading \u2014</div>' +
-        '<div class="evc-gauges">' +
-          '<div class="evc-motor"><span class="lbl">Front</span><span class="val" id="evcFront">\u2014</span><span class="bar"><span class="fill" id="evcFrontBar"></span></span></div>' +
-          '<div class="evc-motor"><span class="lbl">Rear</span><span class="val" id="evcRear">\u2014</span><span class="bar"><span class="fill" id="evcRearBar"></span></span></div>' +
-        '</div>' +
-        '<div class="evc-bottom">' +
-          '<div class="evc-cell"><div class="lbl">Charge</div><div class="val" id="evcCharge">\u2014</div><div class="mini"><i id="evcChargeBar"></i></div></div>' +
-          '<div class="evc-cell"><div class="lbl">Batt Temp</div><div class="val" id="evcBattTemp">\u2014</div></div>' +
-          '<div class="evc-cell"><div class="lbl">Range</div><div class="val" id="evcRange">\u2014</div></div>' +
-          '<div class="evc-cell"><div class="lbl">Device</div><div class="val" id="evcDevice">\u2014</div></div>' +
-        '</div>' +
-        '<div class="evc-signals"><span class="sig" id="evcLeft">\u25c0</span><span class="sig" id="evcRight">\u25b6</span><button class="evc-demo" id="evcDemo">Demo</button></div>' +
+      '<div class="g-scale"><div class="spd-only">' +
+        '<svg class="spd-gauge" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+          '<circle class="spd-track" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
+          '<circle class="spd-value" id="spdArc" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
+        '</svg>' +
+        '<div class="spd-center"><span class="spd-num" id="evcSpeed">--</span><span class="spd-unit" id="evcUnit">km/h</span></div>' +
+        '<div class="spd-state" id="spdState"></div>' +
       '</div></div>';
-    $("#evcDemo").addEventListener("click", toggleEvcDemo);
     spdInit();
-    startEvcTelemetry();
+    geoStart();
     updateEvc();
   }
-  function startEvcTelemetry() {
-    if (navigator.geolocation) {
-      if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
-      gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
-        // Keep an unavailable measurement distinct from a verified zero.
+
+  // ---- Shared geolocation feed (one watcher for every location gadget) ----
+  var GEO = { started: false, watch: null };
+  function geoStart() {
+    if (GEO.started) return;
+    if (!navigator.geolocation) { evc.geoError = 0; updateEvc(); return; }
+    GEO.started = true;
+    try {
+      GEO.watch = navigator.geolocation.watchPosition(function (pos) {
         evc.speed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed)) ? pos.coords.speed : null;
         evc.speedAt = Date.now();
         evc.geoError = null;
-        if (typeof pos.coords.heading === "number" && !isNaN(pos.coords.heading) && pos.coords.heading >= 0) evc.heading = pos.coords.heading;
-        updateEvc();
+        if (typeof pos.coords.heading === "number" && !isNaN(pos.coords.heading) && pos.coords.heading >= 0) {
+          evc.heading = pos.coords.heading; evc.headingAt = Date.now();
+        }
+        updateEvc(); updateCompassGadget(); updateVehicleGadgets();
       }, function (err) {
         evc.geoError = (err && err.code) || 2;
-        updateEvc();
+        updateEvc(); updateCompassGadget();
       }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-    } else {
-      evc.geoError = 0;
-    }
-    if (navigator.getBattery) {
-      navigator.getBattery().then(function (b) {
-        function readBattery() { evc.deviceBatt = Math.round(b.level * 100); updateEvc(); }
-        readBattery();
-        try { b.addEventListener("levelchange", readBattery); } catch (e) {}
-      }).catch(function () {});
-    }
+    } catch (e) { evc.geoError = 2; }
   }
+  // ---- Stage 03.2: independent vehicle gadgets (honest placeholders) ----
+  function gUnavail(t, small) { return '<div class="vph' + (small ? ' sm' : '') + '">' + t + '</div>'; }
+
+  function renderGearBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="gear-g">' +
+      '<div class="gear-row">' + ['P', 'R', 'N', 'D'].map(function (g) {
+        return '<span class="gear-slot" data-g="' + g + '">' + g + '</span>';
+      }).join('') + '</div>' +
+      gUnavail("No gear data", true) + '</div></div>';
+  }
+
+  function renderCompassBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="cmp-g">' +
+      '<div class="cmp-face">' +
+        '<span class="cmp-lbl n">N</span><span class="cmp-lbl e">E</span><span class="cmp-lbl s">S</span><span class="cmp-lbl w">W</span>' +
+        '<div class="cmp-needle" id="cmpNeedle"></div><div class="cmp-hub"></div>' +
+      '</div>' +
+      '<div class="cmp-read" id="cmpRead">Heading unavailable</div>' +
+      '</div></div>';
+    geoStart();
+    updateCompassGadget();
+  }
+
+  function updateCompassGadget() {
+    var n = document.getElementById("cmpNeedle"), r = document.getElementById("cmpRead");
+    if (!n) return;
+    var fresh = evc.heading != null && evc.headingAt && (Date.now() - evc.headingAt) < 15000 && evc.geoError !== 1;
+    n.style.transform = "rotate(" + (fresh ? Math.round(evc.heading) : 0) + "deg)";
+    n.style.opacity = fresh ? "1" : ".25";
+    if (r) r.textContent = fresh ? headingText(evc.heading) : "Heading unavailable";
+  }
+
+  function renderDriveBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="drv-g">' +
+      '<div class="drv-car">' +
+        '<svg viewBox="0 0 120 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+          '<rect x="18" y="8" width="84" height="184" rx="30" fill="#1b222b" stroke="#39424d" stroke-width="2"/>' +
+          '<rect x="28" y="34" width="64" height="40" rx="10" fill="#232c36" stroke="#39424d" stroke-width="1.5"/>' +
+          '<rect x="28" y="126" width="64" height="40" rx="10" fill="#232c36" stroke="#39424d" stroke-width="1.5"/>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="drv-lbls"><span>Front</span><span>Rear</span></div>' +
+      gUnavail("No motor data", true) + '</div></div>';
+  }
+
+  function renderAccelBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="acc-g">' +
+      '<div class="acc-lbls"><span class="regen">REGEN</span><span class="power">POWER</span></div>' +
+      '<div class="acc-bar"><i class="acc-mid"></i><i class="acc-fill" id="accFill"></i></div>' +
+      gUnavail("No power data", true) + '</div></div>';
+  }
+
+  function renderBatteryBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="bat-g">' +
+      '<div class="bat-shell"><div class="bat-tip"></div><div class="bat-fill" id="batFill"></div>' +
+        '<div class="bat-pct" id="batPct">--%</div></div>' +
+      gUnavail("No vehicle battery data", true) + '</div></div>';
+  }
+
+  function renderChargingBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="chg-g">' +
+      '<div class="chg-bolt">\u26A1</div>' +
+      '<div class="chg-state" id="chgState">Not charging</div>' +
+      gUnavail("No charging data", true) + '</div></div>';
+  }
+
+  function renderBattTempBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="tmp-g">' +
+      '<div class="tmp-icon">\uD83C\uDF21</div>' +
+      '<div class="tmp-val" id="tmpVal">--\u00b0</div>' +
+      gUnavail("No battery temperature data", true) + '</div></div>';
+  }
+
+  function renderRangeBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="rng-g">' +
+      '<div class="rng-val" id="rngVal">--</div>' +
+      '<div class="rng-unit">' + (speedUnit === "mph" ? "mi" : "km") + '</div>' +
+      gUnavail("No vehicle range data", true) + '</div></div>';
+  }
+
+  function renderVehicleInfoBody(body) {
+    body.innerHTML = '<div class="g-scale"><div class="vin-g">' +
+      '<div class="vin-name" id="vinName">This device</div>' +
+      '<div class="vin-type" id="vinType">\u2014</div>' +
+      '<div class="vin-note">Browser identity \u00b7 not live vehicle telemetry</div>' +
+      '</div></div>';
+    updateVehicleGadgets();
+  }
+
+  function updateVehicleGadgets() {
+    var n = document.getElementById("vinName"), t = document.getElementById("vinType");
+    if (n) n.textContent = (typeof ITDM !== "undefined" && ITDM.name) ? ITDM.name : "This device";
+    if (t) t.textContent = (typeof ITDM !== "undefined" && ITDM.type) ? itdmTypeLabel(ITDM.type) : "Browser";
+  }
+
+  function startEvcTelemetry() { geoStart(); }
   function formatClockTime(d) {
     var h = d.getHours(), m = d.getMinutes();
     var mm = (m < 10 ? "0" : "") + m;
@@ -1084,6 +1393,7 @@
     }
       window.__gadgets = {
         show: function (id) { if (typeof gadgetVisible === "function" && !gadgetVisible(id)) toggleGadget(id); },
+        toggle: function (id) { if (typeof toggleGadget === "function") toggleGadget(id); },
         resize: function (id, w, h) {
           var el = document.getElementById("gadget-" + id);
           if (!el) return false;
@@ -2200,17 +2510,36 @@
       '<div class="sini-test" id="uvrsMobileStatus"></div></div>' +
       '<div class="field"><label>Mobile Voice Bridge pairing</label><div class="sini-test" id="uvrsPairBox" style="margin-bottom:6px"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="uvrsPair">Generate pairing code</button><button class="btn" id="uvrsUnpair">Unpair / revoke</button><button class="btn" id="uvrsRefresh">Refresh diagnostics</button><button class="btn" id="uvrsCopy">Copy diagnostics</button></div></div>' +
+      '<div class="field" id="itdmCard" style="background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<div style="font-weight:700;font-size:.98rem">Device Management</div>' +
+          '<button class="btn" id="itdmRefreshBtn">Refresh</button>' +
+        '</div>' +
+        '<div class="sini-test" id="itdmThis" style="margin-bottom:10px"></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+          '<input class="input" id="itdmName" maxlength="64" placeholder="This device name" style="flex:1;min-width:150px">' +
+          '<select class="input" id="itdmType" style="max-width:160px">' +
+            '<option value="vehicle">Vehicle</option><option value="desktop">Desktop</option><option value="laptop">Laptop</option>' +
+            '<option value="mobile">Mobile</option><option value="tablet">Tablet</option><option value="other">Other</option>' +
+          '</select>' +
+          '<button class="btn primary" id="itdmSave">Save</button>' +
+          '<button class="btn" id="itdmCode">Authorize a controller</button>' +
+        '</div>' +
+        '<div class="sini-test" id="itdmCodeOut" style="margin-bottom:8px"></div>' +
+        '<div id="itdmList"></div>' +
+        '<div class="sini-test" style="margin-top:6px">Commands from the AI companion are delivered only to the device selected there. Other signed-in browsers ignore them.</div>' +
+      '</div>' +
       '<div class="field" id="uvrsCompanionCard" style="background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px">' +
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.1 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.2 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.1_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.2_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -4569,8 +4898,47 @@
       });
       if ($("#uvrsRefresh")) $("#uvrsRefresh").addEventListener("click", function () { uvrsRefreshSettings(); toast("UVRS diagnostics refreshed"); });
       if ($("#uvrsCopy")) $("#uvrsCopy").addEventListener("click", uvrsCopyDiagnostics);
+      if ($("#itdmRefreshBtn")) $("#itdmRefreshBtn").addEventListener("click", function () { itdmRefreshList().then(function () { toast("Devices refreshed"); }); });
+      if ($("#itdmSave")) $("#itdmSave").addEventListener("click", function () {
+        var nm = ($("#itdmName").value || "").trim();
+        var ty = ($("#itdmType").value || "other");
+        if (!nm) { toast("Enter a device name"); return; }
+        ITDM.name = nm; ITDM.type = ty;
+        try { localStorage.setItem("sevt.deviceName", nm); localStorage.setItem("sevt.deviceType", ty); } catch (e) {}
+        itdmRpc("itdm_register_device", { p_key: ITDM.key, p_name: nm, p_type: ty, p_platform: String(navigator.platform || "").slice(0, 120) }).then(function (rows) {
+          var d = Array.isArray(rows) ? rows[0] : rows;
+          if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
+          toast("Device saved"); itdmRefreshList(); itdmFillForm();
+        });
+      });
+      if ($("#itdmCode")) $("#itdmCode").addEventListener("click", function () {
+        if (!ITDM.ready) { toast("Register this device first"); return; }
+        itdmRpc("itdm_create_code", { p_device_id: ITDM.id }).then(function (code) {
+          var c = String(code || "").replace(/"/g, "");
+          var out = $("#itdmCodeOut");
+          if (/^\d{6}$/.test(c)) {
+            if (out) out.innerHTML = "Authorization code <b style=\"color:var(--accent);font-family:Consolas,monospace;font-size:1.1rem\">" + c + "</b> \u00b7 valid 10 minutes. Enter it on the AI companion under Devices \u2192 Add Device.";
+            toast("Code " + c + " generated");
+          } else {
+            if (out) out.textContent = "Could not create a code. Sign in again and retry.";
+            toast("Code generation failed");
+          }
+        });
+      });
+      itdmFillForm();
       uvrsRefreshSettings();
     }
+  }
+  function itdmFillForm() {
+    var n = document.getElementById("itdmName"), t = document.getElementById("itdmType"), thisEl = document.getElementById("itdmThis");
+    if (n && !n.value) n.value = ITDM.name || "";
+    if (t && ITDM.type) t.value = ITDM.type;
+    if (thisEl) {
+      thisEl.textContent = ITDM.ready
+        ? ("This device: " + (ITDM.name || "Unnamed") + " \u00b7 " + itdmTypeLabel(ITDM.type) + " \u00b7 registered")
+        : (sb && currentUser ? "This device is not registered yet. Enter a name and press Save." : "Sign in to register this device.");
+    }
+    itdmRenderCard();
   }
   function renderSitesTab(d) {
     d.innerHTML = '<div class="panel">' + sh("Custom sites") + '<div class="list" id="siteList"></div><button class="btn" id="addSite" style="margin-top:10px">+ Add site</button></div>';
@@ -5376,6 +5744,7 @@
         }
         if (prevId !== currentUser.id) { syncState.hydrated = false; syncState.pending = {}; syncState.lastSynced = null; syncState.rev = 0; }
         updateAuthUI();
+        itdmBoot();
         loadProfile().then(function () {
           refreshAiStatus().then(function () {});
           hydrateAccount().then(function () {
@@ -5385,6 +5754,8 @@
         });
       });
       window.addEventListener("online", function () { renderSyncStatus(); reconcileFromCloud(); if (syncPendingCount()) flushPatch(); });
+      setInterval(function () { if (!document.hidden) itdmBeat(); }, 30000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) { itdmBeat(); } });
       window.addEventListener("offline", function () { renderSyncStatus(); });
       document.addEventListener("visibilitychange", function () { if (!document.hidden) { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } });
       setInterval(function () { if (!document.hidden && sb && currentUser && syncState.hydrated && syncState.realtime !== "live") { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } }, 15000);
@@ -5392,6 +5763,7 @@
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
         updateAuthUI();
         if (currentUser) {
+          itdmBoot();
           loadProfile();
           refreshAiStatus().then(function () {});
           return hydrateAccount().then(function () { subscribeNav(); subscribeLiveSync(); loadSites(); });

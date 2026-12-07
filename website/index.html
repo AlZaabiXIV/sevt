@@ -391,6 +391,56 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .spd-state{position:absolute;left:0;right:0;bottom:54px;text-align:center;font-size:.72rem;letter-spacing:.06em;color:var(--muted);z-index:3}
 .spd-state.warn{color:#EACB27}
 .spd-state.err{color:#FF6565}
+/* Stage 03.2 — speed-only gadget + modular vehicle gadgets */
+.spd-only{position:relative;width:300px;height:300px;display:flex;align-items:center;justify-content:center}
+.spd-only .spd-gauge{width:300px;height:300px;left:50%;top:50%}
+.spd-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;z-index:2}
+.spd-num{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:4.8rem;line-height:.9;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.spd-unit{font-size:.95rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.vph{margin-top:10px;font-size:.78rem;letter-spacing:.06em;color:#7c8794;background:#141a21;border:1px dashed #333c46;border-radius:10px;padding:8px 10px;text-align:center}
+.vph.sm{font-size:.7rem;padding:6px 8px;margin-top:8px}
+.gear-g{width:240px;padding:14px}
+.gear-row{display:flex;gap:10px}
+.gear-slot{flex:1;height:64px;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:1.6rem;color:#6b7683;background:#141a21;border:1px solid #2a333d;border-radius:10px}
+.cmp-g{width:220px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.cmp-face{position:relative;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle at 50% 45%,#1a222b,#0d1218);border:1px solid #2f3843}
+.cmp-lbl{position:absolute;font-size:.7rem;font-weight:700;color:#8b96a3;letter-spacing:.1em}
+.cmp-lbl.n{top:6px;left:50%;transform:translateX(-50%);color:var(--accent)}
+.cmp-lbl.s{bottom:6px;left:50%;transform:translateX(-50%)}
+.cmp-lbl.e{right:8px;top:50%;transform:translateY(-50%)}
+.cmp-lbl.w{left:8px;top:50%;transform:translateY(-50%)}
+.cmp-needle{position:absolute;left:50%;top:50%;width:4px;height:70px;margin-left:-2px;margin-top:-70px;border-radius:2px;background:linear-gradient(180deg,var(--accent),#7a5a12);transform-origin:50% 100%;transition:transform .35s ease,opacity .3s}
+.cmp-hub{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--accent)}
+.cmp-read{font-size:.82rem;color:var(--muted)}
+.drv-g{width:170px;display:flex;flex-direction:column;align-items:center}
+.drv-car{width:110px;height:190px}
+.drv-car svg{width:100%;height:100%}
+.drv-lbls{display:flex;justify-content:space-between;width:130px;font-size:.7rem;color:#8b96a3;text-transform:uppercase;letter-spacing:.08em;margin-top:4px}
+.acc-g{width:280px;padding:12px}
+.acc-lbls{display:flex;justify-content:space-between;font-size:.66rem;letter-spacing:.1em;color:#8b96a3;margin-bottom:8px}
+.acc-lbls .regen{color:#43b06b}.acc-lbls .power{color:var(--accent)}
+.acc-bar{position:relative;height:26px;border-radius:13px;background:#141a21;border:1px solid #2a333d;overflow:hidden}
+.acc-mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:#39424d}
+.acc-fill{position:absolute;left:50%;top:0;bottom:0;width:0}
+.bat-g{width:210px;display:flex;flex-direction:column;align-items:center}
+.bat-shell{position:relative;width:170px;height:80px;border:3px solid #3a444f;border-radius:12px;background:#0e1319;overflow:hidden}
+.bat-tip{position:absolute;right:-12px;top:22px;width:10px;height:32px;background:#3a444f;border-radius:0 4px 4px 0}
+.bat-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#22C55E,#43b06b)}
+.bat-pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:1.6rem;color:#cfd6de}
+.chg-g{width:190px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.chg-bolt{font-size:3rem;filter:grayscale(1);opacity:.5}
+.chg-state{font-size:.86rem;color:var(--muted)}
+.tmp-g{width:190px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tmp-icon{font-size:2.4rem;opacity:.75}
+.tmp-val{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:2rem;color:#cfd6de}
+.rng-g{width:210px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.rng-val{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:3.2rem;line-height:1;color:#cfd6de}
+.rng-unit{font-size:.86rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.vin-g{width:260px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.vin-name{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:1.5rem;color:#fff}
+.vin-type{font-size:.86rem;color:var(--accent)}
+.vin-note{font-size:.68rem;color:#7c8794;line-height:1.4}
+
 @media (prefers-reduced-motion:reduce){.spd-value{transition:none}}
 
 .evc-heading{font-size:.78rem;color:var(--muted);letter-spacing:.08em;text-align:center}
@@ -838,6 +888,6 @@ body.ine-immersive .sini-panel{bottom:66px}
 <script src="connector-config.js?v=5"></script>
 <script src="src/assistant-config.js?v=1"></script>
 <script src="src/sini-handsfree.js?v=6"></script>
-<script src="src/main.js?v=68"></script>
+<script src="src/main.js?v=69"></script>
 </body>
 </html>
