@@ -2,6 +2,17 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.8 — Stage 03.2 — Intelligent Target Device Management, Modular Gadgets, UGCS & Regression Gates
+
+- **Command routing defect fixed at its real cause.** `user_settings` is one row per account, so every signed-in browser overwrote the same `voiceBridge.targetId`, and the phone replaced its own pairing with that shared value on every sync. Commands therefore went to whichever browser saved last (observed: the Main PC). This was a routing/identity defect, not a Vosk failure.
+- **ITDM.** Migration `0010` adds `sevt_devices`, `sevt_device_grants`, `sevt_device_codes`, command-envelope columns and SECURITY DEFINER functions: `itdm_register_device`, `itdm_heartbeat`, `itdm_rename_device`, `itdm_create_code`, `itdm_redeem_code`, `itdm_list_devices`, `itdm_revoke_device`, `itdm_claim_command`, `itdm_mark_executed`. Codes are single-use and bound to one device; claims are atomic and target-bound. Verified live with two device identities (15/15), then the temporary account was deleted by `0011`.
+- **Web.** Per-installation `deviceKey`, registry boot, heartbeat, Device Management card (name, type, authorize-a-controller code, list, rename, revoke), and a target-bound receive path: a browser that is not the addressed device ignores the command silently, while the addressed device must win the atomic claim before executing and only it can mark execution.
+- **Android v1.3.2.** Home shows the Active Command Target with real online state; Devices lists authorization with Select/Rename/Revoke and Add-Device-by-code; the target is no longer taken from shared settings (one-time re-authorization after update).
+- **MVGS.** The speedometer is speed-only (number, unit, 240° arch, status). Gear, Compass, Front & Rear Drive, Acceleration & Regeneration, Battery Level, Charging, Battery Temperature, Estimated Range and Vehicle Information are independent gadgets with honest unavailable placeholders. One shared geolocation watcher feeds speed and compass.
+- **UGCS.** `applyGadgetScale` no longer fails when the first measurement happens while hidden, and a `ResizeObserver` refits on every frame change (clamp raised to 0.45–4). Measured growth: speed 0.66→1.83, clock 1.07→3.35, weather 1.07→2.38. Circular instruments scale uniformly, never stretched.
+- **RGPS.** `tests/rgps-run.mjs` maps every suite to the 30 protected regression gates and fails the run on any failure.
+- Frontend `main.js?v=69`. Android `v1.3.2` (`versionCode 6`, SHA-256 `f9e95624…3111`, same release certificate).
+
 ## Part 02 — Revision 02.7 — Stage 03.1 — Authentication Recovery, Secure Backend Deployment, Premium Speedometer & Updater Relaunch
 
 - **Authentication outage fixed.** Stage 03 shipped a sign-in path that called a helper (`cloudEndpoint`) which only exists in Plexla. In SEVT `main.js` it threw `ReferenceError` inside the submit handler, so pressing Sign In produced no request, no error and no state change in every browser (Tesla, mobile, desktop). Confirmed by reproducing it against production with console capture. The client now uses the correct project constants, applies the session through `supabase.auth.setSession`, always enters a busy state, always reports a message, and cannot throw silently.
