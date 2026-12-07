@@ -361,6 +361,7 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .g-head:active{cursor:grabbing}
 .g-head .g-title{font-weight:600}
 .g-body{flex:1;padding:0 16px 16px;overflow:auto;min-height:0}
+.g-body.g-scaled{overflow:hidden}
 .g-resize{position:absolute;right:2px;bottom:2px;width:20px;height:20px;cursor:nwse-resize;opacity:.55;touch-action:none}
 .g-resize::after{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted)}
 .g-close{margin-left:auto;background:transparent;border:0;color:var(--muted);font-size:1.2rem;line-height:1;width:26px;height:26px;border-radius:8px;cursor:pointer;flex:none}
@@ -391,6 +392,30 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .spd-state{position:absolute;left:0;right:0;bottom:54px;text-align:center;font-size:.72rem;letter-spacing:.06em;color:var(--muted);z-index:3}
 .spd-state.warn{color:#EACB27}
 .spd-state.err{color:#FF6565}
+/* Stage 03.3 — Universal Selection System (USS) */
+.uss-native{display:none!important}
+.uss-wrap{display:block;width:100%;margin:6px 0 2px}
+.uss-seg{display:flex;gap:6px;flex-wrap:wrap}
+.uss-opt{flex:1 1 auto;min-width:84px;min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#2a333d);background:#141a21;color:var(--text,#e6e9ee);font-weight:600;font-size:.9rem;cursor:pointer;transition:background .15s,border-color .15s}
+.uss-opt.on{background:var(--accent,#f0a820);color:#16110a;border-color:var(--accent,#f0a820)}
+.uss-opt:focus-visible{outline:2px solid var(--accent,#f0a820);outline-offset:2px}
+.uss-trigger{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:10px 14px;border-radius:12px;border:1px solid var(--line,#2a333d);background:#141a21;color:var(--text,#e6e9ee);font-size:.95rem;text-align:left;cursor:pointer}
+.uss-trigger:focus-visible{outline:2px solid var(--accent,#f0a820);outline-offset:2px}
+.uss-caret{opacity:.7;flex:none}
+.uss-overlay{position:fixed;inset:0;z-index:140;background:rgba(3,5,8,.74);display:flex;align-items:center;justify-content:center;padding:16px}
+.uss-pop{background:#10151b;border:1px solid #2a333d;border-radius:16px;width:min(520px,100%);max-height:min(80vh,640px);display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.72)}
+.uss-pop-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #232a31;font-weight:700;font-size:.98rem}
+.uss-x{background:none;border:0;color:#9aa4b0;font-size:1.05rem;cursor:pointer;min-width:44px;min-height:44px;border-radius:10px}
+.uss-x:hover{background:#1a222b;color:var(--accent,#f0a820)}
+.uss-pop-body{overflow:auto;padding:8px}
+.uss-item{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:0;background:transparent;color:#e6e9ee;font-size:.95rem;text-align:left;cursor:pointer}
+.uss-item:hover,.uss-item:focus-visible{background:#1a222b;outline:none}
+.uss-item.on{background:rgba(240,168,32,.14);color:#fff}
+.uss-item-c{color:var(--accent,#f0a820);flex:none}
+.uss-search{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid #2a333d;background:#0d1218;color:#e6e9ee;font-size:.95rem;margin-bottom:8px}
+.uss-empty{padding:18px;text-align:center;color:#8a94a0}
+.uss-results{max-height:52vh;overflow:auto}
+@media (max-width:600px){.uss-pop{width:100%;max-height:86vh}.uss-opt{min-height:48px;font-size:.95rem}}
 /* Stage 03.2 — speed-only gadget + modular vehicle gadgets */
 .spd-only{position:relative;width:300px;height:300px;display:flex;align-items:center;justify-content:center}
 .spd-only .spd-gauge{width:300px;height:300px;left:50%;top:50%}
@@ -888,6 +913,6 @@ body.ine-immersive .sini-panel{bottom:66px}
 <script src="connector-config.js?v=5"></script>
 <script src="src/assistant-config.js?v=1"></script>
 <script src="src/sini-handsfree.js?v=6"></script>
-<script src="src/main.js?v=69"></script>
+<script src="src/main.js?v=70"></script>
 </body>
 </html>

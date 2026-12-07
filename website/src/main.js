@@ -273,7 +273,7 @@
   // A stable per-installation device identity plus a server-side registry.
   // Commands are addressed to one registered device and claimed atomically, so
   // an online Main PC can never execute a command meant for the Tesla.
-  var ITDM = { key: "", id: "", name: "", type: "other", ready: false, devices: [], lastBeat: 0 };
+  var ITDM = { key: "", secret: "", id: "", name: "", type: "other", ready: false, devices: [], lastBeat: 0 };
 
   function itdmRand() {
     try {
@@ -288,6 +288,13 @@
     try {
       ITDM.key = localStorage.getItem("sevt.deviceKey") || "";
       if (!ITDM.key) { ITDM.key = "dev-" + itdmRand() + itdmRand(); localStorage.setItem("sevt.deviceKey", ITDM.key); }
+      // Per-installation device secret. Only its hash is stored server-side;
+      // it is what proves this browser is the device it claims to be.
+      ITDM.secret = localStorage.getItem("sevt.deviceSecret") || "";
+      if (!ITDM.secret || ITDM.secret.length < 24) {
+        ITDM.secret = "dsec-" + itdmRand() + itdmRand();
+        localStorage.setItem("sevt.deviceSecret", ITDM.secret);
+      }
       ITDM.name = localStorage.getItem("sevt.deviceName") || "";
       ITDM.type = localStorage.getItem("sevt.deviceType") || "";
     } catch (e) { if (!ITDM.key) ITDM.key = "dev-" + itdmRand() + itdmRand(); }
@@ -322,7 +329,8 @@
     if (!ITDM.name) ITDM.name = itdmDefaultName();
     if (!ITDM.type) ITDM.type = itdmDefaultType();
     return itdmRpc("itdm_register_device", {
-      p_key: ITDM.key, p_name: ITDM.name, p_type: ITDM.type, p_platform: String(navigator.platform || "").slice(0, 120)
+      p_key: ITDM.key, p_name: ITDM.name, p_type: ITDM.type,
+      p_platform: String(navigator.platform || "").slice(0, 120), p_secret: ITDM.secret
     }).then(function (rows) {
       var d = Array.isArray(rows) ? rows[0] : rows;
       if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
@@ -334,7 +342,7 @@
     if (!ITDM.ready || !sb || !currentUser) return;
     if (Date.now() - ITDM.lastBeat < 25000) return;
     ITDM.lastBeat = Date.now();
-    itdmRpc("itdm_heartbeat", { p_key: ITDM.key });
+    itdmRpc("itdm_heartbeat", { p_key: ITDM.key, p_secret: ITDM.secret });
   }
   function itdmRefreshList() {
     if (!sb || !currentUser || !ITDM.key) return Promise.resolve([]);
@@ -346,13 +354,13 @@
   }
   function itdmClaim(id) {
     if (!ITDM.ready || !ITDM.id) return Promise.resolve("not-ready");
-    return itdmRpc("itdm_claim_command", { p_id: id, p_device_id: ITDM.id }).then(function (r) {
+    return itdmRpc("itdm_claim_command", { p_id: id, p_device_id: ITDM.id, p_secret: ITDM.secret }).then(function (r) {
       return typeof r === "string" ? r : (r && r.__error ? "error" : "unknown");
     });
   }
   function itdmMarkExecuted(id) {
     if (!ITDM.ready || !ITDM.id) return;
-    itdmRpc("itdm_mark_executed", { p_id: id, p_device_id: ITDM.id });
+    itdmRpc("itdm_mark_executed", { p_id: id, p_device_id: ITDM.id, p_secret: ITDM.secret });
   }
   function itdmOnline(lastSeen) {
     var t = Date.parse(lastSeen || "");
@@ -418,6 +426,234 @@
       });
     });
   }
+
+  // ---- Stage 03.3: Universal Selection System (USS) ----
+  // One shared architecture with three presentations:
+  //   USS-A segmented controls, USS-B application-rendered popup,
+  //   USS-C searchable panel.
+  // It is applied as progressive enhancement: the original <select> stays in
+  // the DOM (hidden) so its value, handlers, defaults and AutoSync semantics are
+  // untouched, while the user never sees a native dropdown menu.
+  var USS = { seq: 0, open: null, lastFocus: null };
+
+  function ussEsc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function ussOptions(sel) {
+    return Array.prototype.map.call(sel.options, function (o) { return { value: o.value, label: (o.textContent || "").trim(), disabled: o.disabled }; });
+  }
+
+  // Presentation choice: short lists → segmented; longer → popup; very long or
+  // explicitly requested → searchable panel.
+  function ussKind(sel, opts) {
+    var forced = sel.getAttribute("data-uss");
+    if (forced === "segmented" || forced === "popup" || forced === "search") return forced;
+    var n = opts.length;
+    var longest = opts.reduce(function (m, o) { return Math.max(m, o.label.length); }, 0);
+    if (n <= 4 && longest <= 16) return "segmented";
+    if (n > 12 || longest > 34) return "search";
+    return "popup";
+  }
+
+  function ussCompact(devicePref) {
+    try { return window.innerWidth < 760; } catch (e) { return false; }
+  }
+
+  function ussSync(sel, wrap) {
+    var v = sel.value;
+    Array.prototype.forEach.call(wrap.querySelectorAll("[data-uss-value]"), function (b) {
+      var on = b.getAttribute("data-uss-value") === v;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    var label = wrap.querySelector("[data-uss-label]");
+    if (label) {
+      var cur = Array.prototype.filter.call(sel.options, function (o) { return o.value === v; })[0];
+      label.textContent = cur ? (cur.textContent || "").trim() : "Select…";
+    }
+    var seg = wrap.querySelector(".uss-seg");
+    if (seg) seg.setAttribute("data-value", v);
+  }
+
+  function ussPick(sel, wrap, value) {
+    sel.value = value;
+    ussSync(sel, wrap);
+    try { sel.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) {
+      try { var ev = document.createEvent("HTMLEvents"); ev.initEvent("change", true, false); sel.dispatchEvent(ev); } catch (e2) {}
+    }
+  }
+
+  function ussEnhanceOne(sel) {
+    if (!sel || sel._ussDone || sel.closest(".uss-pop, .uss-search")) return;
+    if (sel.getAttribute("data-uss-native") === "1") return;
+    var opts = ussOptions(sel);
+    if (!opts.length) return;
+    sel._ussDone = true;
+    sel.setAttribute("data-uss-native", "1");
+    sel.classList.add("uss-native");
+
+    var kind = ussKind(sel, opts);
+    var wrap = document.createElement("div");
+    wrap.className = "uss-wrap uss-" + kind;
+
+    if (kind === "segmented") {
+      var seg = document.createElement("div");
+      seg.className = "uss-seg";
+      seg.setAttribute("role", "radiogroup");
+      opts.forEach(function (o) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "uss-opt";
+        b.setAttribute("role", "radio");
+        b.setAttribute("data-uss-value", o.value);
+        b.textContent = o.label;
+        b.disabled = !!o.disabled;
+        b.addEventListener("click", function () { ussPick(sel, wrap, o.value); });
+        seg.appendChild(b);
+      });
+      wrap.appendChild(seg);
+    } else if (kind === "popup") {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "uss-trigger";
+      btn.setAttribute("aria-haspopup", "listbox");
+      btn.innerHTML = '<span data-uss-label></span><span class="uss-caret" aria-hidden="true">\u25BE</span>';
+      btn.addEventListener("click", function () { ussOpenPopup(sel, wrap, btn, opts); });
+      wrap.appendChild(btn);
+    } else {
+      var btn2 = document.createElement("button");
+      btn2.type = "button";
+      btn2.className = "uss-trigger uss-trigger-search";
+      btn2.setAttribute("aria-haspopup", "dialog");
+      btn2.innerHTML = '<span data-uss-label></span><span class="uss-caret" aria-hidden="true">\u2315</span>';
+      btn2.addEventListener("click", function () { ussOpenSearch(sel, wrap, btn2, opts); });
+      wrap.appendChild(btn2);
+    }
+
+    sel.parentNode.insertBefore(wrap, sel.nextSibling);
+    ussSync(sel, wrap);
+    // Existing code may set .value directly; keep the visual state in step.
+    sel.addEventListener("change", function () { ussSync(sel, wrap); });
+  }
+
+  function ussClose() {
+    var ov = USS.open;
+    USS.open = null;
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    try { if (USS.lastFocus && USS.lastFocus.focus) USS.lastFocus.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function ussOverlay(title) {
+    ussClose();
+    var ov = document.createElement("div");
+    ov.className = "uss-overlay";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = '<div class="uss-pop" role="listbox" aria-label="' + ussEsc(title) + '">' +
+      '<div class="uss-pop-head"><span>' + ussEsc(title) + '</span><button type="button" class="uss-x" aria-label="Close">\u2715</button></div>' +
+      '<div class="uss-pop-body"></div></div>';
+    ov.addEventListener("click", function (e) { if (e.target === ov) ussClose(); });
+    ov.querySelector(".uss-x").addEventListener("click", ussClose);
+    USS.lastFocus = document.activeElement;
+    document.body.appendChild(ov);
+    USS.open = ov;
+    return ov;
+  }
+
+  function ussList(sel, wrap, body, opts, onPick) {
+    var cur = sel.value;
+    body.innerHTML = "";
+    opts.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "uss-item" + (o.value === cur ? " on" : "");
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", o.value === cur ? "true" : "false");
+      b.innerHTML = '<span class="uss-item-t">' + ussEsc(o.label) + '</span><span class="uss-item-c" aria-hidden="true">' + (o.value === cur ? "\u2713" : "") + '</span>';
+      b.addEventListener("click", function () { onPick(o.value); ussClose(); });
+      body.appendChild(b);
+    });
+  }
+
+  function ussOpenPopup(sel, wrap, trigger, opts) {
+    var title = (sel.getAttribute("aria-label") || sel.getAttribute("data-uss-title") || "Select an option");
+    var ov = ussOverlay(title);
+    var body = ov.querySelector(".uss-pop-body");
+    ussList(sel, wrap, body, opts, function (v) { ussPick(sel, wrap, v); });
+    var first = body.querySelector(".uss-item.on") || body.querySelector(".uss-item");
+    if (first) first.focus();
+    ov._keydown = function (e) {
+      if (e.key === "Escape") { e.preventDefault(); ussClose(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        var items = Array.prototype.slice.call(body.querySelectorAll(".uss-item"));
+        var i = items.indexOf(document.activeElement);
+        e.preventDefault();
+        var n = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+        items[n].focus();
+      }
+    };
+  }
+
+  function ussOpenSearch(sel, wrap, trigger, opts) {
+    var title = (sel.getAttribute("aria-label") || sel.getAttribute("data-uss-title") || "Select an option");
+    var ov = ussOverlay(title);
+    var pop = ov.querySelector(".uss-pop");
+    pop.classList.add("uss-pop-search");
+    var body = ov.querySelector(".uss-pop-body");
+    body.innerHTML = '<input class="uss-search" type="search" placeholder="Search…" aria-label="Search options">' +
+      '<div class="uss-results" role="listbox"></div>';
+    var input = body.querySelector(".uss-search");
+    var results = body.querySelector(".uss-results");
+    function render(q) {
+      var ql = String(q || "").toLowerCase();
+      var filtered = opts.filter(function (o) { return !ql || o.label.toLowerCase().indexOf(ql) !== -1; });
+      if (!filtered.length) { results.innerHTML = '<div class="uss-empty">No matches</div>'; return; }
+      ussList(sel, wrap, results, filtered, function (v) { ussPick(sel, wrap, v); });
+    }
+    render("");
+    input.addEventListener("input", function () { render(input.value); });
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    ov._keydown = function (e) { if (e.key === "Escape") { e.preventDefault(); ussClose(); } };
+  }
+
+  var ussTimer = null;
+  function ussEnhance(root) {
+    var scope = root || document;
+    if (!scope.querySelectorAll) return;
+    Array.prototype.forEach.call(scope.querySelectorAll("select"), ussEnhanceOne);
+  }
+  function ussAuto() {
+    if (typeof MutationObserver !== "function") { ussEnhance(document); return; }
+    var obs = new MutationObserver(function () {
+      clearTimeout(ussTimer);
+      ussTimer = setTimeout(function () { ussEnhance(document); }, 80);
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    ussEnhance(document);
+  }
+  document.addEventListener("keydown", function (e) {
+    if (USS.open && USS.open._keydown) USS.open._keydown(e);
+  });
+  window.addEventListener("resize", function () { if (USS.open) ussClose(); });
+
+  try { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { ussAuto(); }); else ussAuto(); } catch (e) {}
+  try {
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+      window.__uss = {
+        enhance: function (root) { ussEnhance(root || document); },
+        stats: function () {
+          return {
+            selects: document.querySelectorAll("select").length,
+            nativeVisible: Array.prototype.filter.call(document.querySelectorAll("select"), function (s) {
+              return !s.classList.contains("uss-native") && s.offsetParent !== null;
+            }).length,
+            wraps: document.querySelectorAll(".uss-wrap").length,
+            segmented: document.querySelectorAll(".uss-seg").length,
+            popups: document.querySelectorAll(".uss-trigger").length
+          };
+        }
+      };
+    }
+  } catch (e) {}
 
   function uvrsHandleVoice(row) {
     var p = null;
@@ -947,7 +1183,11 @@
     g.render(el.querySelector(".g-body"));
     makeDraggable(el, g.id);
     if (g.resizable) makeResizable(el, g.id);
-    if (g.scale && !isMobile()) { applyGadgetScale(el, true); ugcsObserve(el); }
+    if (g.scale && !isMobile()) {
+      var sbody = el.querySelector(".g-body");
+      if (sbody) sbody.classList.add("g-scaled");
+      applyGadgetScale(el, true); ugcsObserve(el);
+    }
     if (g.autofit && !isMobile()) fitLinksGadget(el);
     var xb = el.querySelector(".g-close");
     if (xb) xb.addEventListener("click", function (e) { e.stopPropagation(); toggleGadget(g.id); });
@@ -1311,7 +1551,7 @@
   function renderChargingBody(body) {
     body.innerHTML = '<div class="g-scale"><div class="chg-g">' +
       '<div class="chg-bolt">\u26A1</div>' +
-      '<div class="chg-state" id="chgState">Not charging</div>' +
+      '<div class="chg-state" id="chgState">Charging status unavailable</div>' +
       gUnavail("No charging data", true) + '</div></div>';
   }
 
@@ -1394,6 +1634,33 @@
       window.__gadgets = {
         show: function (id) { if (typeof gadgetVisible === "function" && !gadgetVisible(id)) toggleGadget(id); },
         toggle: function (id) { if (typeof toggleGadget === "function") toggleGadget(id); },
+        place: function (id, x, y, w, h) {
+          var el = document.getElementById("gadget-" + id);
+          if (!el) return false;
+          if (w) el.style.width = w + "px";
+          if (h) el.style.height = h + "px";
+          el.style.left = x + "px"; el.style.top = y + "px";
+          if (layout && layout[id]) { layout[id].x = x; layout[id].y = y; if (w) layout[id].w = w; if (h) layout[id].h = h; }
+          if (el._scale) applyGadgetScale(el, true);
+          return true;
+        },
+        autoPlace: function (id) {
+          var el = document.getElementById("gadget-" + id);
+          if (!el) return false;
+          if (typeof placeAndResolve === "function") { placeAndResolve(el); return true; }
+          return false;
+        },
+        clip: function (id) {
+          var el = document.getElementById("gadget-" + id);
+          if (!el) return null;
+          var body = el.querySelector(".g-body"), sc = el.querySelector(".g-scale");
+          if (!body || !sc) return null;
+          var b = body.getBoundingClientRect(), s = sc.getBoundingClientRect();
+          var overlapW = Math.min(b.right, s.right) - Math.max(b.left, s.left);
+          var overlapH = Math.min(b.bottom, s.bottom) - Math.max(b.top, s.top);
+          return { bodyW: Math.round(b.width), bodyH: Math.round(b.height), contentW: Math.round(s.width), contentH: Math.round(s.height),
+                   insideW: overlapW >= s.width - 2, insideH: overlapH >= s.height - 2 };
+        },
         resize: function (id, w, h) {
           var el = document.getElementById("gadget-" + id);
           if (!el) return false;
@@ -2533,13 +2800,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.2 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.3 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.2_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.3_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -4905,7 +5172,7 @@
         if (!nm) { toast("Enter a device name"); return; }
         ITDM.name = nm; ITDM.type = ty;
         try { localStorage.setItem("sevt.deviceName", nm); localStorage.setItem("sevt.deviceType", ty); } catch (e) {}
-        itdmRpc("itdm_register_device", { p_key: ITDM.key, p_name: nm, p_type: ty, p_platform: String(navigator.platform || "").slice(0, 120) }).then(function (rows) {
+        itdmRpc("itdm_register_device", { p_key: ITDM.key, p_name: nm, p_type: ty, p_platform: String(navigator.platform || "").slice(0, 120), p_secret: ITDM.secret }).then(function (rows) {
           var d = Array.isArray(rows) ? rows[0] : rows;
           if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
           toast("Device saved"); itdmRefreshList(); itdmFillForm();
