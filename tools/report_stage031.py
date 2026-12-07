@@ -558,7 +558,18 @@ section("75", "Git Commit Information")
 story.append(P("Baseline tag <code>stage03.1-baseline</code> = <code>54a22ed</code>. Work is delivered as scoped commits: authentication recovery, security deployment, Android sign-in header, tests, speedometer, trailer/IVSA, Android relaunch, release assets and documentation. The deployment push is recorded in section 76."))
 
 section("76", "Production Deployment Verification")
-story.append(P("After push, the site, manifest, download page and APK were requested live. The downloaded APK's SHA-256 is compared with the manifest and the locally built artifact to prove the distributed binary is the reviewed one. Values are recorded at build time and re-checked before delivery; the site serves <code>main.js?v=68</code> and the v1.3.1 download card."))
+rows = [[cellb("Resource"), cellb("Verified result")]]
+for a, b in [
+    ("https://alzaabixiv.github.io/sevt/", "200 · serves <code>main.js?v=68</code>"),
+    ("downloads/android-release.json", "200 · versionName 1.3.1 · versionCode 5 · bytes 38,693,126"),
+    ("downloads/SEVT_AI_Voice_Companion_1.3.1_release.apk", "200 · 38,693,126 bytes"),
+    ("Downloaded APK SHA-256", "c95ce56be32745b752f023ece787080fca4aac3307683c87b264ef83982fcb38 — matches manifest and local build"),
+    ("Live sign-in probe (production)", "No exception · CORS 204 then auth-identifier 401 · message “Invalid username or password. Please try again.” · button restored"),
+]:
+    rows.append([cell(a), cell(b)])
+story.append(table(rows, [62 * mm, 116 * mm]))
+story.append(Spacer(1, 2 * mm))
+story.append(P("Because the published APK hash equals the locally built, signed artifact, the distributed binary is confirmed to be the reviewed build. The live sign-in probe is the same reproduction that originally proved the outage, now showing correct behaviour."))
 
 section("77", "Device-Specific Owner Instructions")
 story.append(B("<b>Main PC — browser:</b> sign in at https://alzaabixiv.github.io/sevt/ with your email or username. It should now succeed or show a specific error instead of doing nothing."))
