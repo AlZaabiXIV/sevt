@@ -57,7 +57,7 @@ object SupabaseClient {
         val id = identifier.trim()
         try {
             val body = JSONObject().put("identifier", id).put("password", password).toString()
-            val (code, text) = request("POST", "/functions/v1/auth-identifier", body, null,
+            val (code, text) = request("POST", "/functions/v1/auth-identifier", body, Config.SUPABASE_ANON,
                 mapOf("apikey" to Config.SUPABASE_ANON))
             if (code in 200..299) {
                 val o = JSONObject(text)
