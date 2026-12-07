@@ -56,6 +56,11 @@ object CompanionPrefs {
     fun setOwner(ctx: Context, source: String, at: Long) {
         p(ctx).edit().putString("ownerSource", source).putLong("ownerAt", at).apply()
     }
+    fun pendingRelaunch(ctx: Context): Boolean = p(ctx).getBoolean("pendingRelaunch", false)
+    fun setPendingRelaunch(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("pendingRelaunch", on).apply() }
+    fun autoRelaunchBlocked(ctx: Context): Boolean = p(ctx).getBoolean("autoRelaunchBlocked", false)
+    fun setAutoRelaunchBlocked(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("autoRelaunchBlocked", on).apply() }
+
     fun lastKnownVersionCode(ctx: Context): Int = p(ctx).getInt("lastKnownVersionCode", 0)
     fun setLastKnownVersionCode(ctx: Context, code: Int) { p(ctx).edit().putInt("lastKnownVersionCode", code).apply() }
     fun hapticsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("haptics", true)

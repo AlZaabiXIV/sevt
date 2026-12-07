@@ -1402,14 +1402,21 @@ class MainActivity : Activity() {
 
     private fun checkPostUpdate() {
         val lastCode = CompanionPrefs.lastKnownVersionCode(this)
-        val curCode = Config.APP_BUILD.toIntOrNull() ?: 3
+        val curCode = Config.APP_BUILD.toIntOrNull() ?: 5
         if (lastCode in 1 until curCode) {
-            showPostUpdateDialog(Config.APP_VERSION)
+            val blocked = CompanionPrefs.autoRelaunchBlocked(this)
+            CompanionPrefs.setPendingRelaunch(this, false)
+            CompanionPrefs.setAutoRelaunchBlocked(this, false)
+            DiagLog.add("UPDATE", if (blocked) "Updated to $curCode; Android required a manual open" else "Updated to $curCode; automatic relaunch used")
+            showPostUpdateDialog(Config.APP_VERSION, blocked)
+        } else if (CompanionPrefs.pendingRelaunch(this)) {
+            CompanionPrefs.setPendingRelaunch(this, false)
+            CompanionPrefs.setAutoRelaunchBlocked(this, false)
         }
         CompanionPrefs.setLastKnownVersionCode(this, curCode)
     }
 
-    private fun showPostUpdateDialog(versionName: String) {
+    private fun showPostUpdateDialog(versionName: String, relaunchBlocked: Boolean = false) {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(18), dp(22), dp(18))
@@ -1417,7 +1424,10 @@ class MainActivity : Activity() {
         }
         v.addView(label("SEVT AI Voice Companion", 11, gold, true))
         v.addView(label("Successfully Updated", 18, green, true))
-        v.addView(body("SEVT AI Voice Companion is now running version $versionName.\n\nYour account session, target pairing, local Vosk recognition model, and custom assistant settings have all been preserved.").apply {
+        v.addView(body("SEVT AI Voice Companion is now running version $versionName." +
+            (if (relaunchBlocked) "\n\nAndroid required this app to be opened manually after the update."
+             else "\n\nThe updated app opened automatically.") +
+            "\n\nYour account session, target pairing, local Vosk recognition model, and custom assistant settings are kept in place.").apply {
             setPadding(0, dp(8), 0, dp(12))
         })
 
