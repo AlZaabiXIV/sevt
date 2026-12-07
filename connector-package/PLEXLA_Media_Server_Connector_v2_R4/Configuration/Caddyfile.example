@@ -1,0 +1,21 @@
+# PLEXLA Media Server Connector - direct HTTPS example.
+# This is a compliant alternative to proxying video through a free CDN.
+#
+# Requirements:
+#   - A public IPv4 address (not carrier-grade NAT) or working IPv6.
+#   - Router port forwarding: 443 -> this Media PC.
+#   - Windows Firewall allowing inbound 443 only.
+#   - DNS record for the hostname pointing at the public address, DNS-only.
+#
+# Caddy obtains and renews the TLS certificate automatically.
+# Forward ONLY to the connector. Never proxy to Plex port 32400.
+
+media.example.com {
+    reverse_proxy 127.0.0.1:4000
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        -Server
+    }
+}

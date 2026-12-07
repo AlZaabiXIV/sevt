@@ -1,0 +1,7 @@
+PLEXLA Media Server Connector v2 R4 (2.2.2)
+Build: 2026-12-07
+Runtime: Node.js 18 or newer (tested with Node.js 26)
+Package: PLEXLA_Media_Server_Connector_v2_R4.zip
+Changes: reliable Manage option 7 ZIP path; expected-version verification; Plex upstream
+classification; complete rollback; BOM-tolerant config; YouTube key removal confirmation;
+manifest completeness. Retains trailer-match.js, PowerShell 5.1 support and UTF-8 handling.

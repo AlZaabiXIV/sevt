@@ -1,0 +1,14 @@
+{
+  "name": "plexla-bridge",
+  "version": "2.2.2",
+  "private": true,
+  "description": "Authenticated read-only PLEXLA media proxy for one designated Plex Media Server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

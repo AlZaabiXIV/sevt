@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.2.1";
+const VERSION = "2.2.2";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -37,7 +37,10 @@ const CONFIG_PATH = process.env.PLEXLA_CONFIG || path.join(DATA_DIR, "config.jso
 function loadConfigFile() {
   try {
     if (!fs.existsSync(CONFIG_PATH)) return {};
-    return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+    var raw = fs.readFileSync(CONFIG_PATH, "utf8");
+    // Tolerate a UTF-8 BOM written by older tools; JSON.parse rejects it.
+    if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+    return JSON.parse(raw);
   } catch (e) {
     console.error("[connector] config file could not be read:", e.message);
     return {};
