@@ -190,7 +190,7 @@ object SupabaseClient {
     } catch (e: Exception) { false }
 
     fun itdmRevoke(access: String, id: String): Boolean = try {
-        val (code, text) = rpc(access, "itdm_revoke_device", JSONObject().put("p_id", id))
+        val (code, text) = rpc(access, "itdm_revoke_device", JSONObject().put("p_device_id", id))
         code in 200..299 && text.trim() == "true"
     } catch (e: Exception) { false }
 

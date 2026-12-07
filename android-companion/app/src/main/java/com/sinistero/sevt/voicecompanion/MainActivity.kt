@@ -118,16 +118,14 @@ class MainActivity : Activity() {
 
         maybeRequestNotificationPermission()
 
-        // Check for post-update confirmation
+        // Reconcile any pending installation and show a genuine post-update result.
         checkPostUpdate()
 
-        // Setup wizard on first run
         if (!CompanionPrefs.setupDone(this)) {
             handler.postDelayed({ showWizard() }, 500)
-        } else {
-            // Check for app updates automatically on startup
-            handler.postDelayed({ autoCheckUpdates() }, 1500)
         }
+        // IAUS 2.0: update discovery is global — welcome, onboarding, signed-out.
+        handler.postDelayed({ autoCheckUpdates() }, 1400)
 
         if (!ModelManager.isInstalled(this)) {
             DiagLog.add("MODEL", "Recognition model not installed", "WARN")
@@ -1444,6 +1442,7 @@ class MainActivity : Activity() {
 
     private fun checkUpdatesManual() {
         updateStatusText?.text = "Updates: Checking release manifest…"
+        CompanionPrefs.setUpdateReminderAt(this, 0L)
         AppUpdater.checkForUpdate(this, object : AppUpdater.CheckCallback {
             override fun onUpdateAvailable(info: AppUpdater.ReleaseInfo) {
                 runOnUiThread {
@@ -1467,10 +1466,11 @@ class MainActivity : Activity() {
     }
 
     private fun autoCheckUpdates() {
+        if (!AppUpdater.reminderAllows(this)) return
         AppUpdater.checkForUpdate(this, object : AppUpdater.CheckCallback {
             override fun onUpdateAvailable(info: AppUpdater.ReleaseInfo) {
                 runOnUiThread {
-                    showUpdateAvailableDialog(info)
+                    if (!isFinishing && !isDestroyed) showUpdateAvailableDialog(info)
                 }
             }
             override fun onUpToDate(installedVersion: String) {}
@@ -1478,52 +1478,53 @@ class MainActivity : Activity() {
         })
     }
 
-    // ---------------- Integrated Application Update Dialogs ----------------
+    // ---------------- IAUS 2.0 dialogs ----------------
+    private var updateDialogVisible = false
+
     private fun showUpdateAvailableDialog(info: AppUpdater.ReleaseInfo) {
+        if (updateDialogVisible || isFinishing || isDestroyed) return
+        updateDialogVisible = true
+        val installed = AppUpdater.installedInfo(this)
         val dialogView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(16))
             setBackgroundColor(panel)
         }
-
         dialogView.addView(label("SEVT AI Voice Companion", 11, gold, true))
         dialogView.addView(label("New Update Available", 18, textColor, true))
-
-        val currentV = Config.APP_VERSION
         val sizeMb = if (info.apkSize > 0) String.format(Locale.US, "%.1f MB", info.apkSize / 1048576.0) else "approx. 38 MB"
-
-        dialogView.addView(body("Current version: v$currentV\nNew version: v${info.versionName} ($sizeMb)").apply {
-            setPadding(0, dp(6), 0, dp(6))
-        })
-
+        val cached = AppUpdater.verifiedCachedApk(this, info)
+        val detail = "Installed: v${installed.versionName} (build ${installed.versionCode})\n" +
+            "Available: v${info.versionName} (build ${info.versionCode}) · $sizeMb" +
+            (if (cached != null) "\n\nA verified download is already stored. Update Now installs it without downloading again." else "")
+        dialogView.addView(body(detail).apply { setPadding(0, dp(6), 0, dp(6)) })
         if (info.releaseNotes.isNotBlank()) {
             dialogView.addView(label("What's new:", 12, gold, true))
-            dialogView.addView(body(info.releaseNotes).apply {
-                setPadding(0, dp(2), 0, dp(10))
-            })
+            dialogView.addView(body(info.releaseNotes).apply { setPadding(0, dp(2), 0, dp(10)) })
         }
-
-        val alertDialog = AlertDialog.Builder(this)
-            .setView(dialogView)
-            .setCancelable(true)
-            .create()
-
+        dialogView.addView(body("Android will ask you to confirm the installation. If Google Play Protect scans the app, allow it to finish. If this installed version still offers the same update, use the manual APK from SEVT Downloads once.").apply {
+            setTextColor(muted)
+            textSize = 11f
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val alertDialog = AlertDialog.Builder(this).setView(dialogView).setCancelable(true).create()
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
             setPadding(0, dp(8), 0, 0)
         }
-
-        val laterBtn = ghostButton("Later") { alertDialog.dismiss() }
-        val updateBtn = button("Update Now") {
+        val laterBtn = ghostButton("Later") {
+            AppUpdater.setReminderLater(this)
+            alertDialog.dismiss()
+        }
+        val updateBtn = button(if (cached != null) "Install Downloaded Update" else "Update Now") {
             alertDialog.dismiss()
             startUpdateDownload(info)
         }
-
         btnRow.addView(laterBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         btnRow.addView(updateBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dialogView.addView(btnRow)
-
+        alertDialog.setOnDismissListener { updateDialogVisible = false }
         alertDialog.show()
     }
 
@@ -1534,79 +1535,139 @@ class MainActivity : Activity() {
             setBackgroundColor(panel)
         }
         progressView.addView(label("Updating SEVT AI Voice Companion", 15, textColor, true))
-        val statusText = body("Preparing download…").apply { setPadding(0, dp(6), 0, dp(6)) }
+        val statusText = body("Preparing update…").apply { setPadding(0, dp(6), 0, dp(6)) }
         progressView.addView(statusText)
-
         val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
+            isIndeterminate = true
             max = 100
             progress = 0
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
-                bottomMargin = dp(10)
-            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply { bottomMargin = dp(10) }
         }
         progressView.addView(pb)
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(progressView)
-            .setCancelable(false)
-            .create()
+        val dialog = AlertDialog.Builder(this).setView(progressView).setCancelable(false).create()
         dialog.show()
 
         AppUpdater.downloadAndVerify(this, info, object : AppUpdater.DownloadCallback {
+            override fun onReusingCached() {
+                runOnUiThread {
+                    pb.isIndeterminate = true
+                    statusText.text = "Using downloaded update — verifying package…"
+                }
+            }
             override fun onProgress(bytesDownloaded: Long, totalBytes: Long, percent: Int) {
                 runOnUiThread {
+                    pb.isIndeterminate = false
                     pb.progress = percent
                     val dlMb = String.format(Locale.US, "%.1f", bytesDownloaded / 1048576.0)
                     val totMb = String.format(Locale.US, "%.1f", totalBytes / 1048576.0)
                     statusText.text = "Downloading v${info.versionName}: $dlMb / $totMb MB ($percent%)"
                 }
             }
-
             override fun onVerifying() {
                 runOnUiThread {
                     pb.isIndeterminate = true
-                    statusText.text = "Verifying package integrity (SHA-256)…"
+                    statusText.text = "Verifying package integrity and signature…"
                 }
             }
-
             override fun onReadyToInstall(apkFile: File) {
                 runOnUiThread {
-                    statusText.text = "Installing update…"
+                    statusText.text = "Opening the Android installer…"
                     val res = AppUpdater.installUpdate(this@MainActivity, apkFile)
                     dialog.dismiss()
-                    if (res.isFailure) {
-                        toast("Installation failed: " + res.exceptionOrNull()?.message)
+                    if (res.isSuccess) {
+                        UpdateNotifier.show(this@MainActivity, "Confirm SEVT update", "Android is asking you to confirm the installation.")
+                        toast("Android will now ask you to confirm the installation")
+                    } else {
+                        showInstallationProblem("Could not start the installer: " + (res.exceptionOrNull()?.message ?: "unknown error"), apkFile)
                     }
                 }
             }
-
             override fun onError(error: String) {
                 runOnUiThread {
                     dialog.dismiss()
-                    toast("Update failed: $error")
+                    showInstallationProblem("Update failed: $error", null)
                 }
             }
         })
     }
 
-    private fun checkPostUpdate() {
-        val lastCode = CompanionPrefs.lastKnownVersionCode(this)
-        val curCode = Config.APP_BUILD.toIntOrNull() ?: 5
-        if (lastCode in 1 until curCode) {
-            val blocked = CompanionPrefs.autoRelaunchBlocked(this)
-            CompanionPrefs.setPendingRelaunch(this, false)
-            CompanionPrefs.setAutoRelaunchBlocked(this, false)
-            DiagLog.add("UPDATE", if (blocked) "Updated to $curCode; Android required a manual open" else "Updated to $curCode; automatic relaunch used")
-            showPostUpdateDialog(Config.APP_VERSION, blocked)
-        } else if (CompanionPrefs.pendingRelaunch(this)) {
-            CompanionPrefs.setPendingRelaunch(this, false)
-            CompanionPrefs.setAutoRelaunchBlocked(this, false)
+    private fun showInstallationProblem(message: String, apkFile: File?) {
+        val v = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            setBackgroundColor(panel)
         }
-        CompanionPrefs.setLastKnownVersionCode(this, curCode)
+        v.addView(label("Update not completed", 17, textColor, true))
+        v.addView(body(message + "\n\nA verified download is kept, so retrying does not download it again.").apply { setPadding(0, dp(8), 0, dp(10)) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val dlg = AlertDialog.Builder(this).setView(v).setCancelable(true).create()
+        row.addView(ghostButton("Later") { dlg.dismiss() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        if (apkFile != null && apkFile.exists()) {
+            row.addView(button("Retry Installation") {
+                dlg.dismiss()
+                val res = AppUpdater.installUpdate(this, apkFile)
+                toast(if (res.isSuccess) "Android will ask you to confirm the installation" else "Installation could not start: " + (res.exceptionOrNull()?.message ?: ""))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else {
+            row.addView(button("Check Again") { dlg.dismiss(); checkUpdatesManual() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        v.addView(row)
+        dlg.show()
     }
 
-    private fun showPostUpdateDialog(versionName: String, relaunchBlocked: Boolean = false) {
+    private fun checkPostUpdate() {
+        val installed = AppUpdater.installedInfo(this)
+        CompanionPrefs.setLastKnownVersionCode(this, installed.versionCode)
+        val r = AppUpdater.reconcileOnLaunch(this) ?: run {
+            if (CompanionPrefs.pendingRelaunch(this)) {
+                CompanionPrefs.setPendingRelaunch(this, false)
+                CompanionPrefs.setAutoRelaunchBlocked(this, false)
+            }
+            return
+        }
+        when (r.kind) {
+            "success" -> {
+                CompanionPrefs.setPendingRelaunch(this, false)
+                val blocked = CompanionPrefs.autoRelaunchBlocked(this)
+                CompanionPrefs.setAutoRelaunchBlocked(this, false)
+                showPostUpdateDialog(r.versionName, r.versionCode, blocked)
+            }
+            "pending" -> showPendingInstallDialog(r)
+        }
+    }
+
+    private fun showPendingInstallDialog(r: AppUpdater.ReconcileResult) {
+        val v = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            setBackgroundColor(panel)
+        }
+        v.addView(label("SEVT AI Voice Companion", 11, gold, true))
+        v.addView(label("Update not installed", 18, textColor, true))
+        v.addView(body("Android has not applied v${r.versionName} yet. This usually means the installer confirmation was cancelled or the security check was interrupted. The verified download is kept.").apply {
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        v.addView(body("If Android keeps blocking the installer, install the official APK once from SEVT Downloads. The new updater takes effect after that installation.").apply {
+            setTextColor(muted); textSize = 11f; setPadding(0, dp(2), 0, dp(10))
+        })
+        val dlg = AlertDialog.Builder(this).setView(v).setCancelable(true).create()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        row.addView(ghostButton("Later") { dlg.dismiss() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        val apk = r.apkPath?.let { File(it) }
+        if (apk != null && apk.exists()) {
+            row.addView(button("Retry Installation") {
+                dlg.dismiss()
+                val res = AppUpdater.installUpdate(this, apk)
+                toast(if (res.isSuccess) "Android will ask you to confirm the installation" else "Installation could not start: " + (res.exceptionOrNull()?.message ?: ""))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else {
+            row.addView(button("Download Again") { dlg.dismiss(); checkUpdatesManual() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        v.addView(row)
+        dlg.show()
+    }
+
+    private fun showPostUpdateDialog(versionName: String, versionCode: Int, relaunchBlocked: Boolean = false) {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(18), dp(22), dp(18))
@@ -1614,20 +1675,13 @@ class MainActivity : Activity() {
         }
         v.addView(label("SEVT AI Voice Companion", 11, gold, true))
         v.addView(label("Successfully Updated", 18, green, true))
-        v.addView(body("SEVT AI Voice Companion is now running version $versionName." +
-            (if (relaunchBlocked) "\n\nAndroid required this app to be opened manually after the update."
-             else "\n\nThe updated app opened automatically.") +
-            "\n\nYour account session, target pairing, local Vosk recognition model, and custom assistant settings are kept in place.").apply {
+        v.addView(body("SEVT AI Voice Companion is now running v$versionName (build $versionCode)." +
+            (if (relaunchBlocked) "\n\nAndroid required this app to be opened manually after the update." else "") +
+            "\n\nYour account session, device authorizations, local Vosk model and assistant settings are kept in place.").apply {
             setPadding(0, dp(8), 0, dp(12))
         })
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(v)
-            .setCancelable(true)
-            .create()
-
-        val doneBtn = button("Done") { dialog.dismiss() }
-        v.addView(doneBtn)
+        val dialog = AlertDialog.Builder(this).setView(v).setCancelable(true).create()
+        v.addView(button("Done") { dialog.dismiss() })
         dialog.show()
     }
 

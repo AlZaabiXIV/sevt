@@ -81,6 +81,46 @@ object CompanionPrefs {
     fun autoRelaunchBlocked(ctx: Context): Boolean = p(ctx).getBoolean("autoRelaunchBlocked", false)
     fun setAutoRelaunchBlocked(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("autoRelaunchBlocked", on).apply() }
 
+
+    // ---- IAUS 2.0 update lifecycle ----
+    fun updateState(ctx: Context): String = p(ctx).getString("updateState", "idle") ?: "idle"
+    fun setUpdateState(ctx: Context, state: String) { p(ctx).edit().putString("updateState", state).apply() }
+    fun updateReminderAt(ctx: Context): Long = p(ctx).getLong("updateReminderAt", 0L)
+    fun setUpdateReminderAt(ctx: Context, at: Long) { p(ctx).edit().putLong("updateReminderAt", at).apply() }
+    fun updateLastCheckAt(ctx: Context): Long = p(ctx).getLong("updateLastCheckAt", 0L)
+    fun setUpdateLastCheckAt(ctx: Context, at: Long) { p(ctx).edit().putLong("updateLastCheckAt", at).apply() }
+    fun updateSuccessShown(ctx: Context): Boolean = p(ctx).getBoolean("updateSuccessShown", false)
+    fun setUpdateSuccessShown(ctx: Context, v: Boolean) { p(ctx).edit().putBoolean("updateSuccessShown", v).apply() }
+    fun lastInstalledVersionName(ctx: Context): String = p(ctx).getString("lastInstalledVersionName", "") ?: ""
+    fun lastInstalledVersionCode(ctx: Context): Int = p(ctx).getInt("lastInstalledVersionCode", 0)
+    fun setLastInstalledVersion(ctx: Context, name: String, code: Int) {
+        p(ctx).edit().putString("lastInstalledVersionName", name).putInt("lastInstalledVersionCode", code).apply()
+    }
+    fun pendingInstall(ctx: Context): AppUpdater.PendingInstall? {
+        val code = p(ctx).getInt("pendingVersionCode", 0)
+        if (code <= 0) return null
+        return AppUpdater.PendingInstall(
+            code,
+            p(ctx).getString("pendingVersionName", "") ?: "",
+            p(ctx).getString("pendingApkPath", "") ?: "",
+            p(ctx).getLong("pendingAt", 0L)
+        )
+    }
+    fun setPendingInstall(ctx: Context, info: AppUpdater.PendingInstall) {
+        p(ctx).edit()
+            .putInt("pendingVersionCode", info.versionCode)
+            .putString("pendingVersionName", info.versionName)
+            .putString("pendingApkPath", info.path)
+            .putLong("pendingAt", info.at)
+            .apply()
+    }
+    fun clearPendingInstall(ctx: Context) {
+        p(ctx).edit().remove("pendingVersionCode").remove("pendingVersionName")
+            .remove("pendingApkPath").remove("pendingAt").apply()
+    }
+    fun updateLastResult(ctx: Context): String = p(ctx).getString("updateLastResult", "") ?: ""
+    fun setUpdateLastResult(ctx: Context, r: String) { p(ctx).edit().putString("updateLastResult", r).apply() }
+
     fun lastKnownVersionCode(ctx: Context): Int = p(ctx).getInt("lastKnownVersionCode", 0)
     fun setLastKnownVersionCode(ctx: Context, code: Int) { p(ctx).edit().putInt("lastKnownVersionCode", code).apply() }
     fun hapticsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("haptics", true)
