@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.1.0";
+const VERSION = "2.2.0";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -314,8 +314,36 @@ function verifyStream(token) {
   } catch (e) { return null; }
 }
 
+// Like httpJson, but preserves the HTTP status so provider failures
+// (bad key, rate limit, outage) can be classified instead of masked as
+// "no trailer". data is null when the body was not valid JSON.
+function httpJsonStatus(urlObj, headers) {
+  return new Promise(function (resolve) {
+    var lib = urlObj.protocol === "https:" ? https : http;
+    var req = lib.request(urlObj, { method: "GET", headers: Object.assign({ Accept: "application/json" }, headers || {}) }, function (up) {
+      var b = "";
+      up.on("data", function (c) { b += c; });
+      up.on("end", function () {
+        var data = null;
+        try { data = JSON.parse(b); } catch (e) { data = null; }
+        resolve({ status: up.statusCode || 0, data: data });
+      });
+    });
+    req.on("error", function () { resolve({ status: 0, data: null }); });
+    req.setTimeout(8000, function () { req.destroy(); resolve({ status: 0, data: null }); });
+    req.end();
+  });
+}
+
+/**
+ * Resolves an official trailer through TMDB.
+ * Returns one of:
+ *   { trailer: {...} }  – a verified official trailer
+ *   { code: "..." }     – a classified failure (tmdb-auth, tmdb-rate-limited, network)
+ *   null                – TMDB answered but no confident match/trailer exists
+ */
 async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
-  if (!TMDB_API_KEY) return null;
+  if (!TMDB_API_KEY) return { code: "trailer-source-not-configured" };
   var key = "api_key=" + encodeURIComponent(TMDB_API_KEY) + "&language=en-US";
   var imdb = guidOf(item, "imdb") || (showItem && guidOf(showItem, "imdb")) || "";
   var tmdbId = guidOf(item, "tmdb") || (showItem && guidOf(showItem, "tmdb")) || "";
@@ -323,14 +351,22 @@ async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
   var wantTitle = (showItem && showItem.title) || (item && (item.grandparentTitle || item.title)) || "";
   var wantYear = parseInt((showItem && showItem.year) || (item && (item.year || String(item.originallyAvailableAt || "").slice(0, 4))) || 0, 10) || 0;
 
+  function classify(st) {
+    if (st === 401 || st === 403) return { code: "tmdb-auth" };
+    if (st === 429) return { code: "tmdb-rate-limited" };
+    if (st === 0) return { code: "network" };
+    return { code: "tmdb-provider-error" };
+  }
+
   var lookupId = "";
   // 1. Resolve by authoritative external id when available.
   if (tmdbId) lookupId = tmdbId;
   else if (imdb) {
-    var found = await httpJson(new URL(TMDB_BASE + "/find/" + encodeURIComponent(imdb) + "?" + key + "&external_source=imdb_id"));
-    if (found) {
-      var arr = (isTv ? found.tv_results : found.movie_results) || [];
-      if (!arr.length) arr = (found.movie_results || []).concat(found.tv_results || []);
+    var found = await httpJsonStatus(new URL(TMDB_BASE + "/find/" + encodeURIComponent(imdb) + "?" + key + "&external_source=imdb_id"));
+    if (found.status && (found.status < 200 || found.status >= 300)) return classify(found.status);
+    if (found.data) {
+      var arr = (isTv ? found.data.tv_results : found.data.movie_results) || [];
+      if (!arr.length) arr = (found.data.movie_results || []).concat(found.data.tv_results || []);
       if (arr.length && arr[0].id) lookupId = String(arr[0].id);
     }
   }
@@ -340,8 +376,9 @@ async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
     var params = isTv
       ? "&query=" + encodeURIComponent(wantTitle) + (wantYear ? "&first_air_date_year=" + wantYear : "")
       : "&query=" + encodeURIComponent(wantTitle) + (wantYear ? "&year=" + wantYear : "");
-    var sr = await httpJson(new URL(TMDB_BASE + endpoint + "?" + key + params));
-    var res = (sr && sr.results) || [];
+    var sr = await httpJsonStatus(new URL(TMDB_BASE + endpoint + "?" + key + params));
+    if (sr.status && (sr.status < 200 || sr.status >= 300)) return classify(sr.status);
+    var res = (sr.data && sr.data.results) || [];
     var best = null;
     for (var i = 0; i < res.length; i++) {
       var r = res[i];
@@ -353,15 +390,18 @@ async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
   }
   if (!lookupId) return null;
 
-  var vids = await httpJson(new URL(TMDB_BASE + (isTv ? "/tv/" : "/movie/") + encodeURIComponent(lookupId) + "/videos?" + key));
-  var v = pickTmdbVideo(vids, isTv ? seasonIndex : null);
+  var vids = await httpJsonStatus(new URL(TMDB_BASE + (isTv ? "/tv/" : "/movie/") + encodeURIComponent(lookupId) + "/videos?" + key));
+  if (vids.status && (vids.status < 200 || vids.status >= 300)) return classify(vids.status);
+  var v = pickTmdbVideo(vids.data, isTv ? seasonIndex : null);
   if (!v) return null;
   return {
-    kind: "youtube",
-    videoId: v.key,
-    title: v.name || "Official Trailer",
-    tmdbId: lookupId,
-    confidence: "tmdb"
+    trailer: {
+      kind: "youtube",
+      videoId: v.key,
+      title: v.name || "Official Trailer",
+      tmdbId: lookupId,
+      confidence: "tmdb"
+    }
   };
 }
 
@@ -461,14 +501,15 @@ async function resolveTrailer(ratingKey, typeHint) {
 
   // Tier 2: TMDB official trailers (requires an optional free key on this host).
   var tmdb = await tmdbLookup(item, showItem, type, seasonIndex);
-  if (tmdb) {
+  if (tmdb && tmdb.trailer) {
     return Object.assign({
       status: "ok",
       source: "tmdb",
       year: (showItem && showItem.year) || item.year || null,
       mediaTitle: (showItem && showItem.title) || item.title || ""
-    }, tmdb);
+    }, tmdb.trailer);
   }
+  var tmdbCode = (tmdb && tmdb.code) || "";
 
   // Tier 3: direct YouTube Data API search (optional key).
   var yt = await youtubeLookup(item, showItem, type, seasonIndex);
@@ -480,7 +521,13 @@ async function resolveTrailer(ratingKey, typeHint) {
     }, yt);
   }
 
-  return { status: "none", reason: (TMDB_API_KEY || YOUTUBE_API_KEY) ? "no-official-trailer" : "trailer-source-not-configured" };
+  // Classified failure: never report "no trailer" when a provider was
+  // unconfigured, rejected the credential or was unreachable.
+  var reason;
+  if (!TMDB_API_KEY && !YOUTUBE_API_KEY) reason = "trailer-source-not-configured";
+  else if (tmdbCode) reason = tmdbCode;
+  else reason = "no-official-trailer";
+  return { status: "none", reason: reason };
 }
 
 function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
@@ -488,7 +535,10 @@ function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
   if (!PLEX_TOKEN) return json(res, 503, { status: "unconfigured", reason: "plex-token-missing" }, origin);
   if (!/^\d{1,18}$/.test(String(ratingKey || ""))) return json(res, 400, { status: "error", reason: "invalid-key" }, origin);
   var tHint = String(typeHint || "").toLowerCase().replace(/[^a-z]/g, "").slice(0, 12);
-  var cacheKey = String(ratingKey) + ":" + tHint;
+  // The configuration signature keeps results produced before a provider was
+  // configured from masking that provider afterwards.
+  var cfgSig = (TMDB_API_KEY ? "t" : "-") + (YOUTUBE_API_KEY ? "y" : "-");
+  var cacheKey = String(ratingKey) + ":" + tHint + ":" + cfgSig;
   function present(payload) {
     if (payload && payload.status === "ok" && payload.partPath) {
       var out = Object.assign({}, payload);
@@ -500,7 +550,13 @@ function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
   }
   var hit = trailerCache.get(cacheKey);
   var now = Date.now();
-  if (hit && now - hit.at < hit.ttl) return json(res, 200, present(hit.payload), origin);
+  if (hit && now - hit.at < hit.ttl) {
+    // A negative result produced while no provider was configured must be
+    // revalidated once a provider becomes available.
+    var staleSource = hit.payload && hit.payload.reason === "trailer-source-not-configured" && (TMDB_API_KEY || YOUTUBE_API_KEY);
+    if (!staleSource) return json(res, 200, present(hit.payload), origin);
+    trailerCache.delete(cacheKey);
+  }
   if (trailerInflight.has(cacheKey)) {
     return trailerInflight.get(cacheKey).then(function (payload) {
       json(res, 200, present(payload), origin);
@@ -539,6 +595,7 @@ function localStatus(req, res) {
         mediaAccess: MEDIA_ALL ? "all" : MEDIA_LIST.length + " allowed account(s)",
         publicHostname: PUBLIC_HOSTNAME || "",
         trailerSource: (TMDB_API_KEY && YOUTUBE_API_KEY) ? "plex+tmdb+youtube" : TMDB_API_KEY ? "plex+tmdb" : YOUTUBE_API_KEY ? "plex+youtube" : "plex+override",
+        trailerSources: { plex: !!PLEX_TOKEN, tmdb: !!TMDB_API_KEY, youtubeDataApi: !!YOUTUBE_API_KEY },
         trailerCache: trailerCache.size
       }
     });

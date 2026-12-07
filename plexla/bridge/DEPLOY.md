@@ -17,6 +17,32 @@ Set the variables from `.env.example` in the process environment. Keep `token.tx
 
 `MEDIA_ACCESS=all` authorizes every authenticated SEVT account. Otherwise set a comma-separated list of SEVT user UUIDs. An empty value denies everyone except none — do not leave it blank.
 
+## 2a. Official trailers through TMDB (optional, Media PC only)
+
+The owner has a personal, non-commercial TMDB developer account. The key is read from this host only and is never sent to the browser.
+
+1. Open the protected configuration file (default `C:\ProgramData\PLEXLA\config.json`).
+2. Add the key beside the existing values:
+
+```json
+{
+  "tmdbApiKey": "REPLACE_WITH_PRIVATE_KEY"
+}
+```
+
+   Alternatively set the environment variable `TMDB_API_KEY` on the service. Do not put the key in `token.txt`, a repository, a screenshot or a report.
+3. Restart only the connector service.
+4. Confirm the connector reports the source as configured:
+
+```powershell
+curl.exe -H "x-plexla-management: <management key>" http://127.0.0.1:4000/local/status
+```
+
+   `configured.trailerSources.tmdb` must be `true`. The key itself is never returned.
+
+`YOUTUBE_API_KEY` is optional and only enables the additional direct YouTube search tier; TMDB-associated trailer playback works without it. Cached "not configured" results are revalidated automatically after the key is added, and the trailer window now distinguishes `tmdb-auth`, `tmdb-rate-limited`, `network`, `connector-unavailable` and `no-official-trailer` instead of always saying no trailer exists.
+
+
 ## 3. Start
 
 ```powershell
