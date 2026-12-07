@@ -1,24 +1,24 @@
 {
   "appName": "SEVT AI Voice Companion",
   "packageId": "com.sinistero.sevt.voicecompanion",
-  "versionName": "1.3.0",
-  "versionCode": 4,
+  "versionName": "1.3.1",
+  "versionCode": 5,
   "channel": "owner-testing",
   "releaseDate": "2026-12-07",
   "minAndroid": "Android 8.0 (API 26)",
   "targetAndroid": "Android 15 (API 35)",
   "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
-  "apkFile": "SEVT_AI_Voice_Companion_1.3.0_release.apk",
-  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.0_release.apk",
+  "apkFile": "SEVT_AI_Voice_Companion_1.3.1_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.1_release.apk",
   "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
-  "apkBytes": 38693014,
-  "sha256": "42136c49f0d59b2f811b8e8822779cc38877cf223d1d0a86570b8df617cd5174",
-  "upgradeNote": "Compatible in-place update from v1.2.0 using the identical release signing key. Account session, pairing, local Vosk model and custom settings are preserved. This is the first release that can be installed through the in-app updater.",
+  "apkBytes": 38693126,
+  "sha256": "c95ce56be32745b752f023ece787080fca4aac3307683c87b264ef83982fcb38",
+  "upgradeNote": "Compatible in-place update from v1.3.0 using the identical release signing key. Adds automatic relaunch after an update where Android permits it, with an Open SEVT notification fallback. Account, pairing, Vosk model and settings are preserved.",
   "releaseNotes": [
-    "Intelligent Voice Source Arbitration (IVSA): one spoken request now produces one execution and one spoken reply even when the phone and the browser both hear the wake phrase.",
-    "Source ownership status: the companion shows whether this phone or the paired browser is the authoritative recognition source.",
-    "Standalone assistant-name activation is now an explicit opt-in setting, off by default, so ordinary conversation never activates the assistant.",
-    "Secure identifier sign-in via the auth-identifier service (email or username) with automatic fallback.",
-    "Keeps the working Vosk wake recognition, Dual-Action Microphone Control, Live Diagnostic Terminal and Android navigation insets."
+    "After an in-place update the app now attempts to reopen itself automatically when Android permits it.",
+    "If Android blocks background launch, a one-tap Open SEVT notification is posted instead, and the success dialog appears the next time the app is opened.",
+    "Send the anon authorization header on secure identifier sign-in, matching the web client.",
+    "Success dialog now states whether the app opened automatically or required a manual open.",
+    "No change to voice recognition, pairing, or data storage."
   ]
 }
