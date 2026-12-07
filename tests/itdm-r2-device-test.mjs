@@ -48,6 +48,14 @@ const rpc = (name, args, token) => api('/rest/v1/rpc/' + name, { method: 'POST',
   const legacyRows = Array.isArray(legacy.body) ? legacy.body : [];
   log('DEV-04 revoked device is labelled in v2 and excluded from active targets', !!bRow && bRow.revoked === true && legacyRows.length === 1 && legacyRows[0].id === devA.id, JSON.stringify({ v2: rows1.map((x) => [x.name, x.revoked]), active: legacyRows.length }));
 
+  const badRestore = await rpc('itdm_restore_device', { p_device_id: devB.id, p_key: keyA, p_secret: SB }, token);
+  const wrongSecret = await rpc('itdm_restore_device', { p_device_id: devB.id, p_key: keyB, p_secret: SA }, token);
+  const goodRestore = await rpc('itdm_restore_device', { p_device_id: devB.id, p_key: keyB, p_secret: SB }, token);
+  const afterRestore = await rpc('itdm_list_devices_v2', { p_controller_key: keyA }, token);
+  const bRestored = (Array.isArray(afterRestore.body) ? afterRestore.body : []).find(function (x) { return x.id === devB.id; });
+  log('DEV-04a only the same browser (key + secret) can restore itself', badRestore.body === false && wrongSecret.body === false && goodRestore.body === true && !!bRestored && bRestored.revoked === false, JSON.stringify({ badRestore: badRestore.body, wrongSecret: wrongSecret.body, goodRestore: goodRestore.body, revoked: bRestored && bRestored.revoked }));
+  const revokeAgain = await rpc('itdm_revoke_device', { p_device_id: devB.id }, token);
+
   const claim = await rpc('itdm_claim_command', { p_id: '00000000-0000-0000-0000-000000000001', p_device_id: devB.id, p_secret: SB }, token);
   log('DEV-05 a revoked device cannot claim a command', claim.body === 'not-authorized', 'body=' + JSON.stringify(claim.body));
 
