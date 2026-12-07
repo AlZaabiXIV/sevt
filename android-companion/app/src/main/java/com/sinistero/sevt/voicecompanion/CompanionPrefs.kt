@@ -32,6 +32,12 @@ object CompanionPrefs {
         SecureStore.put(ctx, "access", access)
         SecureStore.put(ctx, "refresh", refresh)
     }
+    fun tokenExpiresAt(ctx: Context): Long = p(ctx).getLong("tokenExpiresAt", 0L)
+    fun setTokens(ctx: Context, access: String?, refresh: String?, expiresInSeconds: Long) {
+        setTokens(ctx, access, refresh)
+        p(ctx).edit().putLong("tokenExpiresAt", System.currentTimeMillis() + (expiresInSeconds.coerceAtLeast(60) * 1000)).apply()
+    }
+    fun clearSessionExpiry(ctx: Context) { p(ctx).edit().remove("tokenExpiresAt").apply() }
 
     fun userId(ctx: Context): String = p(ctx).getString("userId", "") ?: ""
     fun email(ctx: Context): String = p(ctx).getString("email", "") ?: ""

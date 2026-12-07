@@ -498,7 +498,23 @@ class MainActivity : Activity() {
         card.addView(cardTitle("MY ACCOUNT"))
 
         if (CompanionPrefs.userId(this).isNotBlank()) {
-            card.addView(label("● Signed In", 15, green, true))
+            val sessionOk = SessionManager.hasSession(this)
+            val fresh = sessionOk && SessionManager.isFresh(this)
+            val recentlyFailed = SessionManager.lastAuthFailureAt > 0 &&
+                System.currentTimeMillis() - SessionManager.lastAuthFailureAt < 30 * 60 * 1000L
+            when {
+                !sessionOk || (recentlyFailed && !fresh) -> {
+                    card.addView(label("● Sign-in required", 15, red, true))
+                    card.addView(body("Your account session has expired and could not be renewed automatically. Sign in again to restore device authorization and voice commands."))
+                    card.addView(button("Sign In Again") { signOut() })
+                    return card
+                }
+                !fresh -> {
+                    card.addView(label("● Signed In · Renewing session", 15, gold, true))
+                    card.addView(body("The access token is being renewed automatically before it expires."))
+                }
+                else -> card.addView(label("● Signed In", 15, green, true))
+            }
             val lockedId = TextView(this).apply {
                 text = CompanionPrefs.email(this@MainActivity)
                 textSize = 13f
@@ -644,7 +660,7 @@ class MainActivity : Activity() {
         DiagLog.add("AUTH", "Authentication request started")
         Thread {
             SupabaseClient.signInWithIdentifier(id, pw).onSuccess { s ->
-                CompanionPrefs.setTokens(this, s.accessToken, s.refreshToken)
+                CompanionPrefs.setTokens(this, s.accessToken, s.refreshToken, s.expiresIn)
                 CompanionPrefs.setAccount(this, s.userId, s.email.ifBlank { id })
                 SupabaseClient.fetchSettings(s.accessToken, s.userId).onSuccess {
                     CompanionPrefs.applySettings(this, it)
@@ -784,13 +800,19 @@ class MainActivity : Activity() {
     }
 
     private fun itdmRefreshDevices(done: () -> Unit) {
-        val token = CompanionPrefs.accessToken(this)
         val uid = CompanionPrefs.userId(this)
-        if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first"); return }
+        if (!SessionManager.hasSession(this) || uid.isBlank()) { toast("Sign in first"); return }
         Thread {
             val key = CompanionPrefs.controllerKey(this)
-            val arr = SupabaseClient.itdmList(token, key)
-            if (arr != null) CompanionPrefs.setDevicesJson(this, arr.toString())
+            val res = SessionManager.run(this) { t ->
+                SupabaseClient.itdmList(t, key)?.let { Result.success(it) }
+                    ?: Result.failure(Exception("Device list unavailable"))
+            }
+            res.onSuccess { arr -> CompanionPrefs.setDevicesJson(this, arr.toString()) }
+                .onFailure { e ->
+                    DiagLog.add("TARGET", "Device list failed: ${e.message}", "WARN")
+                    runOnUiThread { toast(SessionManager.friendly(e)) }
+                }
             runOnUiThread { done() }
         }.start()
     }
@@ -852,12 +874,18 @@ class MainActivity : Activity() {
                     .setPositiveButton("Save") { _, _ ->
                         val newName = input.text.toString().trim()
                         if (newName.isBlank()) return@setPositiveButton
-                        val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
-                        if (token.isNullOrBlank() || uid.isBlank()) return@setPositiveButton
+                        if (!SessionManager.hasSession(this)) return@setPositiveButton
                         Thread {
-                            SupabaseClient.itdmRename(token, id, newName)
-                            if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, id, newName, ty)
-                            runOnUiThread { itdmRefreshDevices { renderTab() } }
+                            val res = SessionManager.run(this) { t ->
+                                if (SupabaseClient.itdmRename(t, id, newName)) Result.success(true)
+                                else Result.failure(Exception("Rename failed"))
+                            }
+                            res.onSuccess {
+                                if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, id, newName, ty)
+                                runOnUiThread { itdmRefreshDevices { renderTab() } }
+                            }.onFailure { e ->
+                                runOnUiThread { toast(SessionManager.friendly(e)) }
+                            }
                         }.start()
                     }.setNegativeButton("Cancel", null).show()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) })
@@ -867,12 +895,18 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this).setTitle("Revoke device")
                         .setMessage("Stop sending commands to $nm?")
                         .setPositiveButton("Revoke") { _, _ ->
-                            val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
-                            if (token.isNullOrBlank() || uid.isBlank()) return@setPositiveButton
+                            if (!SessionManager.hasSession(this)) return@setPositiveButton
                             Thread {
-                                SupabaseClient.itdmRevoke(token, id)
-                                if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, "", "", "")
-                                runOnUiThread { itdmRefreshDevices { renderTab() } }
+                                val res = SessionManager.run(this) { t ->
+                                    if (SupabaseClient.itdmRevoke(t, id)) Result.success(true)
+                                    else Result.failure(Exception("Revoke failed"))
+                                }
+                                res.onSuccess {
+                                    if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, "", "", "")
+                                    runOnUiThread { itdmRefreshDevices { renderTab() } }
+                                }.onFailure { e ->
+                                    runOnUiThread { toast(SessionManager.friendly(e)) }
+                                }
                             }.start()
                         }.setNegativeButton("Cancel", null).show()
                 })
@@ -892,18 +926,21 @@ class MainActivity : Activity() {
         card.addView(button("Authorize Device") {
             val code = devCodeInput?.text?.toString()?.trim().orEmpty()
             if (code.length != 6) { toast("Enter the 6-digit code"); return@button }
-            val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
-            if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first"); return@button }
+            val uid = CompanionPrefs.userId(this)
+            if (!SessionManager.hasSession(this) || uid.isBlank()) { toast("Sign in first"); return@button }
             toast("Authorizing\u2026")
             Thread {
-                val res = SupabaseClient.itdmRedeem(token, code, CompanionPrefs.controllerKey(this))
+                val res = SessionManager.run(this) { t ->
+                    SupabaseClient.itdmRedeem(t, code, CompanionPrefs.controllerKey(this))
+                }
                 res.onSuccess { d ->
                     val id = d.optString("id"); val nm = d.optString("name"); val ty = d.optString("device_type", "other")
                     if (CompanionPrefs.targetDeviceId(this).isBlank()) CompanionPrefs.setTargetDevice(this, id, nm, ty)
                     DiagLog.add("TARGET", "Device authorized: $nm")
-                    runOnUiThread { devCodeInput?.setText(""); itdmRefreshDevices { renderTab() }; toast("Authorized $nm") }
+                    runOnUiThread { devCodeInput?.setText(""); itdmRefreshDevices { renderTab() }; toast("Device successfully authorized: $nm") }
                 }.onFailure { e ->
-                    runOnUiThread { toast(e.message ?: "Authorization failed") }
+                    DiagLog.add("TARGET", "Authorization failed: ${e.message}", "WARN")
+                    runOnUiThread { toast(SessionManager.friendly(e)) }
                 }
             }.start()
         })
@@ -958,9 +995,8 @@ class MainActivity : Activity() {
             pairErrorText?.visibility = View.VISIBLE
             return
         }
-        val token = CompanionPrefs.accessToken(this)
         val uid = CompanionPrefs.userId(this)
-        if (token.isNullOrBlank() || uid.isBlank()) {
+        if (!SessionManager.hasSession(this) || uid.isBlank()) {
             pairErrorText?.text = "Sign in first before pairing."
             pairErrorText?.visibility = View.VISIBLE
             return
@@ -974,7 +1010,7 @@ class MainActivity : Activity() {
 
         DiagLog.add("PAIR", "Pairing attempt with code $code")
         Thread {
-            SupabaseClient.fetchSettings(token, uid).onSuccess { data ->
+            SessionManager.run(this) { t -> SupabaseClient.fetchSettings(t, uid) }.onSuccess { data ->
                 val bridge = data.optJSONObject("voiceBridge")
                 val serverCode = bridge?.optString("code") ?: ""
                 val targetId = bridge?.optString("targetId") ?: ""
@@ -1210,11 +1246,11 @@ class MainActivity : Activity() {
                 "Both recognition sources stay authorized. Duplicate recognition is correlated so one spoken request executes once and replies once."
         ))
         card.addView(ghostButton("Refresh Source Status") {
-            val token = CompanionPrefs.accessToken(this)
             val uid = CompanionPrefs.userId(this)
-            if (!token.isNullOrBlank() && uid.isNotBlank()) {
+            if (SessionManager.hasSession(this) && uid.isNotBlank()) {
                 Thread {
-                    SupabaseClient.fetchSettings(token, uid).onSuccess { CompanionPrefs.applySettings(this, it) }
+                    SessionManager.run(this) { t -> SupabaseClient.fetchSettings(t, uid) }
+                        .onSuccess { CompanionPrefs.applySettings(this, it) }
                 }.start()
             }
             renderTab()
@@ -1377,9 +1413,8 @@ class MainActivity : Activity() {
 
     // ---------------- Asynchronous Actions (Preserves Scroll Position!) ----------------
     private fun testConnection() {
-        val token = CompanionPrefs.accessToken(this)
         val uid = CompanionPrefs.userId(this)
-        if (token.isNullOrBlank() || uid.isBlank()) {
+        if (!SessionManager.hasSession(this) || uid.isBlank()) {
             connectionStatusText?.text = "Connection: Sign in required"
             toast("Sign in first.")
             return
@@ -1387,7 +1422,7 @@ class MainActivity : Activity() {
         connectionStatusText?.text = "Connection: Testing bridge…"
         DiagLog.add("SYNC", "Connection test started")
         Thread {
-            SupabaseClient.fetchSettings(token, uid).onSuccess { data ->
+            SessionManager.run(this) { t -> SupabaseClient.fetchSettings(t, uid) }.onSuccess { data ->
                 CompanionPrefs.applySettings(this, data)
                 val b = data.optJSONObject("voiceBridge")
                 val pairedOk = b != null && b.optString("code") == CompanionPrefs.pairCode(this) && CompanionPrefs.pairCode(this).isNotBlank()

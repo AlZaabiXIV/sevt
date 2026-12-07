@@ -103,7 +103,7 @@ class VoiceService : Service() {
     private fun prerequisites(): String? {
         reloadPrefs()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "Microphone permission denied"
-        if (userId.isBlank() || accessToken.isBlank()) return "Sign in required"
+        if (userId.isBlank() || !SessionManager.hasSession(this)) return "Sign in required"
         if (CompanionPrefs.targetDeviceId(this).isBlank()) return "Select a command target"
         if (!ModelManager.isInstalled(this)) return "Recognition model required"
         return null
@@ -286,11 +286,12 @@ class VoiceService : Service() {
     }
 
     private fun refreshConfig() {
-        val token = accessToken
-        if (token.isBlank() || userId.isBlank()) return
+        if (userId.isBlank()) return
+        val token = authToken()
+        if (token.isBlank()) return
         Thread {
             var result = SupabaseClient.fetchSettings(token, userId)
-            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.fetchSettings(accessToken, userId) }
+            if (result.isFailure && refreshSession()) result = SupabaseClient.fetchSettings(authToken(), userId)
             result.onSuccess { data ->
                 CompanionPrefs.applySettings(this, data)
                 val bridge = data.optJSONObject("voiceBridge")
@@ -353,27 +354,29 @@ class VoiceService : Service() {
     }
 
     private fun sendPresence(isListening: Boolean) {
-        val token = accessToken
-        if (token.isBlank() || userId.isBlank() || targetId.isBlank()) return
+        if (userId.isBlank() || targetId.isBlank()) return
+        val token = authToken()
+        if (token.isBlank()) return
         var result = SupabaseClient.sendPresence(token, userId, deviceId, pairCode, targetId, isListening)
         if (result.isFailure) {
-            if (refreshSession()) result = SupabaseClient.sendPresence(accessToken, userId, deviceId, pairCode, targetId, isListening)
+            if (refreshSession()) result = SupabaseClient.sendPresence(authToken(), userId, deviceId, pairCode, targetId, isListening)
         }
         if (result.isFailure) DiagLog.add("BRIDGE", result.exceptionOrNull()?.message ?: "Presence failed", "WARN")
     }
 
     private fun refreshSession(): Boolean {
-        val rt = refreshToken
-        if (rt.isBlank()) return false
-        val r = SupabaseClient.refresh(rt)
-        return r.map { session ->
-            accessToken = session.accessToken
-            refreshToken = session.refreshToken.ifBlank { rt }
-            if (session.userId.isNotBlank()) userId = session.userId
-            CompanionPrefs.setTokens(this, accessToken, refreshToken)
-            DiagLog.add("AUTH", "Session refreshed")
-            true
-        }.getOrElse { false }
+        val t = SessionManager.ensure(this, force = true)
+        if (t.isNullOrBlank()) return false
+        accessToken = t
+        refreshToken = CompanionPrefs.refreshToken(this) ?: ""
+        return true
+    }
+
+    /** Returns a renewed access token when available; syncs the local copy. */
+    private fun authToken(): String {
+        val t = SessionManager.ensure(this) ?: accessToken
+        if (t.isNotBlank()) accessToken = t
+        return t
     }
 
     private fun sendCommand(command: String, source: String) {
@@ -391,9 +394,14 @@ class VoiceService : Service() {
             .put("target", CompanionPrefs.targetName(this)).put("status", "Sending")
         CompanionPrefs.addActivity(this, entry)
         Thread {
+            val liveToken = authToken()
+            if (liveToken.isBlank()) {
+                lastAck = "sign in required"; status = "Sign-in Required"; visualState = "error"
+                updateActivity(commandId, "Failed"); updateNotification(); return@Thread
+            }
             // An interactive command must not be queued for an unavailable
             // target. Check readiness first; if it is not ready, do not submit.
-            if (!SupabaseClient.itdmTargetReady(accessToken, targetDev)) {
+            if (!SupabaseClient.itdmTargetReady(liveToken, targetDev)) {
                 lastAck = "target unavailable"
                 status = "Selected Target Unavailable"
                 visualState = "error"
@@ -402,8 +410,8 @@ class VoiceService : Service() {
                 updateNotification()
                 return@Thread
             }
-            var result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
-            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId) }
+            var result = SupabaseClient.sendVoice(liveToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
+            if (result.isFailure && refreshSession()) result = SupabaseClient.sendVoice(authToken(), userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
             result.onSuccess {
                 status = "Command delivered"
                 lastAck = "delivered"
@@ -411,7 +419,7 @@ class VoiceService : Service() {
                 DiagLog.add("BRIDGE", "Command delivered to target")
                 updateActivity(commandId, "Delivered")
                 Thread.sleep(1200)
-                val ack = SupabaseClient.latestAck(accessToken, userId, commandId)
+                val ack = SupabaseClient.latestAck(authToken(), userId, commandId)
                 if (ack != null) {
                     lastAck = ack; status = "Command $ack"
                     updateActivity(commandId, ack.replaceFirstChar { it.titlecase(Locale.US) })
@@ -425,7 +433,7 @@ class VoiceService : Service() {
                 }, 900)
             }.onFailure { e ->
                 // Never leave an addressed command pending for a late reconnect.
-                try { SupabaseClient.itdmCancel(accessToken, commandId) } catch (ex: Exception) {}
+                try { SupabaseClient.itdmCancel(authToken(), commandId) } catch (ex: Exception) {}
                 error = e.message ?: "Delivery failed"
                 status = "Command not delivered"
                 visualState = "error"

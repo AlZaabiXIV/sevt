@@ -8,7 +8,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Session(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
+data class Session(val accessToken: String, val refreshToken: String, val userId: String, val email: String, val expiresIn: Long = 3600)
 
 object SupabaseClient {
     private const val TIMEOUT = 15000
@@ -66,7 +66,7 @@ object SupabaseClient {
                 val refresh = o.optString("refresh_token")
                 val uid = user?.optString("id") ?: ""
                 val mail = user?.optString("email") ?: ""
-                if (access.isNotBlank() && uid.isNotBlank()) return Result.success(Session(access, refresh, uid, mail))
+                if (access.isNotBlank() && uid.isNotBlank()) return Result.success(Session(access, refresh, uid, mail, o.optLong("expires_in", 3600L)))
                 return Result.failure(IllegalStateException("Sign in response was incomplete."))
             }
             if (code == 401 || code == 400) {
@@ -94,7 +94,7 @@ object SupabaseClient {
         val id = user?.optString("id") ?: ""
         val mail = user?.optString("email") ?: email
         if (access.isBlank() || id.isBlank()) throw IllegalStateException("Sign in response was incomplete.")
-        Result.success(Session(access, refresh, id, mail))
+        Result.success(Session(access, refresh, id, mail, o.optLong("expires_in", 3600L)))
     } catch (e: Exception) { Result.failure(e) }
 
     fun refresh(refreshToken: String): Result<Session> = try {
@@ -103,7 +103,7 @@ object SupabaseClient {
         if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Session refresh failed"))
         val o = JSONObject(text)
         val user = o.optJSONObject("user")
-        Result.success(Session(o.optString("access_token"), o.optString("refresh_token"), user?.optString("id") ?: "", user?.optString("email") ?: ""))
+        Result.success(Session(o.optString("access_token"), o.optString("refresh_token"), user?.optString("id") ?: "", user?.optString("email") ?: "", o.optLong("expires_in", 3600L)))
     } catch (e: Exception) { Result.failure(e) }
 
     fun fetchSettings(access: String, userId: String): Result<JSONObject> = try {
