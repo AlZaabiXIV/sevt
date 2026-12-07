@@ -6,16 +6,18 @@ import path from 'node:path';
 
 const SUITES = [
   { file: 'auth-deployed-backend-test.mjs', gates: ['RG-01', 'RG-02', 'RG-03', 'RG-04'], live: true },
-  { file: 'itdm-live-test.mjs', gates: ['RG-14', 'RG-15', 'RG-17'], live: true, mutating: true },
+  { file: 'itdm-live-test.mjs', gates: ['RG-14', 'RG-15', 'RG-48', 'RG-49', 'RG-50'], live: true, mutating: true },
   { file: 'stage01-gps-controls-test.mjs', gates: ['RG-19', 'RG-20', 'RG-30'] },
   { file: 'ga-b01-ine-test.mjs', gates: ['RG-05', 'RG-19', 'RG-30'] },
   { file: 'ga-b02-assistant-name-test.mjs', gates: ['RG-05'] },
   { file: 'stage02-uvrs-test.mjs', gates: ['RG-15', 'RG-16', 'RG-17', 'RG-18'] },
   { file: 'speedometer-gauge-test.mjs', gates: ['RG-08', 'RG-09', 'RG-30'] },
-  { file: 'gadgets-mvgs-test.mjs', gates: ['RG-06', 'RG-07', 'RG-30'] },
+  { file: 'gadgets-mvgs-test.mjs', gates: ['RG-06', 'RG-07', 'RG-30', 'RG-51', 'RG-52', 'RG-53'] },
+  { file: 'uss-test.mjs', gates: ['RG-31', 'RG-32', 'RG-33', 'RG-34', 'RG-35', 'RG-36'] },
+  { file: 'dmcp-pss-test.mjs', gates: ['RG-37', 'RG-38', 'RG-39', 'RG-40', 'RG-41', 'RG-42', 'RG-43', 'RG-44', 'RG-45', 'RG-46', 'RG-54'] },
   { file: 'cte-trailer-match-test.js', gates: ['RG-23'] },
   { file: 'cte-bridge-integration-test.mjs', gates: ['RG-23'] },
-  { file: 'cte-interaction-test.mjs', gates: ['RG-23', 'RG-24', 'RG-30'] }
+  { file: 'cte-interaction-test.mjs', gates: ['RG-23', 'RG-24', 'RG-30', 'RG-37', 'RG-54'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

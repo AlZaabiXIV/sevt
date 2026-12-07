@@ -338,9 +338,9 @@ const ackStatuses = async () => {
   // ADS screenshots with the source & download section scrolled into view
   for (const [w, h] of [[1920, 1140], [1180, 980], [1920, 1079], [1180, 919], [390, 844]]) {
     await V.setVp(w, h); await openAI(V);
-    await V.ev(`(function(){var e=document.getElementById('uvrsSource');if(!e)return;e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();if(r.top<0||r.top>window.innerHeight-80)window.scrollBy(0,r.top-80);})()`); await sleep(350);
+    await V.ev(`(function(){var s=document.getElementById('uvrsSource');var e=s?(s.parentNode.querySelector('.uss-wrap')||s):null;if(!e)return;e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();if(r.top<0||r.top>window.innerHeight-80)window.scrollBy(0,r.top-80);})()`); await sleep(350);
     const overflow = await V.ev(`document.documentElement.scrollWidth > window.innerWidth + 1`);
-    const vis = await V.ev(`(function(){var s=document.getElementById('uvrsSource'),d=document.getElementById('uvrsDownloadApk'),q=document.getElementById('uvrsQrImg');var r=s?s.getBoundingClientRect():null;return !!(s&&d&&q&&r&&r.bottom>0&&r.top<window.innerHeight);})()`);
+    const vis = await V.ev(`(function(){var s=document.getElementById('uvrsSource'),d=document.getElementById('uvrsDownloadApk'),q=document.getElementById('uvrsQrImg');var v=s?(s.parentNode.querySelector('.uss-wrap')||s):null;var r=v?v.getBoundingClientRect():null;return !!(v&&d&&q&&r&&r.bottom>0&&r.top<window.innerHeight&&r.width>40);})()`);
     log('UVRS-ADS ' + w + '\u00d7' + h, overflow === false && vis === true, 'overflow=' + overflow + ' controlsInView=' + vis);
     await V.shot('s021-uvrs-settings-' + w + 'x' + h + '.png');
   }
