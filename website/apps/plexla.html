@@ -748,6 +748,18 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   .settings-nav button{white-space:nowrap}
 }
 body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.001ms!important}
+
+/* Stage 03.4-R3 — library reorder mode */
+.lib-group-head{margin:14px 8px 4px;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.lrs-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 4px 8px;flex-wrap:wrap}
+.lrs-head span{font-size:.8rem;font-weight:700;color:var(--text)}
+.lrs-head .btn{padding:5px 8px;font-size:.72rem}
+.lrs-hint{font-size:.68rem;color:var(--muted);padding:0 4px 8px;line-height:1.4}
+.lrs-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 8px;margin-bottom:4px;cursor:default}
+.lrs-row.dragging{border-color:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:.95}
+.lrs-grip{cursor:grab;color:var(--muted);font-size:1rem;line-height:1;letter-spacing:-2px;padding:4px 4px;touch-action:none;user-select:none}
+.lrs-grip:active{cursor:grabbing;color:var(--accent)}
+.lrs-name{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -912,7 +924,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
           <h4>Cinematic Trailers</h4>
           <div class="motion-row"><span class="lbl">Enable official trailers</span><select class="input" id="cteEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
           <div class="motion-row"><span class="lbl">Start trailers muted</span><select class="input" id="cteMuted"><option value="on">On</option><option value="off">Off</option></select></div>
-          <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu.</div>
+          <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the options menu. Trailers open only from Watch Trailer.</div>
           <div class="motion-note">Official studio trailers are resolved by your PLEXLA connector (Plex extras, or TMDB when a key is configured). Trailers never change your Plex watch history or Resume position.</div>
           <div class="motion-note" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted)">
             <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.04em;color:#01b4e4">
@@ -2129,6 +2141,10 @@ function clearArtCache() {
 
   var SORTS = [
     { v: "titleSort:asc", l: "Title A\u2013Z" }, { v: "titleSort:desc", l: "Title Z\u2013A" },
+    { v: "year:desc", l: "Year \u2014 newest" }, { v: "year:asc", l: "Year \u2014 oldest" },
+    { v: "audienceRating:desc", l: "Audience rating \u2014 high" }, { v: "audienceRating:asc", l: "Audience rating \u2014 low" },
+    { v: "viewOffset:desc", l: "Progress \u2014 most" }, { v: "viewCount:desc", l: "Plays \u2014 most" },
+    { v: "random", l: "Randomly" },
     { v: "originallyAvailableAt:desc", l: "Release date \u2014 newest" }, { v: "originallyAvailableAt:asc", l: "Release date \u2014 oldest" },
     { v: "addedAt:desc", l: "Date added \u2014 newest" }, { v: "addedAt:asc", l: "Date added \u2014 oldest" },
     { v: "rating:desc", l: "Rating \u2014 high" }, { v: "rating:asc", l: "Rating \u2014 low" },
@@ -2174,17 +2190,18 @@ function clearArtCache() {
       return String(a.title || "").localeCompare(String(b.title || ""));
     });
   }
-  function fetchAllPages(keys, sort, type) {
-    var cap = 20000, pageSize = 200, all = [];
+  function fetchAllPages(keys, sort, type, extra) {
+    var cap = 20000, pageSize = 200, all = [], totalSum = 0, totalKnown = false;
     function one(key) {
       var start = 0;
       function page() {
-        var url = "/library/sections/" + key + "/all?sort=" + encodeURIComponent(sort) + "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize + (type ? "&type=" + encodeURIComponent(type) : "");
+        var url = "/library/sections/" + key + "/all?sort=" + encodeURIComponent(sort) + "&X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + pageSize + (type ? "&type=" + encodeURIComponent(type) : "") + (extra || "");
         return pmde(url).then(function (res) {
           if (res.status !== "ok") { if (res.status === "empty") return; throw res; }
           var mc = (res.data && res.data.MediaContainer) || {}, md = mc.Metadata || [];
           all = all.concat(md); start += md.length;
           var total = (typeof mc.totalSize === "number") ? mc.totalSize : null;
+          if (total != null) { totalSum += total; totalKnown = true; }
           if (!md.length || (total != null && start >= total) || all.length >= cap) return;
           return page();
         });
@@ -2196,7 +2213,7 @@ function clearArtCache() {
     return chain.then(function () {
       var seen = {}, out = [];
       all.forEach(function (it) { var k = String(it.ratingKey); if (seen[k]) return; seen[k] = 1; out.push(it); });
-      return { status: out.length ? "ok" : "empty", items: out, error: null };
+      return { status: out.length ? "ok" : "empty", items: out, total: totalKnown ? totalSum : null, error: null };
     });
   }
   function listRow(it) {
@@ -2229,12 +2246,24 @@ function clearArtCache() {
     var prefKey = keys.length === 1 ? keys[0] : ("type:" + lib.type);
     var lp = libPrefs(prefKey);
     var viewSeq = ++reqSeq;
-    var st = { items: [], mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, country: lp.country, audioLang: lp.audioLang, subLang: lp.subLang, q: "", shown: 60, loading: true, error: null, seq: 0 };
+    function filterQuery(x) {
+      var q = "";
+      if (x.genre) q += "&genre=" + encodeURIComponent(x.genre);
+      if (x.year) q += "&year=" + encodeURIComponent(x.year);
+      if (x.decade) q += "&decade=" + encodeURIComponent(x.decade);
+      if (x.contentRating) q += "&contentRating=" + encodeURIComponent(x.contentRating);
+      if (x.resolution) q += "&resolution=" + encodeURIComponent(x.resolution);
+      if (x.watched === "unwatched" || x.mode === "unwatched") q += "&unwatched=1";
+      return q;
+    }
+    var st = { items: [], total: null, mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, country: lp.country, audioLang: lp.audioLang, subLang: lp.subLang, q: "", shown: 60, loading: true, error: null, seq: 0 };
     var typeLabel = lib.type === "show" ? "TV Shows" : (lib.type === "movie" ? "Movies" : lib.type);
     function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; lp.decade = st.decade; lp.contentRating = st.contentRating; lp.resolution = st.resolution; lp.director = st.director; lp.actor = st.actor; lp.country = st.country; lp.audioLang = st.audioLang; lp.subLang = st.subLang; savePrefs(); }
     function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" }); if (st.contentRating) a.push({ k: "contentRating", l: "Rated " + st.contentRating }); if (st.resolution) a.push({ k: "resolution", l: "Resolution: " + st.resolution }); if (st.director) a.push({ k: "director", l: "Director: " + st.director }); if (st.actor) a.push({ k: "actor", l: "Actor: " + st.actor }); if (st.country) a.push({ k: "country", l: "Country: " + st.country }); if (st.audioLang) a.push({ k: "audioLang", l: "Audio: " + langName(st.audioLang) }); if (st.subLang) a.push({ k: "subLang", l: "Subtitles: " + langName(st.subLang) }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
     function renderActive() {
-      var el = $("#libActive"); if (!el) return; var af = activeFilters();
+      var el = $("#libActive"); var af = activeFilters();
+      var fb = $("#libFilterBtn"); if (fb) fb.textContent = af.length ? ("Filters (" + af.length + ")") : "Filters";
+      if (!el) return;
       el.innerHTML = af.length ? af.map(function (a) { return '<button class="chip" data-rm="' + a.k + '">' + esc(a.l) + ' <span aria-hidden="true">\u00d7</span></button>'; }).join("") + '<button class="chip clear" data-clear="1">Clear all</button>' : "";
       el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else st[k] = ""; persist(); render(); }); });
       var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
@@ -2265,7 +2294,7 @@ function clearArtCache() {
       else if (st.mode === "recent") arr = sortLocal(arr, "addedAt:desc");
       else arr = sortLocal(arr, st.sort);
       var shown = arr.slice(0, st.shown);
-      var cnt = $("#libCount"); if (cnt) cnt.textContent = " \u00b7 " + arr.length + (st.items.length !== arr.length ? " of " + st.items.length : "") + " items";
+      var cnt = $("#libCount"); if (cnt) { var totalShown = (st.total != null ? st.total : arr.length); cnt.textContent = " · " + totalShown + " items" + (st.total != null && st.total !== arr.length ? " (filtered)" : ""); }
       if (!arr.length) { body.innerHTML = errBox("No media match. Try clearing filters."); $("#libMore").innerHTML = ""; renderActive(); return; }
       if (st.view === "list") body.innerHTML = '<div class="lib-list">' + shown.map(listRow).join("") + '</div>';
       else body.innerHTML = '<div class="grid lib-grid" style="grid-template-columns:repeat(auto-fill,minmax(' + LIB_SIZEMIN[st.size] + 'px,1fr))">' + shown.map(function (it) { return posterTile(it, false, lib.type === "artist"); }).join("") + '</div>';
@@ -2275,18 +2304,25 @@ function clearArtCache() {
     }
     function load() {
       var mySeq = ++st.seq; st.loading = true; st.error = null; render();
-      fetchAllPages(keys, st.sort).then(function (res) {
+      var extra = filterQuery(st);
+      fetchAllPages(keys, st.sort, (lib.type === "show" ? "4" : ""), extra).then(function (res) {
         if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false;
         if (res.status === "empty") { st.items = []; render(); return; }
         if (res.status !== "ok") { st.error = res; render(); return; }
-        st.items = res.items.map(applyState); render();
+        st.items = res.items.map(applyState); st.total = res.total; render();
       }).catch(function (res) {
         if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false; st.error = (res && res.status) ? res : { status: "network", error: "Could not load library" }; render();
       });
     }
     function wire() {
       c.querySelectorAll("[data-mode]").forEach(function (b) { b.addEventListener("click", function () { st.mode = b.getAttribute("data-mode"); persist(); c.querySelectorAll("[data-mode]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); }); });
-      var ss = $("#libSort"); if (ss) ss.addEventListener("change", function () { st.sort = this.value; persist(); load(); });
+      var ss = $("#libSort"); if (ss) ss.addEventListener("change", function () { st.sort = this.value; persist(); load(); var d = $("#libDir"); if (d) d.textContent = st.sort.indexOf(":desc") !== -1 ? "↓" : "↑"; });
+      var db = $("#libDir"); if (db) db.addEventListener("click", function () {
+        var parts = st.sort.split(":"); st.sort = parts[0] + ":" + (parts[1] === "desc" ? "asc" : "desc");
+        var sel = $("#libSort"); if (sel) sel.value = st.sort;
+        db.textContent = st.sort.indexOf(":desc") !== -1 ? "↓" : "↑";
+        persist(); load();
+      });
       var zs = $("#libSize"); if (zs) zs.addEventListener("change", function () { st.size = this.value; persist(); render(); });
       c.querySelectorAll("[data-view]").forEach(function (b) { b.addEventListener("click", function () { st.view = b.getAttribute("data-view"); persist(); c.querySelectorAll("[data-view]").forEach(function (x) { x.classList.toggle("primary", x === b); }); render(); }); });
       var si = $("#libSearch"); if (si) si.addEventListener("input", function () { st.q = si.value.trim(); render(); });
@@ -2309,7 +2345,7 @@ function clearArtCache() {
       function opts(map, cur, anyLabel, fmt) { return '<option value="">' + anyLabel + '</option>' + Object.keys(map).sort(fmt).map(function (k) { return '<option value="' + esc(k) + '"' + (String(k) === String(cur) ? ' selected' : '') + '>' + esc(k) + (map[k] ? '' : '') + '</option>'; }).join(""); }
       var m = document.createElement("div"); m.className = "modal"; m.id = "libFilterModal";
       m.innerHTML = '<div class="modal-card"><h3>Filter \u2014 ' + esc(lib.title) + '</h3>' +
-        '<div class="lib-fgroup"><div class="lbl">Genre</div><select class="input" id="flGenre"><option value="">Any genre</option>' + Object.keys(gen).sort().map(function (g) { return '<option value="' + esc(g) + '"' + (g === st.genre ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join("") + '</select></div>' +
+        '<div class="lib-fgroup"><div class="lbl">Genre</div><input class="input" id="flGenreSearch" placeholder="Search genres…" style="margin-bottom:6px"><select class="input" id="flGenre"><option value="">Any genre</option>' + Object.keys(gen).sort().map(function (g) { return '<option value="' + esc(g) + '"' + (g === st.genre ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join("") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Release year</div><select class="input" id="flYear"><option value="">Any year</option>' + Object.keys(years).sort(function (a, b) { return b - a; }).map(function (y) { return '<option value="' + y + '"' + (String(y) === String(st.year) ? ' selected' : '') + '>' + y + '</option>'; }).join("") + '</select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Watched</div><select class="input" id="flWatched"><option value="">Any</option><option value="unwatched"' + (st.watched === 'unwatched' ? ' selected' : '') + '>Unwatched</option><option value="watched"' + (st.watched === 'watched' ? ' selected' : '') + '>Watched</option></select></div>' +
         '<div class="lib-fgroup"><div class="lbl">Decade</div><select class="input" id="flDecade">' + opts(decades, st.decade, "Any decade", function (a, b) { return b - a; }).replace(/value="(\d+)"/g, 'value="$1"') + '</select></div>' +
@@ -2322,17 +2358,23 @@ function clearArtCache() {
         '<div class="lib-fgroup"><div class="lbl">Subtitles</div><select class="input" id="flSub"><option value="">Any subtitles</option>' + Object.keys(subL).sort(function (a, b) { return langName(a).localeCompare(langName(b)); }).map(function (k) { return '<option value="' + esc(k) + '"' + (k === st.subLang ? ' selected' : '') + '>' + esc(langName(k)) + '</option>'; }).join("") + '</select></div>' +
         '<div class="modal-actions"><button class="btn" id="flClear">Clear all</button><button class="btn" id="flClose">Cancel</button><button class="btn primary" id="flApply">Apply</button></div></div>';
       document.body.appendChild(m);
+      var gs = $("#flGenreSearch");
+      if (gs) gs.addEventListener("input", function () {
+        var qv = this.value.toLowerCase(), sel = $("#flGenre"), cur = sel.value;
+        Array.prototype.forEach.call(sel.options, function (o) { if (!o.value) return; o.hidden = qv && o.text.toLowerCase().indexOf(qv) === -1; });
+        sel.value = cur;
+      });
       $("#flClose").addEventListener("click", function () { m.remove(); });
       m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
-      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; persist(); m.remove(); render(); });
-      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.country = $("#flCountry").value; st.audioLang = $("#flAudio").value; st.subLang = $("#flSub").value; st.watched = $("#flWatched").value; persist(); m.remove(); render(); });
+      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; persist(); m.remove(); load(); });
+      $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.country = $("#flCountry").value; st.audioLang = $("#flAudio").value; st.subLang = $("#flSub").value; st.watched = $("#flWatched").value; persist(); m.remove(); load(); });
     }
     c.innerHTML =
       '<div class="lib-head"><div><span class="page-title" style="margin:0">' + esc(lib.title) + '</span><span class="lib-type">' + esc(typeLabel) + '</span><span class="lib-count" id="libCount"></span></div>' +
       '<div class="lib-search"><input class="input" id="libSearch" placeholder="Search within ' + esc(lib.title) + '\u2026"><button class="btn" id="libSearchClear" aria-label="Clear search">\u00d7</button></div></div>' +
       '<div class="lib-toolbar"><div class="lib-modes">' +
         ["library:Library", "unwatched:Unwatched", "recent:Recently Added", "recommended:Recommended"].map(function (m) { var p = m.split(":"); return '<button class="btn' + (st.mode === p[0] ? " primary" : "") + '" data-mode="' + p[0] + '">' + p[1] + '</button>'; }).join("") +
-      '</div><div class="lib-controls"><button class="btn" id="libFilterBtn">Filters</button>' +
+      '</div><div class="lib-controls"><button class="btn" id="libFilterBtn">Filters</button><button class="btn" id="libDir" aria-label="Toggle sort direction" title="Toggle sort direction">' + (st.sort.indexOf(":desc") !== -1 ? "↓" : "↑") + '</button>' +
         '<select id="libSort" class="input" aria-label="Sort">' + SORTS.map(function (s) { return '<option value="' + s.v + '"' + (s.v === st.sort ? " selected" : "") + '>' + s.l + '</option>'; }).join("") + '</select>' +
         '<div class="lib-seg"><button class="btn' + (st.view === "grid" ? " primary" : "") + '" data-view="grid">Grid</button><button class="btn' + (st.view === "list" ? " primary" : "") + '" data-view="list">List</button></div>' +
         '<select id="libSize" class="input" aria-label="Poster size">' + ["small", "medium", "large", "xl"].map(function (s) { return '<option value="' + s + '"' + (s === st.size ? " selected" : "") + '>' + ({ small: "Small", medium: "Medium", large: "Large", xl: "Extra Large" })[s] + '</option>'; }).join("") + '</select>' +
@@ -3269,7 +3311,7 @@ function clearArtCache() {
     $("#setProfileInfo").textContent = MEDIA.active ? MEDIA.active.name : "None selected";
     $("#setAccountInfo").textContent = MEDIA.sevtUser ? (MEDIA.sevtUser.email || "Signed in") : "Guest";
     $("#setAboutConnector").textContent = "v" + CONNECTOR_VERSION;
-    $("#setAboutVersion").textContent = "Plexla v39 · " + (location.host || "local");
+    $("#setAboutVersion").textContent = "Plexla v40 · " + (location.host || "local");
     $("#settingsModal").hidden = false;
     setSettingsCat("general");
   }
@@ -3325,7 +3367,7 @@ function clearArtCache() {
     if (!el) return;
     var on = $("#cteEnabled") ? $("#cteEnabled").value !== "off" : (prefs.cte || {}).enabled !== false;
     el.textContent = on
-      ? "Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu."
+      ? "Touchscreen: hold a poster 3 seconds for the options menu. Trailers open only from Watch Trailer."
       : "Touchscreen: hold a poster 3 seconds for the options menu. Trailers are disabled.";
   }
   $("#settingsBtn").addEventListener("click", openSettings);
@@ -3380,8 +3422,8 @@ function clearArtCache() {
   function motionHintText() {
     if (!cteEnabled()) return "";
     var t = touchCapable(), h = hoverCapable();
-    if (t) return "Hold a poster 3 s for the official trailer, 5 s for options.";
-    if (h) return "Hover a poster 3 s for the official trailer.";
+    if (t) return "Hold a poster 3 seconds for actions.";
+    if (h) return "Right-click a poster for actions.";
     return "";
   }
   function updateMotionHint() { var el = $("#cwHint"); if (el) el.textContent = motionHintText(); }
@@ -3604,6 +3646,17 @@ function clearArtCache() {
       } catch (e) {}
     }
     cteTrace("mute", { muted: CTE.muted });
+  }
+
+  function cteWatchFor(item, trigger) {
+    if (!cteEnabled()) { showToast("Official trailers are disabled in Plexla Settings", "err"); return; }
+    if (!item || !item.ratingKey) return;
+    var key = String(item.ratingKey);
+    var card = (trigger && trigger.getAttribute && trigger.getAttribute("data-key") === key) ? trigger : null;
+    if (!card) card = document.querySelector('.poster[data-key="' + key + '"]') || document.querySelector('.deck-card[data-key="' + key + '"]') || document.querySelector('[data-key="' + key + '"]');
+    if (!card) { showToast("Open the title from its poster to watch the trailer", "err"); return; }
+    cancelPreview();
+    cteActivate(card, "manual");
   }
 
   function cteActivate(card, mode) {
@@ -4142,111 +4195,47 @@ function clearArtCache() {
     cteFsSyncUi();
   }
 
-  // ---- Desktop: three-second hover opens, five-second hover dismisses ----
-  // Stage 03.4 (PTM): after a valid activation the compact trailer is
-  // persistent and is NOT dismissed when the pointer leaves the poster or the
-  // bubble. Only a continuous five-second hover, an explicit Close, or the
-  // activation of another poster ends it.
-  var HOVER_OPEN_MS = 3000, HOVER_CLOSE_MS = 5000;
-  $("#content").addEventListener("pointerover", function (e) {
-    if (CTE.fs || SEL.active) return;
-    if (e.target.closest && e.target.closest(".poster-sel, .poster-play, .more, .lib-more, .poster-hover")) return;
-    var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
-    if (!card) return;
-    if (e.pointerType && e.pointerType !== "mouse") return;
-    if (!hoverCapable()) return;
-    if (e.relatedTarget && card.contains(e.relatedTarget)) return;
-    clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
-    clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
-    if (!cteEnabled()) return;
-    var hoverKey = card.getAttribute("data-key");
-    // A completed five-second hover locks this poster until the pointer leaves,
-    // preventing a reopen/dismiss loop during the same uninterrupted hover.
-    if (CTE.hoverLockedKey && CTE.hoverLockedKey === hoverKey) return;
-    CTE.hoverCard = card;
-    if (!(CTE.open && CTE.card === card)) {
-      CTE.hoverTimer = setTimeout(function () {
-        CTE.hoverTimer = null;
-        if (CTE.fs) return;
-        if (CTE.hoverCard !== card) return;
-        if (CTE.hoverLockedKey === hoverKey) return;
-        if (CTE.open && CTE.card && CTE.card !== card) {
-          // Replace the previous trailer only after this poster is activated.
-          cteDismiss();
-        }
-        cteActivate(card, "hover");
-      }, HOVER_OPEN_MS);
-    }
-    CTE.hoverDismissTimer = setTimeout(function () {
-      CTE.hoverDismissTimer = null;
-      if (CTE.hoverCard !== card) return;
-      if (CTE.fs) return;
-      CTE.hoverLockedKey = hoverKey;
-      if (CTE.open) cteDismiss();
-      cteTrace("hover-five-second-dismiss", { key: hoverKey });
-    }, HOVER_CLOSE_MS);
-  });
+  // ---- Stage 03.4-R3: trailers are manual only ----
+  // Hovering, scrolling or holding a poster no longer opens a trailer. The
+  // gesture code remains available for the explicit "Watch Trailer" action.
   $("#content").addEventListener("pointerout", function (e) {
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
-    if (!card) return;
-    if (e.relatedTarget && card.contains(e.relatedTarget)) return;
-    clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
-    clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
-    CTE.hoverCard = null;
-    CTE.hoverLockedKey = null;
-    // The activated compact trailer deliberately remains visible.
-    if (!CTE.open) clearLoading();
+    if (card && !CTE.open) clearLoading();
   });
-  // Moving into the persistent bubble must not dismiss it; leaving it must not
-  // dismiss it either (the pointer may travel back to browse the library).
   $("#cteBubble").addEventListener("pointerenter", function () { clearTimeout(cteLeaveTimer); });
-  $("#cteBubble").addEventListener("pointerleave", function () { /* persistent */ });
+  $("#cteBubble").addEventListener("pointerleave", function () { /* persistent until Close */ });
 
-  // ---- Touchscreen: 3 s trailer, 5 s submenu (3 s submenu when disabled) ----
+  // ---- Touchscreen: a continuous three-second hold opens the context menu ----
   $("#content").addEventListener("pointerdown", function (e) {
     if (CTE.fs || SEL.active) return;
     if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
     if (e.target.closest(".more")) return;
-    clearTimeout(CTE.touchTimer); clearTimeout(CTE.subTimer);
+    clearTimeout(CTE.subTimer);
     CTE.submenuOpen = false;
     CTE.touch = { x: e.clientX, y: e.clientY, active: true, card: card, trailer: false, submenu: false,
                   key: card.getAttribute("data-key"), type: card.getAttribute("data-type") || "" };
-    var enabled = cteEnabled();
-    var subDelay = enabled ? 5000 : 3000;
-    if (enabled) {
-      CTE.touchTimer = setTimeout(function () {
-        if (!CTE.touch || !CTE.touch.active || CTE.touch.card !== card) return;
-        CTE.touch.trailer = true;
-        cteActivate(card, "touch");
-      }, 3000);
-    }
     CTE.subTimer = setTimeout(function () {
       if (!CTE.touch || !CTE.touch.active || CTE.touch.card !== card) return;
       CTE.touch.submenu = true;
       CTE.submenuOpen = true;
       CTE.suppressClick = true;
       setTimeout(function () { CTE.suppressClick = false; }, 900);
-      // Stage 03.4: at five seconds the compact trailer is replaced by the
-      // poster submenu. The trailer and submenu must not coexist.
-      if (enabled && CTE.open) cteDismiss();
       var r = card.getBoundingClientRect();
       openContextMenu(r.left + Math.min(Math.max(12, r.width * 0.3), Math.max(12, r.width - 12)),
                       Math.min(window.innerHeight - 24, r.top + 30),
                       CTE.touch.key, CTE.touch.type, card);
-      cteTrace("submenu-open", { key: CTE.touch.key, replacedTrailer: enabled });
-    }, subDelay);
-    cteTrace("touch-down", { key: CTE.touch.key, subDelay: subDelay });
+      cteTrace("touch-context-menu", { key: CTE.touch.key });
+    }, 3000);
+    cteTrace("touch-down", { key: CTE.touch.key, subDelay: 3000 });
   });
   $("#content").addEventListener("pointermove", function (e) {
     if (!CTE.touch || !CTE.touch.active) return;
     if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
     if (Math.abs(e.clientX - CTE.touch.x) > 12 || Math.abs(e.clientY - CTE.touch.y) > 12) {
       CTE.touch.active = false;
-      clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
       clearTimeout(CTE.subTimer); CTE.subTimer = null;
-      if (!CTE.open) clearLoading();
       cteTrace("touch-cancel-move");
     }
   });
@@ -4254,15 +4243,11 @@ function clearArtCache() {
     if (!CTE.touch) return;
     var t = CTE.touch;
     CTE.touch.active = false;
-    clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
     clearTimeout(CTE.subTimer); CTE.subTimer = null;
-    if (t.submenu || t.trailer) {
-      // Keep the trailer and/or submenu visible; suppress the synthetic tap.
+    if (t.submenu) {
       CTE.suppressClick = true;
       setTimeout(function () { CTE.suppressClick = false; }, 650);
-      cteTrace("touch-release", { trailer: t.trailer, submenu: t.submenu });
-    } else if (!CTE.open) {
-      clearLoading();
+      cteTrace("touch-release", { submenu: true });
     }
     CTE.touch = null;
   }
@@ -4539,8 +4524,9 @@ function clearArtCache() {
   }
   function ctxLabel(it, a) { try { return typeof a.label === "function" ? a.label(it) : a.label; } catch (e) { return a.id; } }
   var CTX_ACTIONS = [
-    { id: "play", group: 1, types: ["movie", "episode", "track"], icon: "\u25b6", silent: true, label: function (it) { return it.viewOffset > 0 ? "Resume" : "Play"; }, avail: function (it) { return !!firstPart(it); }, run: function (it) { openPlayer(it, { mode: it.viewOffset > 0 ? "resume" : "play" }); } },
-    { id: "restart", group: 1, types: ["movie", "episode", "track"], icon: "\u21ba", silent: true, label: "Restart from beginning", avail: function (it) { return !!firstPart(it) && it.viewOffset > 0; }, run: function (it) { openPlayer(it, { restart: true }); } },
+    { id: "play", group: 1, types: ["movie", "episode", "track"], icon: "\u25b6", silent: true, label: function (it) { return it.viewOffset > 0 ? "Continue Watching" : "Play"; }, avail: function (it) { return !!firstPart(it); }, run: function (it) { openPlayer(it, { mode: it.viewOffset > 0 ? "resume" : "play" }); } },
+    { id: "restart", group: 1, types: ["movie", "episode", "track"], icon: "\u21ba", silent: true, label: "Play from Beginning", avail: function (it) { return !!firstPart(it) && it.viewOffset > 0; }, run: function (it) { openPlayer(it, { restart: true }); } },
+    { id: "trailer", group: 1, types: ["movie", "show", "episode", "season"], icon: "\u25b7", label: "Watch Trailer", noRefresh: true, run: function (it) { var k = String(it.ratingKey || ""); var card = document.querySelector('.poster[data-key="' + k + '"]') || document.querySelector('[data-key="' + k + '"]'); cteWatchFor(it, card); return Promise.resolve({ status: "ok" }); } },
     { id: "next", group: 1, types: ["show"], icon: "\u25b7", silent: true, label: "Play next episode", run: function (it) { playNextEpisode(it); } },
     { id: "info", group: 2, types: ["movie", "show", "season", "episode", "artist", "album", "track"], icon: "i", silent: true, label: "View information", run: function (it) { openDetail(it.ratingKey, it.type); } },
     { id: "series", group: 2, types: ["episode", "season"], icon: "\u25a4", silent: true, label: "Open series", run: function (it) { openDetail(it.grandparentRatingKey || it.parentRatingKey, "show"); } },
@@ -4603,7 +4589,7 @@ function clearArtCache() {
       if (res && res.status === "error") { showToast(res.error || "Action failed", "err"); btn.disabled = false; btn.classList.remove("pending"); return; }
       hideContextMenu();
       showToast(ctxLabel(it, a) + " \u2014 done", "ok");
-      refreshAfterChange();
+      if (!a.noRefresh) refreshAfterChange();
     }).catch(function (e) {
       showToast((e && e.message) || "Action failed", "err");
       btn.disabled = false; btn.classList.remove("pending");
@@ -5862,13 +5848,27 @@ function clearArtCache() {
   window.addEventListener("online", function () { try { ART_RECOVERY_ROUND = 0; retryFailedArtwork(); } catch (e) {} });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { try { retryFailedArtwork(); } catch (e) {} } });
 
+  function libOrderIndex(key) {
+    var o = (prefs.libOrder || []).map(String);
+    var i = o.indexOf(String(key));
+    return i < 0 ? 9999 : i;
+  }
+  function orderedLibs() {
+    return state.libs.slice().sort(function (a, b) {
+      var ia = libOrderIndex(a.key), ib = libOrderIndex(b.key);
+      if (ia !== ib) return ia - ib;
+      return String(a.title || "").localeCompare(String(b.title || ""));
+    });
+  }
   function renderSidebar() {
     var nav = $("#libNav");
+    if (!nav) return;
     nav.innerHTML = "";
-    var pinned = (prefs.pinned || []).map(function (k) { return state.libs.find(function (l) { return String(l.key) === String(k); }); }).filter(Boolean);
-    var pinnedKeys = pinned.map(function (l) { return String(l.key); });
-    var rest = state.libs.filter(function (l) { return pinnedKeys.indexOf(String(l.key)) === -1; });
-    pinned.concat(rest).forEach(function (l) {
+    var pinnedKeys = (prefs.pinned || []).map(String);
+    var ordered = orderedLibs();
+    var pinned = ordered.filter(function (l) { return pinnedKeys.indexOf(String(l.key)) !== -1; });
+    var rest = ordered.filter(function (l) { return pinnedKeys.indexOf(String(l.key)) === -1; });
+    function row(l) {
       var isPinned = pinnedKeys.indexOf(String(l.key)) !== -1;
       var wrap = document.createElement("div");
       wrap.className = "lib-row";
@@ -5881,29 +5881,115 @@ function clearArtCache() {
       b.innerHTML = '<svg class="lib-ico" viewBox="0 0 24 24" aria-hidden="true">' + ico + '</svg><span>' + esc(l.title) + '</span>';
       b.title = l.title;
       b.setAttribute("data-key", l.key);
-      b.setAttribute("data-pinned", isPinned ? "1" : "0");
-      b.draggable = isPinned;
       b.addEventListener("click", function () { renderLibrary(l.key); });
-      if (isPinned) {
-        b.addEventListener("dragstart", function (e) {
-          dragKey = String(l.key); b.classList.add("dragging");
-          try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(l.key)); } catch (err) {}
-        });
-        b.addEventListener("dragend", function () { b.classList.remove("dragging"); dragKey = null; });
-        wrap.addEventListener("dragover", function (e) { if (dragKey) e.preventDefault(); });
-        wrap.addEventListener("drop", function (e) { e.preventDefault(); reorderPin(dragKey, String(l.key)); dragKey = null; });
-      }
+      if (state.view === "library" && String(state.curLib) === String(l.key)) b.classList.add("active");
       var more = document.createElement("button");
       more.className = "lib-more";
-      more.textContent = "⋯";
+      more.textContent = "\u22ee";
       more.setAttribute("data-key", l.key);
       more.setAttribute("aria-label", "Library options for " + l.title);
       more.addEventListener("click", function (e) { e.stopPropagation(); libMenu(l, more); });
-      if (state.view === "library" && String(state.curLib) === String(l.key)) b.classList.add("active");
       wrap.appendChild(b); wrap.appendChild(more);
-      nav.appendChild(wrap);
-    });
+      return wrap;
+    }
+    pinned.forEach(function (l) { nav.appendChild(row(l)); });
+    if (pinned.length && rest.length) {
+      var h = document.createElement("div"); h.className = "lib-group-head"; h.textContent = "Libraries"; nav.appendChild(h);
+    }
+    rest.forEach(function (l) { nav.appendChild(row(l)); });
+    if (!state.libs.length) nav.innerHTML = '<div class="sini-test" style="padding:8px">No libraries loaded yet.</div>';
   }
+
+  // ---- Library Reordering System (LRS) ----
+  var LRS = { active: false, draft: [], dragKey: null, startY: 0, scrollTimer: null };
+  function enterReorderMode() {
+    if (!state.libs.length) { showToast("Libraries are not loaded yet", "err"); return; }
+    LRS.active = true;
+    LRS.draft = orderedLibs().map(function (l) { return String(l.key); });
+    renderReorderList();
+  }
+  function exitReorderMode(commit) {
+    if (commit) {
+      prefs.libOrder = LRS.draft.slice();
+      savePrefs();
+      showToast("Library order saved", "ok");
+    }
+    LRS.active = false; LRS.draft = []; LRS.dragKey = null;
+    clearInterval(LRS.scrollTimer); LRS.scrollTimer = null;
+    renderSidebar();
+  }
+  function renderReorderList() {
+    var nav = $("#libNav");
+    if (!nav) return;
+    nav.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "lrs-head";
+    head.innerHTML = '<span>Reorder libraries</span><div><button class="btn primary" id="lrsDone">Done</button><button class="btn" id="lrsCancel">Cancel</button></div>';
+    nav.appendChild(head);
+    var hint = document.createElement("div");
+    hint.className = "lrs-hint";
+    hint.textContent = "Drag the dotted handle. Primary items stay fixed.";
+    nav.appendChild(hint);
+    LRS.draft.forEach(function (key) {
+      var l = state.libs.filter(function (x) { return String(x.key) === String(key); })[0];
+      if (!l) return;
+      var row = document.createElement("div");
+      row.className = "lrs-row";
+      row.setAttribute("data-key", key);
+      row.innerHTML = '<span class="lrs-grip" aria-hidden="true">\u2e3a</span><span class="lrs-name">' + esc(l.title) + '</span>';
+      nav.appendChild(row);
+    });
+    nav.querySelector("#lrsDone").addEventListener("click", function () { exitReorderMode(true); });
+    nav.querySelector("#lrsCancel").addEventListener("click", function () { exitReorderMode(false); });
+    Array.prototype.forEach.call(nav.querySelectorAll(".lrs-grip"), function (g) {
+      g.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        var row = g.closest(".lrs-row");
+        LRS.dragKey = row.getAttribute("data-key");
+        LRS.startY = e.clientY;
+        row.classList.add("dragging");
+        try { g.setPointerCapture(e.pointerId); } catch (err) {}
+        startAutoScroll();
+      });
+      g.addEventListener("pointermove", function (e) {
+        if (!LRS.dragKey) return;
+        var rows = Array.prototype.slice.call(nav.querySelectorAll(".lrs-row"));
+        var over = rows.filter(function (r) { var b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom; })[0];
+        if (!over) return;
+        var targetKey = over.getAttribute("data-key");
+        if (!targetKey || targetKey === LRS.dragKey) return;
+        var from = LRS.draft.indexOf(LRS.dragKey), to = LRS.draft.indexOf(targetKey);
+        if (from < 0 || to < 0) return;
+        LRS.draft.splice(from, 1);
+        LRS.draft.splice(to, 0, LRS.dragKey);
+        var scroll = nav.parentNode ? nav.parentNode.scrollTop : 0;
+        renderReorderList();
+        if (nav.parentNode) nav.parentNode.scrollTop = scroll;
+        var moved = nav.querySelector('.lrs-row[data-key="' + LRS.dragKey + '"]');
+        if (moved) moved.classList.add("dragging");
+        startAutoScroll();
+      });
+      g.addEventListener("pointerup", function () { endDrag(); });
+      g.addEventListener("pointercancel", function () { endDrag(); });
+    });
+    function endDrag() {
+      LRS.dragKey = null;
+      clearInterval(LRS.scrollTimer); LRS.scrollTimer = null;
+      Array.prototype.forEach.call(nav.querySelectorAll(".lrs-row"), function (r) { r.classList.remove("dragging"); });
+    }
+    function startAutoScroll() {
+      clearInterval(LRS.scrollTimer);
+      LRS.scrollTimer = setInterval(function () {
+        if (!LRS.dragKey) { clearInterval(LRS.scrollTimer); LRS.scrollTimer = null; return; }
+        var sb = nav.parentNode; if (!sb) return;
+        var r = sb.getBoundingClientRect();
+        var y = LRS.startY;
+        if (y < r.top + 36) sb.scrollTop -= 12;
+        else if (y > r.bottom - 36) sb.scrollTop += 12;
+      }, 40);
+    }
+  }
+
   var dragKey = null;
   function reorderPin(from, to) {
     var pinned = (prefs.pinned || []).map(String);
@@ -5935,6 +6021,7 @@ function clearArtCache() {
     var isPinned = (prefs.pinned || []).map(String).indexOf(String(l.key)) !== -1;
     item(isPinned ? "Unpin" : "Pin", function () { togglePin(l.key); });
     if (isPinned) { item("Move up", function () { movePin(l.key, -1); }); item("Move down", function () { movePin(l.key, 1); }); }
+    item("Reorder libraries…", function () { enterReorderMode(); });
     m.hidden = false;
     var r = anchor.getBoundingClientRect();
     positionMenu(r.right - 8, r.bottom);
