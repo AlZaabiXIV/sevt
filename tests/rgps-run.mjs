@@ -20,7 +20,12 @@ const SUITES = [
   { file: 'cte-interaction-test.mjs', gates: ['RG-23', 'RG-24', 'RG-30', 'RG-37', 'RG-54'] },
   // Stage 03.4
   { file: 'stage034-umss-ptm-test.mjs', gates: ['RG-55', 'RG-56', 'RG-57', 'RG-58', 'RG-59', 'RG-60'] },
-  { file: 'stage034-asm-tmdb-test.mjs', gates: ['RG-61', 'RG-62', 'RG-63', 'RG-64'] }
+  { file: 'stage034-asm-tmdb-test.mjs', gates: ['RG-61', 'RG-62', 'RG-63', 'RG-64'] },
+  // Stage 03.4-R1
+  { file: 'connector-r3-package-test.mjs', gates: ['RG-65', 'RG-66', 'RG-67'] },
+  { file: 'stage034r1-plexla-test.mjs', gates: ['RG-68', 'RG-69', 'RG-70', 'RG-71'] },
+  { file: 'stage034r1-maa-sevt-test.mjs', gates: ['RG-72'] },
+  { file: 'stage034r1-connector-source-test.mjs', gates: ['RG-73', 'RG-74'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

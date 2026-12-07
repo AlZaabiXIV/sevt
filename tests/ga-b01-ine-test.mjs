@@ -363,8 +363,8 @@ const INIT = `
   log('RG04 existing PLEXLA and other SEVT applications remain functional', /PLEXLA/.test(mediaTxt) && !(await ev(`document.body.classList.contains('ine-immersive')`)), 'media view contains PLEXLA');
   const mainSrc = await ev(`(function(){var s=document.querySelector('script[src*="main.js"]');return s?s.getAttribute('src'):'';})()`);
   const hfSrc = await ev(`(function(){var s=document.querySelector('script[src*="sini-handsfree.js"]');return s?s.getAttribute('src'):'';})()`);
-  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=(?:6[4-9]|7[01])/.test(mainSrc) && /sini-handsfree\.js\?v=6/.test(hfSrc), mainSrc + ' | ' + hfSrc);
-  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=(?:6[4-9]|7[01])/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
+  log('RG05 existing production infrastructure remains unchanged', /main\.js\?v=(?:6[4-9]|7[0-2])/.test(mainSrc) && /sini-handsfree\.js\?v=6/.test(hfSrc), mainSrc + ' | ' + hfSrc);
+  log('RG06 deployed frontend assets and rollback checkpoint verified', /main\.js\?v=(?:6[4-9]|7[0-2])/.test(mainSrc) && pageErrors.length === 0 && localHttpErrors.length === 0, 'runtime errors=' + JSON.stringify(pageErrors.slice(0, 3)) + ' localHttp=' + JSON.stringify(localHttpErrors.slice(0, 3)));
   await clickSel('.tab[data-view="navigate"]'); await sleep(900);
 
   fs.writeFileSync(path.join(OUT, '_b01_results.json'), JSON.stringify(R, null, 2));
