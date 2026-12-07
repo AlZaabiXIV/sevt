@@ -21,6 +21,7 @@ const crypto = require("crypto");
 const { URL } = require("url");
 const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
+const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
 const VERSION = "2.1.0";
 const STARTED = Date.now();
@@ -247,6 +248,7 @@ function safeEqual(a, b) {
 // resolved playback descriptor.
 // ---------------------------------------------------------------------------
 const TMDB_API_KEY = String(pick("TMDB_API_KEY", "tmdbApiKey", "") || "");
+const YOUTUBE_API_KEY = String(pick("YOUTUBE_API_KEY", "youtubeApiKey", "") || "");
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TRAILER_FOUND_MS = Math.max(60000, parseInt(pick("TRAILER_CACHE_MS", "trailerCacheMs", String(6 * 3600 * 1000)), 10) || 6 * 3600 * 1000);
 const TRAILER_NONE_MS = Math.max(30000, parseInt(pick("TRAILER_NONE_CACHE_MS", "trailerNoneCacheMs", String(30 * 60 * 1000)), 10) || 30 * 60 * 1000);
@@ -363,6 +365,53 @@ async function tmdbLookup(item, showItem, typeHint, seasonIndex) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Direct YouTube Data API discovery (optional key, connector-side only).
+// Used when Plex and TMDB do not yield a verified trailer. Search results are
+// scored on title/year agreement, official-channel signals and duration; weak
+// candidates are discarded rather than guessed.
+// ---------------------------------------------------------------------------
+const YT_SEARCH = "https://www.googleapis.com/youtube/v3/search";
+const YT_VIDEOS = "https://www.googleapis.com/youtube/v3/videos";
+
+async function youtubeLookup(item, showItem, typeHint, seasonIndex) {
+  if (!YOUTUBE_API_KEY) return null;
+  var isTv = typeHint === "show" || typeHint === "season" || typeHint === "episode";
+  var title = (showItem && showItem.title) || (item && (item.grandparentTitle || item.title)) || "";
+  var year = parseInt((showItem && showItem.year) || (item && item.year) || 0, 10) || 0;
+  if (!title) return null;
+  var q = title + (year ? " " + year : "") + (isTv && seasonIndex != null ? " season " + seasonIndex : "") + " official trailer";
+  var url = YT_SEARCH + "?part=snippet&type=video&maxResults=8&videoEmbeddable=true&videoSyndicated=true&relevanceLanguage=en&q=" +
+    encodeURIComponent(q) + "&key=" + encodeURIComponent(YOUTUBE_API_KEY);
+  var sr = await httpJson(new URL(url));
+  var items = (sr && sr.items) || [];
+  if (!items.length) return null;
+  var ids = items.map(function (x) { return x.id && x.id.videoId; }).filter(Boolean);
+  if (!ids.length) return null;
+  var vurl = YT_VIDEOS + "?part=snippet,contentDetails,status&id=" + ids.join(",") + "&key=" + encodeURIComponent(YOUTUBE_API_KEY);
+  var vr = await httpJson(new URL(vurl));
+  var byId = {};
+  ((vr && vr.items) || []).forEach(function (v) { byId[v.id] = v; });
+  var best = null;
+  items.forEach(function (x) {
+    var vid = x.id && x.id.videoId; if (!vid) return;
+    var meta = byId[vid];
+    if (meta && meta.status && meta.status.embeddable === false) return;
+    var sn = (meta && meta.snippet) || x.snippet || {};
+    var cand = {
+      videoId: vid,
+      title: sn.title || "",
+      channel: sn.channelTitle || "",
+      durationSec: meta && meta.contentDetails ? isoDurationSec(meta.contentDetails.duration) : 0
+    };
+    var score = ytScore(cand, title, year, isTv, seasonIndex);
+    if (score <= 0) return;
+    if (!best || score > best.score) best = { score: score, cand: cand };
+  });
+  if (!best || best.score < 45) return null;
+  return { kind: "youtube", videoId: best.cand.videoId, title: best.cand.title, source: "youtube", confidence: "youtube-search", score: best.score };
+}
+
 async function resolveTrailer(ratingKey, typeHint) {
   var itemRes = await plexJson("/library/metadata/" + encodeURIComponent(ratingKey));
   var item = itemRes && itemRes.MediaContainer && itemRes.MediaContainer.Metadata && itemRes.MediaContainer.Metadata[0];
@@ -378,6 +427,19 @@ async function resolveTrailer(ratingKey, typeHint) {
     }
   }
   var seasonIndex = type === "season" ? item.index : (type === "episode" && item.parentIndex != null ? item.parentIndex : null);
+
+  // Tier 0: an explicitly configured owner override always wins.
+  var overrides = loadTrailerOverrides();
+  var ovKeys = [String(ratingKey), showKey, "imdb:" + guidOf(item, "imdb"), "tmdb:" + guidOf(item, "tmdb")].filter(Boolean);
+  for (var oi = 0; oi < ovKeys.length; oi++) {
+    var ov = overrides[ovKeys[oi]];
+    if (!ov) continue;
+    if (typeof ov === "string") return { status: "ok", kind: "youtube", videoId: ov, title: "Official Trailer", source: "override" };
+    if (ov.videoId) return { status: "ok", kind: "youtube", videoId: ov.videoId, title: ov.title || "Official Trailer", source: "override" };
+    if (ov.url) return { status: "ok", kind: "mp4", url: ov.url, title: ov.title || "Official Trailer", source: "override" };
+  }
+
+
 
   // Tier 1a: trailer extras on the item itself.
   var ex = await plexJson("/library/metadata/" + encodeURIComponent(ratingKey) + "/extras");
@@ -397,17 +459,6 @@ async function resolveTrailer(ratingKey, typeHint) {
     }
   }
 
-  // Tier 3 (cheap, local): owner-curated override map.
-  var overrides = loadTrailerOverrides();
-  var ovKeys = [String(ratingKey), showKey, "imdb:" + guidOf(item, "imdb"), "tmdb:" + guidOf(item, "tmdb")].filter(Boolean);
-  for (var oi = 0; oi < ovKeys.length; oi++) {
-    var ov = overrides[ovKeys[oi]];
-    if (!ov) continue;
-    if (typeof ov === "string") return { status: "ok", kind: "youtube", videoId: ov, title: "Official Trailer", source: "override" };
-    if (ov.videoId) return { status: "ok", kind: "youtube", videoId: ov.videoId, title: ov.title || "Official Trailer", source: "override" };
-    if (ov.url) return { status: "ok", kind: "mp4", url: ov.url, title: ov.title || "Official Trailer", source: "override" };
-  }
-
   // Tier 2: TMDB official trailers (requires an optional free key on this host).
   var tmdb = await tmdbLookup(item, showItem, type, seasonIndex);
   if (tmdb) {
@@ -419,7 +470,17 @@ async function resolveTrailer(ratingKey, typeHint) {
     }, tmdb);
   }
 
-  return { status: "none", reason: TMDB_API_KEY ? "no-official-trailer" : "trailer-source-not-configured" };
+  // Tier 3: direct YouTube Data API search (optional key).
+  var yt = await youtubeLookup(item, showItem, type, seasonIndex);
+  if (yt) {
+    return Object.assign({
+      status: "ok",
+      year: (showItem && showItem.year) || item.year || null,
+      mediaTitle: (showItem && showItem.title) || item.title || ""
+    }, yt);
+  }
+
+  return { status: "none", reason: (TMDB_API_KEY || YOUTUBE_API_KEY) ? "no-official-trailer" : "trailer-source-not-configured" };
 }
 
 function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
@@ -477,7 +538,7 @@ function localStatus(req, res) {
         managementKey: !!MANAGEMENT_KEY,
         mediaAccess: MEDIA_ALL ? "all" : MEDIA_LIST.length + " allowed account(s)",
         publicHostname: PUBLIC_HOSTNAME || "",
-        trailerSource: TMDB_API_KEY ? "plex+tmdb" : "plex+override",
+        trailerSource: (TMDB_API_KEY && YOUTUBE_API_KEY) ? "plex+tmdb+youtube" : TMDB_API_KEY ? "plex+tmdb" : YOUTUBE_API_KEY ? "plex+youtube" : "plex+override",
         trailerCache: trailerCache.size
       }
     });

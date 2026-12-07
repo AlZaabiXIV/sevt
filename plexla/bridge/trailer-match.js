@@ -117,4 +117,50 @@ function pickTmdbVideo(videos, wantSeason) {
   return scored[0].v;
 }
 
-module.exports = { normTitle, titleMatch, guidOf, firstPlexTrailer, isRejectedTrailerName, pickTmdbVideo };
+
+function ytOfficialChannel(channel) {
+  return /\b(official|studios?|pictures|entertainment|films?|movies?|television|tv|netflix|hbo|max|disney|paramount|warner|universal|sony|lionsgate|a24|amazon|prime)\b/i.test(String(channel || ""));
+}
+
+// Score a YouTube search candidate against the intended media. Returns 0 when
+// the candidate must be rejected (wrong title, reaction/clip, too short).
+function ytScore(cand, wantTitle, wantYear, isTv, season) {
+  var title = String(cand.title || "");
+  var name = String(cand.channel || "");
+  var normWant = normTitle(wantTitle);
+  var normCand = normTitle(title);
+  if (!normWant || !normCand) return 0;
+  var score = 0;
+  if (normCand.indexOf(normWant) !== -1) {
+    score += 35;
+  } else {
+    var aw = normWant.split(" ").filter(Boolean), bw = normCand.split(" ").filter(Boolean);
+    var common = 0, seen = {};
+    aw.forEach(function (w) { seen[w] = 1; });
+    bw.forEach(function (w) { if (seen[w]) { common++; delete seen[w]; } });
+    var union = aw.length + bw.length - common;
+    var jac = union > 0 ? common / union : 0;
+    if (jac < 0.7) return 0;
+    score += 20;
+  }
+  if (/\b(teaser|clip|featurette|reaction|review|recap|breakdown|explained|fan.?made|concept|ai)\b/i.test(title)) return 0;
+  if (/\bofficial trailer\b/i.test(title)) score += 30;
+  else if (/\btrailer\b/i.test(title)) score += 18;
+  if (ytOfficialChannel(name)) score += 24;
+  if (wantYear && String(title).indexOf(String(wantYear)) !== -1) score += 14;
+  if (isTv && season != null) {
+    var sm = /(?:season|s)\s*(\d+)/i.exec(title);
+    if (sm && Number(sm[1]) === Number(season)) score += 16;
+  }
+  if (cand.durationSec && cand.durationSec >= 60) score += 6;
+  if (cand.durationSec && cand.durationSec < 30) return 0;
+  return score;
+}
+
+function isoDurationSec(d) {
+  var m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(d || ""));
+  if (!m) return 0;
+  return (parseInt(m[1] || "0", 10) * 3600) + (parseInt(m[2] || "0", 10) * 60) + parseInt(m[3] || "0", 10);
+}
+
+module.exports = { normTitle, titleMatch, guidOf, firstPlexTrailer, isRejectedTrailerName, pickTmdbVideo, ytOfficialChannel, ytScore, isoDurationSec };
