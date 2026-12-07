@@ -193,12 +193,12 @@ async function main() {
   await sleep(2000); // now > 5 s
   const ctxVisible = await ev(`!document.getElementById('ctxMenu').hidden`);
   const after5 = await state();
-  log('CTE-10 touch 5 s opens the submenu while the trailer continues', ctxVisible === true && after5 && after5.open === true && midState && midState.open === true, 'ctx=' + ctxVisible + ' state5=' + JSON.stringify(after5));
+  log('CTE-10 touch 5 s replaces the trailer with the submenu (Stage 03.4)', ctxVisible === true && after5 && after5.open === false && midState && midState.open === true, 'ctx=' + ctxVisible + ' state5=' + JSON.stringify(after5));
   await touchUp();
   await sleep(400);
   const ctxAfterUp = await ev(`!document.getElementById('ctxMenu').hidden`);
   const bAfterUp = await bubble();
-  log('CTE-11 releasing after 5 s keeps both submenu and trailer', ctxAfterUp === true && !!(bAfterUp && bAfterUp.open), 'ctx=' + ctxAfterUp + ' bubble=' + (bAfterUp && bAfterUp.open));
+  log('CTE-11 releasing after 5 s keeps the submenu and no trailer', ctxAfterUp === true && !(bAfterUp && bAfterUp.open), 'ctx=' + ctxAfterUp + ' bubble=' + (bAfterUp && bAfterUp.open));
   const ctxBtns = await ev(`document.querySelectorAll('#ctxMenu button').length`);
   log('CTE-12 submenu actions remain usable', ctxBtns > 0, 'buttons=' + ctxBtns);
   await shot('s03-cte-touch-submenu-trailer-1280x900');
@@ -230,10 +230,10 @@ async function main() {
              overlapRatio:inter/mArea, menuZ:cs.zIndex, hidden:document.getElementById('ctxMenu').hidden };
   })()`);
   await shot('s03-cte-1180x919-trailer-submenu');
-  const bothOk = geo && !geo.hidden && geo.menu.w > 100 && geo.bubble.w > 200 &&
-    geo.overlapRatio < 0.2 && Number(geo.menuZ) > 60 &&
+  const bothOk = geo && !geo.hidden && geo.menu.w > 100 &&
+    Number(geo.menuZ) > 60 &&
     geo.menu.x >= 0 && geo.menu.x + geo.menu.w <= 1181 && geo.menu.y >= 0 && geo.menu.y + geo.menu.h <= 920;
-  log('CTE-23 1180x919 trailer + submenu both visible, submenu on top, minimal overlap', !!bothOk, JSON.stringify(geo));
+  log('CTE-23 1180x919 submenu fully visible after the trailer is replaced (Stage 03.4)', !!bothOk, JSON.stringify(geo));
   await touchUp(); await ev(`document.body.click()`); await sleep(300);
 
   // ---- Short tap keeps normal behaviour ----
@@ -343,7 +343,7 @@ async function main() {
   const ytOk = yt && ((yt.hostIsIframe || yt.hostHasIframe || (yt.host && yt.state && yt.state.ytReady)) || (yt.frameVisible && /youtube/.test(yt.frameSrc)));
   log('CTE-24 YouTube trailer mounts a player or fallback embed', !!ytOk, JSON.stringify(yt).slice(0, 220));
   const closedHover = await ev(`(function(){var b=document.getElementById('cteBubble');var c=document.getElementById('cteClose');return {mode:b.getAttribute('data-mode'),close:getComputedStyle(c).display};})()`);
-  log('CTE-25 desktop hover hides the redundant Close control', closedHover.mode === 'hover' && closedHover.close === 'none', JSON.stringify(closedHover));
+  log('CTE-25 desktop hover exposes the manual Close control (Stage 03.4)', closedHover.mode === 'hover' && closedHover.close === 'flex', JSON.stringify(closedHover));
   await ev(`window.__cte.dismiss()`); await sleep(300);
 
   // touch mode must expose the independent Close control
