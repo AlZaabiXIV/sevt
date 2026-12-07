@@ -760,6 +760,9 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 .lrs-grip{cursor:grab;color:var(--muted);font-size:1rem;line-height:1;letter-spacing:-2px;padding:4px 4px;touch-action:none;user-select:none}
 .lrs-grip:active{cursor:grabbing;color:var(--accent)}
 .lrs-name{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poster-avail{position:absolute;left:8px;bottom:8px;z-index:4;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.75rem;color:#111;background:#e0a020}
+.poster-avail.unavailable{background:#e05252;color:#fff}
+.poster-avail.partial{background:#e0a020;color:#111}
 </style>
 </head>
 <body>
@@ -1454,6 +1457,21 @@ function clearArtCache() {
   function watchedTick(it) {
     return isFullyWatched(it) ? '<span class="wtick" title="Watched" aria-label="Watched">\u2713</span>' : '';
   }
+  var AVAIL = {};
+  function checkAvailability(it, trigger) {
+    if (!it || !it.ratingKey) return Promise.resolve();
+    showToast("Checking media availability…");
+    return pmde("/availability?key=" + encodeURIComponent(it.ratingKey)).then(function (res) {
+      if (res.status !== "ok" || !res.data) { showToast("Availability check failed: " + (res.error || res.status), "err"); return; }
+      var d = res.data;
+      AVAIL[String(it.ratingKey)] = d.status || "unknown";
+      if (d.status === "unavailable") showToast("Media file is not available on the Media PC storage", "err");
+      else if (d.status === "partial") showToast("Partially available: another version can be played", "warn");
+      else if (d.status === "available") showToast("Media file is available", "ok");
+      else showToast("Availability unknown: " + (d.reason || "no file information"), "warn");
+      refreshAfterChange();
+    });
+  }
   function posterTile(item, sm, square) {
     item = applyState(item);
     var title = item.title || item.grandparentTitle || "Untitled";
@@ -1469,6 +1487,7 @@ function clearArtCache() {
       (canPlay ? '<button type="button" class="poster-play" data-play="' + esc(item.ratingKey) + '" aria-label="Play ' + esc(title) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' : '') +
       watchedTick(item) +
       (item.type === "episode" ? '<span class="badge">EP</span>' : "") +
+      (AVAIL[String(item.ratingKey)] && AVAIL[String(item.ratingKey)] !== "available" ? '<span class="poster-avail ' + esc(AVAIL[String(item.ratingKey)]) + '" title="' + (AVAIL[String(item.ratingKey)] === "unavailable" ? "Media file currently unavailable" : "Some versions unavailable") + '">!</span>' : "") +
       '<button class="more" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" aria-label="More">⋯</button>' +
       '</div><div class="poster-title">' + esc(title) + '</div><div class="poster-meta">' + esc(item.type) + esc(year) + '</div>';
     var pct = (item.viewOffset && item.duration) ? Math.min(100, Math.round(item.viewOffset / item.duration * 100)) : 0;
@@ -3311,7 +3330,7 @@ function clearArtCache() {
     $("#setProfileInfo").textContent = MEDIA.active ? MEDIA.active.name : "None selected";
     $("#setAccountInfo").textContent = MEDIA.sevtUser ? (MEDIA.sevtUser.email || "Signed in") : "Guest";
     $("#setAboutConnector").textContent = "v" + CONNECTOR_VERSION;
-    $("#setAboutVersion").textContent = "Plexla v40 · " + (location.host || "local");
+    $("#setAboutVersion").textContent = "Plexla v41 · " + (location.host || "local");
     $("#settingsModal").hidden = false;
     setSettingsCat("general");
   }
@@ -4532,6 +4551,7 @@ function clearArtCache() {
     { id: "series", group: 2, types: ["episode", "season"], icon: "\u25a4", silent: true, label: "Open series", run: function (it) { openDetail(it.grandparentRatingKey || it.parentRatingKey, "show"); } },
     { id: "season", group: 2, types: ["episode"], icon: "\u25a6", silent: true, label: "Open season", run: function (it) { openDetail(it.parentRatingKey, "season", { showKey: it.grandparentRatingKey || "", seasonIndex: it.parentIndex }); } },
     { id: "episodes", group: 2, types: ["season"], icon: "\u25a6", silent: true, label: "Browse episodes", run: function (it) { openDetail(it.ratingKey, "season", { showKey: it.parentRatingKey || "", seasonIndex: it.index }); } },
+    { id: "availability", group: 2, types: ["movie", "episode", "track"], icon: "◉", label: "Check Availability", run: function (it) { return checkAvailability(it, ctxTrigger).then(function () { return { status: "ok" }; }); } },
     { id: "tech", group: 2, types: ["movie", "episode", "track"], icon: "\u2699", silent: true, label: "Technical information", avail: function (it) { return !!(it.Media && it.Media.length); }, run: function (it) { openTechnical(it); } },
     { id: "watch", group: 3, types: ["movie", "episode", "show", "season"], icon: "\u2713", label: function (it) { return isFullyWatched(it) ? "Mark as unwatched" : "Mark as watched"; }, run: function (it) { return toggleWatched(it); } },
     { id: "cast", group: 4, types: ["movie", "show", "episode"], icon: "\u263a", silent: true, label: "Browse cast", avail: function (it) { return peopleOf(it, "Role").length > 0; }, run: function (it) { var p = peopleOf(it, "Role")[0]; openPerson(p.name, p.role, p.thumb); } },

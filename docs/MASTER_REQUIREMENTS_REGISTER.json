@@ -1,0 +1,507 @@
+{
+  "project": "SEVT / Plexla",
+  "generated": "2026-12-08",
+  "baseline": "0c7f8f2",
+  "requirements": [
+    {
+      "id": "SEVT-AUTH-001",
+      "stage": "03.1",
+      "requirement": "Secure username/email authentication",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Live auth 8/8",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AUTH-002",
+      "stage": "03.4",
+      "requirement": "Website session renewal and Plexla recovery",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Plexla 22/22",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AUTH-003",
+      "stage": "03.4",
+      "requirement": "Android ASM refresh and single-flight",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "Source gates 25/25",
+      "blocker": "Samsung test",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-NAV-001",
+      "stage": "03.4-R2",
+      "requirement": "Primary nav Home-Plexla-Media-GPS-EV Car-AI Assist-Settings",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "NAV 9/9",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-NAV-002",
+      "stage": "03.4-R2",
+      "requirement": "Canonical Back to SEVT URL",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "NAV-04",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-MAA-001",
+      "stage": "03.4-R2",
+      "requirement": "Middle-button immediate drag; touch one-second hold",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "MAA/NAV",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-MAA-002",
+      "stage": "03.4-R2",
+      "requirement": "Adaptive assistant chat within viewport",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PUX/NAV",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-GPS-001",
+      "stage": "03.1",
+      "requirement": "GPS speedometer with arch and colour bands",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "GPS 34/34; owner observed",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-GPS-002",
+      "stage": "03.1",
+      "requirement": "AI-initiated GPS complete interface",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "GPS suite",
+      "blocker": "Tesla test",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-GADGET-001",
+      "stage": "03.2",
+      "requirement": "Modular gadgets, scaling, honest placeholders",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Gadgets 14/14",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-SYNC-001",
+      "stage": "03.2",
+      "requirement": "AutoSync with isolation",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Account sync tests",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-DEV-001",
+      "stage": "03.2",
+      "requirement": "Device registry, secrets, codes",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Live 11/11",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-DEV-003",
+      "stage": "03.5",
+      "requirement": "Secure self-restore via device key and secret",
+      "ownerApproved": true,
+      "status": "Implemented, owner action pending",
+      "evidence": "Live 11/11",
+      "blocker": "Owner presses Restore",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-DEV-004",
+      "stage": "03.5",
+      "requirement": "Obsolete same-name removal",
+      "ownerApproved": true,
+      "status": "Implemented, owner action pending",
+      "evidence": "Live 11/11; is_self fix",
+      "blocker": "Owner action",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-VOICE-001",
+      "stage": "03.0",
+      "requirement": "Vosk wake, prefixes, dynamic name, PTT",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "UVRS 29/29",
+      "blocker": "Screen-lock/Bluetooth",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-VOICE-002",
+      "stage": "03.5",
+      "requirement": "Voice source modes with explanations",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Settings source gates",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-VOICE-003",
+      "stage": "03.5",
+      "requirement": "Exclusive target routing and acknowledgement",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "ITDM live",
+      "blocker": "Tesla/Samsung",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-001",
+      "stage": "03.4-R3",
+      "requirement": "Provider directory and adapters",
+      "ownerApproved": true,
+      "status": "Partially implemented",
+      "evidence": "UAIH 10/10; live inference 0",
+      "blocker": "Real API keys",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-002",
+      "stage": "03.5",
+      "requirement": "Three-field standard interface",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "UAIH 10/10",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-003",
+      "stage": "03.5",
+      "requirement": "Automatic provider-specific model population",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "UAIH-04/05",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-004",
+      "stage": "03.5",
+      "requirement": "Single-scroll provider/model picker",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "UAIH-03",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-005",
+      "stage": "03.5",
+      "requirement": "One credential per provider account",
+      "ownerApproved": true,
+      "status": "Implemented, live pending",
+      "evidence": "Hub storage 4/4",
+      "blocker": "Real key",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-006",
+      "stage": "03.5",
+      "requirement": "Genuine selected-model test",
+      "ownerApproved": true,
+      "status": "Implemented, live pending",
+      "evidence": "Backend action; simulated UI",
+      "blocker": "Real keys",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-AI-007",
+      "stage": "03.5",
+      "requirement": "Balance DeepSeek/OpenRouter; others unavailable",
+      "ownerApproved": true,
+      "status": "Partially implemented",
+      "evidence": "Adapters; matrix reconciled",
+      "blocker": "Venice unverified",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-008",
+      "stage": "03.5",
+      "requirement": "Encrypted multi-config storage",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Live save/list/delete 4/4",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-009",
+      "stage": "03.5",
+      "requirement": "Ollama/LM Studio adapaptors",
+      "ownerApproved": true,
+      "status": "Implemented, LAN test pending",
+      "evidence": "Adapters",
+      "blocker": "AI Host PC",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AI-010",
+      "stage": "03.5",
+      "requirement": "Secure remote inference transport",
+      "ownerApproved": true,
+      "status": "Deferred foundation",
+      "evidence": "Design only",
+      "blocker": "Infrastructure decision",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-ART-001",
+      "stage": "03.4-R1",
+      "requirement": "Initial artwork without second Home click",
+      "ownerApproved": true,
+      "status": "Implemented, owner-library pending",
+      "evidence": "ART 6/6 controlled",
+      "blocker": "Real library",
+      "priority": "Critical"
+    },
+    {
+      "id": "PLEX-AUTH-001",
+      "stage": "03.4-R1",
+      "requirement": "Session renewal and functional Retry",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "Plexla 22/22",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-SET-001",
+      "stage": "03.4-R2",
+      "requirement": "Categorized bounded settings, one control",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PUX 17/17",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-LRS-001",
+      "stage": "03.5",
+      "requirement": "Reorder mode with grips, Done/Cancel",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R3 15/15",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-POST-001",
+      "stage": "03.4-R2",
+      "requirement": "Poster overlays, gold Play, selection",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PUX 17/17",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-MMS-001",
+      "stage": "03.4-R2",
+      "requirement": "Multi-selection and bulk toolbar",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PUX 17/17",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-PL-001",
+      "stage": "03.4-R2",
+      "requirement": "Plexla account playlists (labelled local)",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PUX 17/17",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-CTE-001",
+      "stage": "03.4",
+      "requirement": "Automatic hover/touch trailer activation",
+      "ownerApproved": true,
+      "status": "Superseded",
+      "evidence": "Replaced by manual Watch Trailer",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-CTE-002",
+      "stage": "03.5",
+      "requirement": "Manual Watch Trailer and ordered menus",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R3 15/15",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-CTE-003",
+      "stage": "03.5",
+      "requirement": "DMCP compact/fullscreen/restore",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "DMCP 14/14",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-UMSS-001",
+      "stage": "03.4",
+      "requirement": "PSS and CHS across media and trailers",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "UMSS 17/17",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-ALFS-001",
+      "stage": "03.5",
+      "requirement": "Server filters, direction, real count",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R3 15/15",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-ALFS-002",
+      "stage": "03.5",
+      "requirement": "People, technical and compound OR full-library filters",
+      "ownerApproved": true,
+      "status": "Partially implemented",
+      "evidence": "Loaded-set fallback",
+      "blocker": "Connector metadata",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-TMDB-001",
+      "stage": "03.3",
+      "requirement": "Secure TMDB config and real trailer discovery",
+      "ownerApproved": true,
+      "status": "Implemented, deployment pending",
+      "evidence": "Connector R5; no key here",
+      "blocker": "Media PC + key",
+      "priority": "Critical"
+    },
+    {
+      "id": "PLEX-CON-001",
+      "stage": "03.5",
+      "requirement": "Connector R5 availability endpoint",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R5 12/12",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-MAS-001",
+      "stage": "03.5",
+      "requirement": "Full MAS state model, storage detection, filters, recovery",
+      "ownerApproved": true,
+      "status": "Partially implemented foundation",
+      "evidence": "Availability endpoint + badge",
+      "blocker": "Full scope pending",
+      "priority": "Critical"
+    },
+    {
+      "id": "PLEX-MU-001",
+      "stage": "03.5",
+      "requirement": "Multi-user / My Plex personal server",
+      "ownerApproved": true,
+      "status": "Deferred foundation",
+      "evidence": "Architecture only",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-BAK-001",
+      "stage": "03.5",
+      "requirement": "Backup and Restore versioned schema",
+      "ownerApproved": true,
+      "status": "Deferred foundation",
+      "evidence": "Design only",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-MS-001",
+      "stage": "03.5",
+      "requirement": "Multi-server identity foundation",
+      "ownerApproved": true,
+      "status": "Deferred foundation",
+      "evidence": "Design only",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "AND-IAUS-001",
+      "stage": "03.4-R2",
+      "requirement": "Global update check, APK reuse, results",
+      "ownerApproved": true,
+      "status": "Implemented, physical pending",
+      "evidence": "IAUS 25/25",
+      "blocker": "Samsung install",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-REL-001",
+      "stage": "03.5",
+      "requirement": "v1.3.5 contains the revoke fix",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "DEX contains p_device_id; versionCode 9",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "CON-R4-001",
+      "stage": "03.4-R2",
+      "requirement": "R4 install, rollback, PowerShell",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R4 12/12",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "CON-R5-001",
+      "stage": "03.5",
+      "requirement": "R5 availability endpoint",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "R5 12/12",
+      "blocker": "Media PC deploy",
+      "priority": "High"
+    }
+  ]
+}

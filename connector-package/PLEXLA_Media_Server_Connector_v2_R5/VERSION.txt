@@ -1,0 +1,5 @@
+PLEXLA Media Server Connector v2 R5 (2.2.3)
+Build: 2026-12-08
+Runtime: Node.js 18 or newer
+Package: PLEXLA_Media_Server_Connector_v2_R5.zip
+Changes: adds authenticated on-demand media availability (/plex/availability) for MAS; retains R4 installation, rollback, BOM, provider and manifest corrections.

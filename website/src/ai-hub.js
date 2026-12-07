@@ -1,326 +1,278 @@
 /*
- * SEVT Stage 03.4-R3 — Universal AI Integration Hub (UAIH) frontend.
- * Provider registry + saved account configurations + model discovery/test.
- * Credentials are sent only to the ai-hub Edge Function, never to providers
- * directly and never stored in preferences.
+ * SEVT Stage 03.5 — Universal AI Integration Hub.
+ * Standard flow: AI Provider → AI Model → API Key → Test / Save.
+ * Provider/model selection uses SEVT-owned single-scroll pickers.
+ * Credentials go only to the ai-hub Edge Function.
  */
 (function () {
   "use strict";
+  var P = [
+    ["openai", "OpenAI", ["gpt-4o", "gpt-4o-mini", "o3-mini", "o1", "gpt-4.1", "gpt-4.1-mini"]],
+    ["anthropic", "Anthropic", ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-opus-latest", "claude-sonnet-4-20250514"]],
+    ["deepseek", "DeepSeek", ["deepseek-chat", "deepseek-reasoner"]],
+    ["gemini", "Google Gemini", ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"]],
+    ["xai", "xAI", ["grok-2-latest", "grok-beta"]],
+    ["mistral", "Mistral AI", ["mistral-large-latest", "mistral-small-latest", "codestral-latest"]],
+    ["openrouter", "OpenRouter", ["anthropic/claude-3.5-sonnet", "openai/gpt-4o", "google/gemini-flash-1.5", "deepseek/deepseek-chat", "meta-llama/llama-3.1-70b-instruct"]],
+    ["together", "Together AI", ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "Qwen/Qwen2.5-72B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3"]],
+    ["fireworks", "Fireworks AI", ["accounts/fireworks/models/llama-v3p1-70b-instruct", "accounts/fireworks/models/deepseek-v3"]],
+    ["cerebras", "Cerebras", ["llama-3.3-70b", "llama3.1-8b"]],
+    ["groq", "Groq", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"]],
+    ["deepinfra", "DeepInfra", ["meta-llama/Meta-Llama-3.1-70B-Instruct", "mistralai/Mixtral-8x7B-Instruct-v0.1"]],
+    ["sambanova", "SambaNova", ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct"]],
+    ["hyperbolic", "Hyperbolic", ["meta-llama/Meta-Llama-3.1-70B-Instruct"]],
+    ["novita", "Novita AI", ["meta-llama/llama-3.1-70b-instruct", "deepseek/deepseek-r1"]],
+    ["nebius", "Nebius AI", ["meta-llama/Meta-Llama-3.1-70B-Instruct"]],
+    ["venice", "Venice.ai", ["venice-uncensored", "llama-3.3-70b", "qwen-2.5-coder-32b"]],
+    ["abliteration", "Abliteration.ai", ["abliterated-model"]],
+    ["perplexity", "Perplexity", ["sonar", "sonar-pro", "sonar-reasoning"]],
+    ["ai21", "AI21 Labs", ["jamba-1.5-large", "jamba-1.5-mini"]],
+    ["reka", "Reka AI", ["reka-core", "reka-flash"]],
+    ["nvidia", "NVIDIA NIM", ["meta/llama-3.1-70b-instruct", "mistralai/mixtral-8x7b-instruct-v0.1"]],
+    ["qwen", "Alibaba Qwen", ["qwen-max", "qwen-plus", "qwen-turbo"]],
+    ["zhipu", "Z.ai / Zhipu", ["glm-4-plus", "glm-4-air", "glm-4-flash"]],
+    ["moonshot", "Moonshot AI", ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"]],
+    ["minimax", "MiniMax", ["abab6.5s-chat", "abab6.5-chat"]],
+    ["bytedance", "ByteDance", ["doubao-pro-32k", "doubao-lite-32k"]],
+    ["githubmodels", "GitHub Models", ["gpt-4o", "gpt-4o-mini", "Phi-3.5-MoE-instruct"]],
+    ["baseten", "Baseten", ["llama-3-70b"]],
+    ["friendliai", "FriendliAI", ["meta-llama-3.1-70b-instruct"]],
+    ["chutes", "Chutes", ["deepseek-ai/DeepSeek-V3"]],
+    ["featherless", "Featherless AI", ["meta-llama/Meta-Llama-3.1-8B-Instruct"]],
+    ["nanogpt", "NanoGPT", ["gpt-4o-mini"]],
+    ["huggingface", "Hugging Face", ["meta-llama/Llama-3.3-70B-Instruct"]],
+    ["ollama", "Ollama (this or another PC)", []],
+    ["lmstudio", "LM Studio (this or another PC)", []],
+    ["custom", "Custom Provider", []]
+  ].map(function (x) { return { id: x[0], name: x[1], models: x[2] }; });
+  // Remaining directory entries (catalog/custom) stay available but are not
+  // presented as ready integrations.
+  [["cohere", "Cohere"], ["ibm", "IBM watsonx"], ["azure", "Azure AI"], ["bedrock", "AWS Bedrock"],
+   ["vertex", "Google Vertex AI"], ["cloudflare", "Cloudflare Workers AI"], ["oracle", "Oracle Cloud"],
+   ["databricks", "Databricks"], ["clarifai", "Clarifai"], ["nlpcloud", "NLP Cloud"],
+   ["replicate", "Replicate"], ["portkey", "Portkey"], ["requesty", "Requesty"], ["eden", "Eden AI"],
+   ["vercel", "Vercel AI Gateway"], ["publicai", "PublicAI"], ["synthetic", "Synthetic"],
+   ["uncensoredllm", "UncensoredLLM.ai"], ["baidu", "Baidu"], ["tencent", "Tencent"],
+   ["sarvam", "Sarvam AI"], ["meta", "Meta"], ["microsoft", "Microsoft AI"], ["opencodezen", "OpenCode Zen"],
+   ["llamacpp", "llama.cpp"], ["vllm", "vLLM"], ["localai", "LocalAI"], ["jan", "Jan"],
+   ["koboldcpp", "KoboldCpp"], ["sglang", "SGLang"], ["textgenwebui", "text-generation-webui"]
+  ].forEach(function (x) { P.splice(P.length - 1, 0, { id: x[0], name: x[1], models: [], catalog: true }); });
 
-  var PROVIDERS = [
-    // Major providers
-    { id: "openai", name: "OpenAI", cat: "Major", status: "ready", base: "https://api.openai.com/v1", docs: "https://platform.openai.com/docs" },
-    { id: "anthropic", name: "Anthropic", cat: "Major", status: "ready", base: "https://api.anthropic.com", docs: "https://docs.anthropic.com" },
-    { id: "deepseek", name: "DeepSeek", cat: "Major", status: "ready", base: "https://api.deepseek.com/v1", docs: "https://api-docs.deepseek.com" },
-    { id: "gemini", name: "Google Gemini", cat: "Major", status: "ready", base: "https://generativelanguage.googleapis.com/v1beta", docs: "https://ai.google.dev/gemini-api/docs" },
-    { id: "xai", name: "xAI", cat: "Major", status: "ready", base: "https://api.x.ai/v1", docs: "https://docs.x.ai" },
-    { id: "mistral", name: "Mistral AI", cat: "Major", status: "ready", base: "https://api.mistral.ai/v1", docs: "https://docs.mistral.ai" },
-    { id: "cohere", name: "Cohere", cat: "Major", status: "catalog", base: "https://api.cohere.com", docs: "https://docs.cohere.com" },
-    { id: "nvidia", name: "NVIDIA NIM", cat: "Major", status: "ready", base: "https://integrate.api.nvidia.com/v1", docs: "https://docs.nvidia.com/nim" },
-    { id: "ibm", name: "IBM watsonx", cat: "Major", status: "catalog", base: "", docs: "https://www.ibm.com/watsonx" },
-    { id: "perplexity", name: "Perplexity", cat: "Major", status: "ready", base: "https://api.perplexity.ai", docs: "https://docs.perplexity.ai" },
-    { id: "ai21", name: "AI21 Labs", cat: "Major", status: "ready", base: "https://api.ai21.com/studio/v1", docs: "https://docs.ai21.com" },
-    { id: "reka", name: "Reka AI", cat: "Major", status: "ready", base: "https://api.reka.ai/v1", docs: "https://docs.reka.ai" },
-    { id: "microsoft", name: "Microsoft Azure AI", cat: "Major", status: "custom", base: "", docs: "https://learn.microsoft.com/azure/ai-services" },
-    { id: "meta", name: "Meta (via provider)", cat: "Major", status: "catalog", base: "", docs: "https://www.llama.com" },
-    // Asian providers
-    { id: "qwen", name: "Alibaba Qwen", cat: "Asia", status: "ready", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", docs: "https://help.aliyun.com/zh/model-studio" },
-    { id: "zhipu", name: "Z.ai / Zhipu", cat: "Asia", status: "ready", base: "https://open.bigmodel.cn/api/paas/v4", docs: "https://docs.z.ai" },
-    { id: "moonshot", name: "Moonshot / Kimi", cat: "Asia", status: "ready", base: "https://api.moonshot.cn/v1", docs: "https://platform.moonshot.cn/docs" },
-    { id: "minimax", name: "MiniMax", cat: "Asia", status: "ready", base: "https://api.minimax.chat/v1", docs: "https://platform.minimaxi.com" },
-    { id: "baidu", name: "Baidu", cat: "Asia", status: "catalog", base: "", docs: "https://cloud.baidu.com" },
-    { id: "tencent", name: "Tencent", cat: "Asia", status: "catalog", base: "", docs: "https://cloud.tencent.com" },
-    { id: "bytedance", name: "ByteDance Volcano", cat: "Asia", status: "ready", base: "https://ark.cn-beijing.volces.com/api/v3", docs: "https://www.volcengine.com" },
-    { id: "sarvam", name: "Sarvam AI", cat: "Asia", status: "catalog", base: "", docs: "https://docs.sarvam.ai" },
-    // Aggregators
-    { id: "openrouter", name: "OpenRouter", cat: "Aggregator", status: "ready", base: "https://openrouter.ai/api/v1", docs: "https://openrouter.ai/docs" },
-    { id: "together", name: "Together AI", cat: "Aggregator", status: "ready", base: "https://api.together.xyz/v1", docs: "https://docs.together.ai" },
-    { id: "fireworks", name: "Fireworks AI", cat: "Aggregator", status: "ready", base: "https://api.fireworks.ai/inference/v1", docs: "https://docs.fireworks.ai" },
-    { id: "cerebras", name: "Cerebras", cat: "Aggregator", status: "ready", base: "https://api.cerebras.ai/v1", docs: "https://inference-docs.cerebras.ai" },
-    { id: "groq", name: "Groq", cat: "Aggregator", status: "ready", base: "https://api.groq.com/openai/v1", docs: "https://console.groq.com/docs" },
-    { id: "deepinfra", name: "DeepInfra", cat: "Aggregator", status: "ready", base: "https://api.deepinfra.com/v1/openai", docs: "https://deepinfra.com/docs" },
-    { id: "sambanova", name: "SambaNova", cat: "Aggregator", status: "ready", base: "https://api.sambanova.ai/v1", docs: "https://docs.sambanova.ai" },
-    { id: "hyperbolic", name: "Hyperbolic", cat: "Aggregator", status: "ready", base: "https://api.hyperbolic.xyz/v1", docs: "https://docs.hyperbolic.xyz" },
-    { id: "novita", name: "Novita AI", cat: "Aggregator", status: "ready", base: "https://api.novita.ai/v3/openai", docs: "https://novita.ai/docs" },
-    { id: "nebius", name: "Nebius AI", cat: "Aggregator", status: "ready", base: "https://api.studio.nebius.ai/v1", docs: "https://docs.nebius.com" },
-    { id: "chutes", name: "Chutes", cat: "Aggregator", status: "ready", base: "https://llm.chutes.ai/v1", docs: "https://chutes.ai" },
-    { id: "featherless", name: "Featherless AI", cat: "Aggregator", status: "ready", base: "https://api.featherless.ai/v1", docs: "https://featherless.ai" },
-    { id: "nanogpt", name: "NanoGPT", cat: "Aggregator", status: "ready", base: "https://nano-gpt.com/api/v1", docs: "https://nano-gpt.com/api" },
-    { id: "huggingface", name: "Hugging Face", cat: "Aggregator", status: "ready", base: "https://router.huggingface.co/v1", docs: "https://huggingface.co/docs/inference-providers" },
-    { id: "replicate", name: "Replicate", cat: "Aggregator", status: "catalog", base: "", docs: "https://replicate.com/docs" },
-    { id: "portkey", name: "Portkey", cat: "Gateway", status: "custom", base: "", docs: "https://portkey.ai/docs" },
-    { id: "requesty", name: "Requesty", cat: "Gateway", status: "custom", base: "", docs: "https://requesty.ai" },
-    { id: "eden", name: "Eden AI", cat: "Gateway", status: "custom", base: "", docs: "https://docs.edenai.co" },
-    { id: "vercel", name: "Vercel AI Gateway", cat: "Gateway", status: "custom", base: "", docs: "https://vercel.com/docs/ai-gateway" },
-    { id: "publicai", name: "PublicAI", cat: "Aggregator", status: "pending", base: "", docs: "" },
-    { id: "synthetic", name: "Synthetic", cat: "Aggregator", status: "pending", base: "", docs: "" },
-    // Cloud platforms
-    { id: "azure", name: "Azure OpenAI", cat: "Cloud", status: "custom", base: "", docs: "https://learn.microsoft.com/azure/ai-services/openai" },
-    { id: "bedrock", name: "AWS Bedrock", cat: "Cloud", status: "catalog", base: "", docs: "https://docs.aws.amazon.com/bedrock" },
-    { id: "vertex", name: "Google Vertex AI", cat: "Cloud", status: "catalog", base: "", docs: "https://cloud.google.com/vertex-ai/docs" },
-    { id: "cloudflare", name: "Cloudflare Workers AI", cat: "Cloud", status: "catalog", base: "", docs: "https://developers.cloudflare.com/workers-ai" },
-    { id: "oracle", name: "Oracle Cloud AI", cat: "Cloud", status: "catalog", base: "", docs: "" },
-    { id: "databricks", name: "Databricks", cat: "Cloud", status: "catalog", base: "", docs: "" },
-    { id: "githubmodels", name: "GitHub Models", cat: "Cloud", status: "ready", base: "https://models.inference.ai.azure.com", docs: "https://docs.github.com/github-models" },
-    { id: "baseten", name: "Baseten", cat: "Cloud", status: "ready", base: "https://inference.baseten.co/v1", docs: "https://docs.baseten.co" },
-    { id: "friendliai", name: "FriendliAI", cat: "Cloud", status: "ready", base: "https://api.friendli.ai/serverless/v1", docs: "https://docs.friendli.ai" },
-    { id: "clarifai", name: "Clarifai", cat: "Cloud", status: "catalog", base: "", docs: "" },
-    { id: "nlpcloud", name: "NLP Cloud", cat: "Cloud", status: "catalog", base: "", docs: "" },
-    { id: "opencodezen", name: "OpenCode Zen", cat: "Cloud", status: "pending", base: "", docs: "" },
-    // Community / uncensored
-    { id: "venice", name: "Venice.ai", cat: "Community", status: "ready", base: "https://api.venice.ai/api/v1", docs: "https://docs.venice.ai" },
-    { id: "abliteration", name: "Abliteration.ai", cat: "Community", status: "ready", base: "https://api.abliteration.ai/v1", docs: "https://abliteration.ai" },
-    { id: "uncensoredllm", name: "UncensoredLLM.ai", cat: "Community", status: "pending", base: "", docs: "" },
-    // Local
-    { id: "ollama", name: "Ollama (this or another PC)", cat: "Local", status: "ready", base: "http://127.0.0.1:11434", docs: "https://docs.ollama.com/api" },
-    { id: "lmstudio", name: "LM Studio (this or another PC)", cat: "Local", status: "ready", base: "http://127.0.0.1:1234/v1", docs: "https://lmstudio.ai/docs/api" },
-    { id: "llamacpp", name: "llama.cpp server", cat: "Local", status: "custom", base: "", docs: "https://github.com/ggml-org/llama.cpp" },
-    { id: "vllm", name: "vLLM", cat: "Local", status: "custom", base: "", docs: "https://docs.vllm.ai" },
-    { id: "localai", name: "LocalAI", cat: "Local", status: "custom", base: "", docs: "https://localai.io" },
-    { id: "jan", name: "Jan", cat: "Local", status: "custom", base: "", docs: "https://jan.ai/docs" },
-    { id: "koboldcpp", name: "KoboldCpp", cat: "Local", status: "custom", base: "", docs: "https://github.com/LostRuins/koboldcpp" },
-    { id: "sglang", name: "SGLang", cat: "Local", status: "custom", base: "", docs: "https://docs.sglang.ai" },
-    { id: "textgenwebui", name: "text-generation-webui", cat: "Local", status: "custom", base: "", docs: "https://github.com/oobabooga/text-generation-webui" },
-    // Custom last
-    { id: "custom", name: "Custom Provider", cat: "Custom", status: "custom", base: "", docs: "" }
-  ];
-
-  var HUB = { configs: [], current: null, models: [], balance: null, test: null, busy: false };
-
+  var H = { configs: [], provider: "openai", model: "", models: [], balance: null, busy: false, picker: null };
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function byId(id) { return PROVIDERS.filter(function (p) { return p.id === id; })[0] || null; }
+  function prov(id) { return P.filter(function (p) { return p.id === id; })[0] || null; }
   function bridge() { return window.SEVT_AI_HUB_BRIDGE || null; }
-  function call(action, data) {
-    var b = bridge();
-    if (!b) return Promise.resolve({ ok: false, data: { error: "AI Hub bridge unavailable; sign in again" } });
-    return b.invoke(action, data || {});
-  }
-  function statusLabel(s) {
-    return ({ ready: "Integration ready", custom: "Compatible — base URL required", catalog: "Catalog only", pending: "Verification pending" })[s] || s;
-  }
+  function call(a, d) { var b = bridge(); return b ? b.invoke(a, d || {}) : Promise.resolve({ ok: false, data: { error: "Sign in again to use the AI Hub" } }); }
 
   function render(root) {
     if (!root) return;
-    root.innerHTML = '<div class="aihub">' +
-      '<div class="aihub-head"><div><div class="aihub-kicker">UNIVERSAL AI</div><h3>Integration Hub</h3></div>' +
-      '<button class="btn" id="aihubRefresh">Refresh</button></div>' +
-      '<div class="aihub-grid">' +
-        '<div class="aihub-col">' +
-          '<label class="aihub-lbl">Provider</label><input class="input" id="aihubProviderSearch" placeholder="Search providers…" autocomplete="off">' +
-          '<select class="input" id="aihubProvider"></select>' +
-          '<div class="aihub-note" id="aihubProviderNote"></div>' +
-          '<label class="aihub-lbl">Configuration name</label><input class="input" id="aihubName" placeholder="e.g. OpenRouter — Personal">' +
-          '<label class="aihub-lbl">API key</label><div class="aihub-key"><input class="input" id="aihubKey" type="password" placeholder="Stored encrypted on the SEVT backend"><button class="btn" id="aihubKeyShow" type="button">Show</button></div>' +
-          '<label class="aihub-lbl">Base URL <span class="aihub-opt">(required for custom/local, optional override)</span></label><input class="input" id="aihubBase" placeholder="https://…">' +
-          '<label class="aihub-lbl">Model</label><div class="aihub-key"><input class="input" id="aihubModel" placeholder="Exact model ID"><button class="btn" id="aihubDiscover" type="button">Discover</button></div>' +
-          '<div class="aihub-models" id="aihubModels"></div>' +
-          '<div class="aihub-actions"><button class="btn primary" id="aihubSave">Save configuration</button><button class="btn" id="aihubTest">Test connection</button><button class="btn" id="aihubBalance">Balance</button></div>' +
-          '<div class="aihub-status" id="aihubStatus">Sign in to manage AI configurations.</div>' +
-        '</div>' +
-        '<div class="aihub-col">' +
-          '<div class="aihub-lbl">My AI configurations</div><div id="aihubList" class="aihub-list"></div>' +
-          '<div class="aihub-note" style="margin-top:10px">One provider account can authorize many models. Changing the model keeps the same encrypted credential. Secrets never enter preferences, logs or the page source.</div>' +
-        '</div>' +
-      '</div></div>';
-    var sel = root.querySelector("#aihubProvider");
-    PROVIDERS.forEach(function (p) {
-      var o = document.createElement("option");
-      o.value = p.id; o.textContent = p.name + " — " + p.cat;
-      sel.appendChild(o);
+    root.innerHTML =
+      '<div class="aih">' +
+        '<div class="aih-title">AI Integration Hub</div>' +
+        '<div class="aih-sub">Connect your preferred AI.</div>' +
+        '<label class="aih-lbl" for="aihProviderBtn">AI Provider</label>' +
+        '<button type="button" class="aih-field" id="aihProviderBtn" aria-haspopup="listbox"><span id="aihProviderLabel">OpenAI</span><span class="aih-caret">▾</span></button>' +
+        '<label class="aih-lbl" for="aihModelBtn">AI Model</label>' +
+        '<button type="button" class="aih-field" id="aihModelBtn" aria-haspopup="listbox"><span id="aihModelLabel">Select a model</span><span class="aih-caret">▾</span></button>' +
+        '<label class="aih-lbl" for="aihKey">API Key</label>' +
+        '<div class="aih-key"><input class="input" id="aihKey" type="password" autocomplete="off" placeholder="Stored encrypted on your SEVT account"><button type="button" class="aih-mini" id="aihShow">Show</button></div>' +
+        '<div class="aih-actions"><button type="button" class="btn primary" id="aihTest">Test Connection</button><button type="button" class="btn" id="aihSave">Save</button></div>' +
+        '<div class="aih-status" id="aihStatus"></div>' +
+        '<div class="aih-balance" id="aihBalance" hidden></div>' +
+        '<details class="aih-adv"><summary>Advanced</summary>' +
+          '<div class="aih-adv-body">' +
+            '<label class="aih-lbl">Account label <span class="aih-opt">(optional)</span></label><input class="input" id="aihName" placeholder="e.g. Personal">' +
+            '<div id="aihExtra"></div>' +
+            '<div class="aih-saved"><div class="aih-lbl">Saved accounts</div><div id="aihList"></div></div>' +
+          '</div>' +
+        '</details>' +
+        '<div class="aih-note" id="aihNote"></div>' +
+      '</div>';
+    root.querySelector("#aihProviderBtn").addEventListener("click", function () { openPicker(root, "provider"); });
+    root.querySelector("#aihModelBtn").addEventListener("click", function () { openPicker(root, "model"); });
+    root.querySelector("#aihShow").addEventListener("click", function () {
+      var k = root.querySelector("#aihKey"); k.type = k.type === "password" ? "text" : "password"; this.textContent = k.type === "password" ? "Show" : "Hide";
     });
-    sel.value = "openai";
-    root.querySelector("#aihubProviderSearch").addEventListener("input", function () {
-      var q = this.value.toLowerCase();
-      Array.prototype.forEach.call(sel.options, function (o) {
-        var p = byId(o.value); o.hidden = !!(q && p && (p.name + " " + p.cat).toLowerCase().indexOf(q) === -1);
-      });
-    });
-    sel.addEventListener("change", function () { onProvider(root); });
-    root.querySelector("#aihubKeyShow").addEventListener("click", function () {
-      var k = root.querySelector("#aihubKey");
-      k.type = k.type === "password" ? "text" : "password";
-      this.textContent = k.type === "password" ? "Show" : "Hide";
-    });
-    root.querySelector("#aihubSave").addEventListener("click", function () { save(root); });
-    root.querySelector("#aihubTest").addEventListener("click", function () { test(root); });
-    root.querySelector("#aihubDiscover").addEventListener("click", function () { discover(root); });
-    root.querySelector("#aihubBalance").addEventListener("click", function () { balance(root); });
-    root.querySelector("#aihubRefresh").addEventListener("click", function () { load(root); });
-    onProvider(root);
+    root.querySelector("#aihKey").addEventListener("change", function () { if (this.value.trim()) refreshModels(root); });
+    root.querySelector("#aihTest").addEventListener("click", function () { test(root, false); });
+    root.querySelector("#aihSave").addEventListener("click", function () { test(root, true); });
+    setProvider(root, "openai", true);
     load(root);
   }
 
-  function onProvider(root) {
-    var p = byId(root.querySelector("#aihubProvider").value);
-    if (!p) return;
-    var base = root.querySelector("#aihubBase");
-    if (!base.value || base.getAttribute("data-auto") === "1") {
-      base.value = p.base || "";
-      base.setAttribute("data-auto", "1");
+  function setProvider(root, id, initial) {
+    H.provider = id;
+    var p = prov(id); if (!p) return;
+    root.querySelector("#aihProviderLabel").textContent = p.name;
+    var extra = root.querySelector("#aihExtra");
+    if (extra) {
+      extra.innerHTML = (id === "custom" || id === "ollama" || id === "lmstudio")
+        ? '<label class="aih-lbl">Server address</label><input class="input" id="aihBase" placeholder="' + (id === "ollama" ? "http://192.168.1.20:11434" : id === "lmstudio" ? "http://192.168.1.20:1234/v1" : "https://api.example.com/v1") + '">' +
+          (id === "custom" ? '<label class="aih-lbl">Protocol</label><select class="input" id="aihProtocol"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic-compatible</option><option value="gemini">Gemini-compatible</option><option value="ollama">Ollama native</option></select>' : '')
+        : '';
     }
-    base.addEventListener("input", function () { base.setAttribute("data-auto", "0"); }, { once: true });
-    var note = root.querySelector("#aihubProviderNote");
-    note.textContent = p.name + " · " + p.cat + " · " + statusLabel(p.status) + (p.docs ? " · docs: " + p.docs : "");
-    root.querySelector("#aihubModel").placeholder = p.status === "catalog" ? "Catalog entry — use Custom Provider for a working endpoint" : "Exact model ID";
+    H.models = (p.models || []).slice();
+    if (!H.models.length) {
+      H.model = "";
+    } else if (!initial || H.model === "" || !p.models.some(function (m) { return m === H.model; })) {
+      H.model = H.models[0];
+    }
+    root.querySelector("#aihModelLabel").textContent = H.model || (id === "ollama" || id === "lmstudio" ? "Enter the server address, then type the model" : "Select a model");
+    var note = root.querySelector("#aihNote");
+    if (note) note.textContent = p.catalog ? "Catalog entry. Use Custom Provider or a documented adapter for a working endpoint." : (id === "ollama" || id === "lmstudio" ? "Models are discovered from your private server. Balance is not applicable." : "");
   }
 
-  function load(root, quiet) {
-    if (!root) return Promise.resolve();
-    var status = root.querySelector("#aihubStatus");
-    return call("list").then(function (r) {
-      if (!r.ok) { if (!quiet && status) status.textContent = (r.data && r.data.error) || "Could not load configurations"; return; }
-      HUB.configs = (r.data && r.data.configs) || [];
-      renderList(root);
-      if (!quiet && status) status.textContent = HUB.configs.length ? "Saved configurations: " + HUB.configs.length : "No saved configurations yet.";
-    });
-  }
-
-  function renderList(root) {
-    var host = root.querySelector("#aihubList");
-    if (!host) return;
-    if (!HUB.configs.length) { host.innerHTML = '<div class="aihub-note">Nothing saved yet.</div>'; return; }
-    host.innerHTML = HUB.configs.map(function (c) {
-      var p = byId(c.provider);
-      var tested = c.last_test ? (c.last_test.ok ? "tested · " + c.last_test.latencyMs + " ms" : "test failed") : "not tested";
-      return '<div class="aihub-row" data-id="' + esc(c.id) + '">' +
-        '<div class="aihub-row-main"><div class="aihub-row-name">' + esc(c.name) + (c.active ? ' <span class="aihub-active">ACTIVE</span>' : '') + '</div>' +
-        '<div class="aihub-note">' + esc(p ? p.name : c.provider) + ' · ' + esc(c.model || "") + ' · ' + esc(tested) + '</div></div>' +
-        '<div class="aihub-row-actions"><button class="btn" data-act="use">Use</button><button class="btn" data-act="test">Test</button><button class="btn" data-act="del">Delete</button></div></div>';
-    }).join("");
-    Array.prototype.forEach.call(host.querySelectorAll(".aihub-row"), function (row) {
-      var id = row.getAttribute("data-id");
-      var cfg = HUB.configs.filter(function (x) { return x.id === id; })[0];
-      row.querySelector('[data-act="use"]').addEventListener("click", function () { activate(root, cfg); });
-      row.querySelector('[data-act="test"]').addEventListener("click", function () { testConfig(root, cfg); });
-      row.querySelector('[data-act="del"]').addEventListener("click", function () { remove(root, cfg); });
-    });
-  }
-
-  function setStatus(root, text, kind) {
-    var s = root.querySelector("#aihubStatus");
-    if (!s) return;
-    s.textContent = text;
-    s.className = "aihub-status" + (kind ? " " + kind : "");
-  }
-
-  function collect(root) {
-    return {
-      provider: root.querySelector("#aihubProvider").value,
-      name: root.querySelector("#aihubName").value.trim() || (byId(root.querySelector("#aihubProvider").value) || {}).name,
-      baseUrl: root.querySelector("#aihubBase").value.trim(),
-      model: root.querySelector("#aihubModel").value.trim(),
-      apiKey: root.querySelector("#aihubKey").value.trim()
-    };
-  }
-
-  function save(root) {
-    var d = collect(root);
-    if (!d.model) { setStatus(root, "Enter or discover a model ID first.", "err"); return; }
-    if (!d.apiKey && d.provider !== "ollama") { setStatus(root, "Enter the provider API key (it is stored encrypted).", "err"); return; }
-    setStatus(root, "Saving configuration…");
-    call("save", d).then(function (r) {
-      if (!r.ok) { setStatus(root, (r.data && r.data.error) || "Save failed", "err"); return; }
-      root.querySelector("#aihubKey").value = "";
-      setStatus(root, "Saved. Use Test connection to verify the exact model.", "ok");
-      load(root);
-    });
-  }
-
-  function discover(root) {
-    var d = collect(root);
-    if (!d.apiKey) { setStatus(root, "Enter the API key, then Save before discovering models.", "err"); return; }
-    setStatus(root, "Saving, then discovering models…");
-    call("save", d).then(function (sr) {
-      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Save failed", "err"); return null; }
-      return call("discover", { id: sr.data.id });
-    }).then(function (r) {
-      if (!r) return;
-      if (!r.ok) { setStatus(root, "Model discovery unavailable: " + ((r.data && (r.data.error || r.data.reason)) || "provider refused"), "err"); return; }
-      HUB.models = (r.data && r.data.models) || [];
-      renderModels(root);
-      root.querySelector("#aihubKey").value = "";
-      setStatus(root, HUB.models.length + " models discovered. Select one or type an exact ID.", "ok");
-    });
-  }
-
-  function renderModels(root) {
-    var host = root.querySelector("#aihubModels");
-    if (!host) return;
-    if (!HUB.models.length) { host.innerHTML = ""; return; }
-    host.innerHTML = '<input class="input" id="aihubModelSearch" placeholder="Filter ' + HUB.models.length + ' models…"><div class="aihub-model-list" id="aihubModelList"></div>';
+  function openPicker(root, kind) {
+    closePicker();
+    var items = kind === "provider"
+      ? P.map(function (p) { return { value: p.id, label: p.name, sub: p.catalog ? "catalog" : "" }; })
+      : H.models.map(function (m) { return { value: m, label: m, sub: "" }; });
+    var ov = document.createElement("div");
+    ov.className = "aih-overlay";
+    ov.setAttribute("role", "dialog");
+    ov.innerHTML = '<div class="aih-pop"><div class="aih-pop-head"><span>' + (kind === "provider" ? "AI Provider" : "AI Model") + '</span><button type="button" class="aih-x" aria-label="Close">✕</button></div>' +
+      '<div class="aih-search-wrap"><input class="input" id="aihPickSearch" placeholder="Search…" autocomplete="off"></div>' +
+      '<div class="aih-results" id="aihPickResults"></div></div>';
+    document.body.appendChild(ov);
+    document.body.classList.add("aih-modal-open");
+    H.picker = ov;
+    function close() { closePicker(); }
+    ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    ov.querySelector(".aih-x").addEventListener("click", close);
+    var input = ov.querySelector("#aihPickSearch"), res = ov.querySelector("#aihPickResults");
     function list(q) {
       var ql = String(q || "").toLowerCase();
-      var arr = HUB.models.filter(function (m) { return !ql || m.id.toLowerCase().indexOf(ql) !== -1; }).slice(0, 120);
-      var el = root.querySelector("#aihubModelList");
-      el.innerHTML = arr.map(function (m) { return '<button type="button" class="aihub-model" data-m="' + esc(m.id) + '">' + esc(m.id) + '</button>'; }).join("") || '<div class="aihub-note">No match.</div>';
-      Array.prototype.forEach.call(el.querySelectorAll("[data-m]"), function (b) {
-        b.addEventListener("click", function () { root.querySelector("#aihubModel").value = b.getAttribute("data-m"); root.querySelector("#aihubModel").focus(); });
+      var f = items.filter(function (x) { return !ql || x.label.toLowerCase().indexOf(ql) !== -1 || x.value.toLowerCase().indexOf(ql) !== -1; });
+      res.innerHTML = f.map(function (x) {
+        var cur = kind === "provider" ? x.value === H.provider : x.value === H.model;
+        return '<button type="button" class="aih-result' + (cur ? " on" : "") + '" data-v="' + esc(x.value) + '"><span class="aih-r-main">' + esc(x.label) + '</span>' + (x.sub ? '<span class="aih-r-sub">' + esc(x.sub) + '</span>' : '') + '</button>';
+      }).join("") || '<div class="aih-empty">No match.</div>';
+      Array.prototype.forEach.call(res.querySelectorAll("[data-v]"), function (b) {
+        b.addEventListener("click", function () {
+          var v = b.getAttribute("data-v");
+          if (kind === "provider") {
+            setProvider(root, v, false);
+          } else { H.model = v; root.querySelector("#aihModelLabel").textContent = v; }
+          close();
+        });
       });
     }
     list("");
-    root.querySelector("#aihubModelSearch").addEventListener("input", function () { list(this.value); });
+    input.addEventListener("input", function () { list(this.value); });
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    ov._key = function (e) { if (e.key === "Escape") close(); };
+  }
+  function closePicker() {
+    if (H.picker && H.picker.parentNode) H.picker.parentNode.removeChild(H.picker);
+    H.picker = null; document.body.classList.remove("aih-modal-open");
+  }
+  document.addEventListener("keydown", function (e) { if (H.picker && H.picker._key) H.picker._key(e); });
+
+  function collect(root) {
+    var base = root.querySelector("#aihBase");
+    var proto = root.querySelector("#aihProtocol");
+    return {
+      provider: H.provider,
+      name: (root.querySelector("#aihName") || {}).value || prov(H.provider).name,
+      baseUrl: base ? base.value.trim() : "",
+      protocol: proto ? proto.value : "",
+      model: H.model || (root.querySelector("#aihModelLabel").textContent === "Select a model" ? "" : root.querySelector("#aihModelLabel").textContent),
+      apiKey: root.querySelector("#aihKey").value.trim()
+    };
+  }
+  function setStatus(root, text, kind) {
+    var s = root.querySelector("#aihStatus");
+    if (!s) return; s.textContent = text || ""; s.className = "aih-status" + (kind ? " " + kind : "");
+  }
+  function showBalance(root, b) {
+    var el = root.querySelector("#aihBalance");
+    if (!el) return;
+    if (b && b.ok && b.balance) {
+      el.hidden = false;
+      el.innerHTML = '<b>' + esc(b.balance.amount) + ' ' + esc(b.balance.currency) + '</b> remaining · ' + esc(b.balance.source || "provider") + ' · checked ' + new Date().toLocaleTimeString();
+    } else if (b) {
+      el.hidden = false; el.textContent = b.reason || "Balance unavailable through this API";
+    }
   }
 
-  function test(root) {
+  function refreshModels(root) {
+    if (!root.querySelector("#aihKey").value.trim()) return;
     var d = collect(root);
-    if (!d.model) { setStatus(root, "Select or type the exact model ID first.", "err"); return; }
-    setStatus(root, "Saving, then testing the exact model…");
+    setStatus(root, "Refreshing models for " + prov(H.provider).name + "…");
     call("save", d).then(function (sr) {
-      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Save failed", "err"); return null; }
-      return call("test", { id: sr.data.id });
+      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Could not save before discovery", "err"); return null; }
+      return call("discover", { id: sr.data.id });
     }).then(function (r) {
       if (!r) return;
-      if (!r.ok) { setStatus(root, "Connection failed: " + ((r.data && (r.data.error || r.data.message)) || "no usable model response"), "err"); load(root); return; }
-      var res = (r.data && r.data.result) || {};
-      setStatus(root, "Connected. The model returned a valid response in " + (res.latencyMs || "?") + " ms.", "ok");
-      load(root, true);
-    });
-  }
-
-  function testConfig(root, cfg) {
-    setStatus(root, "Testing " + cfg.name + "…");
-    call("test", { id: cfg.id }).then(function (r) {
-      if (!r.ok) { setStatus(root, "Test failed: " + ((r.data && r.data.error) || "no usable response"), "err"); }
-      else setStatus(root, "Model responded successfully.", "ok");
-      load(root, true);
-    });
-  }
-
-  function activate(root, cfg) {
-    setStatus(root, "Activating " + cfg.name + "…");
-    call("activate", { id: cfg.id }).then(function (r) {
-      if (!r.ok) { setStatus(root, (r.data && r.data.error) || "Activation failed", "err"); return; }
-      setStatus(root, "Active. New assistant requests use this provider, account and model.", "ok");
-      var b = bridge();
-      if (b && b.applied) b.applied(cfg);
-      load(root, true);
-    });
-  }
-
-  function remove(root, cfg) {
-    if (!window.confirm("Delete the saved configuration “" + cfg.name + "”? Its encrypted credential is deleted too. Other providers are not affected.")) return;
-    call("delete", { id: cfg.id }).then(function (r) {
-      setStatus(root, r.ok ? "Configuration deleted." : "Delete failed.", r.ok ? "ok" : "err");
-      load(root);
-    });
-  }
-
-  function balance(root) {
-    var d = collect(root);
-    setStatus(root, "Saving, then reading the provider balance…");
-    call("save", d).then(function (sr) {
-      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Save failed", "err"); return null; }
-      return call("balance", { id: sr.data.id });
-    }).then(function (r) {
-      if (!r) return;
-      var b = r.data || {};
-      if (b.ok && b.balance) {
-        setStatus(root, "Remaining balance: " + b.balance.amount + " " + b.balance.currency + " (" + (b.balance.source || "provider") + ").", "ok");
-      } else {
-        setStatus(root, (b.reason || "Balance unavailable through this API") + ". Usage is not substituted for balance.", "warn");
+      if (!r.ok) { setStatus(root, "Models could not be discovered: " + ((r.data && (r.data.error || r.data.reason)) || "provider refused"), "err"); return; }
+      var ids = ((r.data && r.data.models) || []).map(function (m) { return m.id; });
+      if (ids.length) {
+        H.models = ids;
+        if (!H.model || ids.indexOf(H.model) === -1) H.model = ids[0];
+        root.querySelector("#aihModelLabel").textContent = H.model;
+        setStatus(root, ids.length + " models available for this account. Select one, then Test Connection.", "ok");
       }
     });
   }
 
-  window.AIHub = { render: render, providers: PROVIDERS };
+  function test(root, saveAfter) {
+    var d = collect(root);
+    if (!d.model) { setStatus(root, "Choose or enter a model first.", "err"); return; }
+    if (!d.apiKey && !root.querySelector("#aihKey").placeholder.match(/saved/i) && H.provider !== "ollama") {
+      // allow testing with an already saved key
+    }
+    setStatus(root, "Connecting…");
+    call("save", d).then(function (sr) {
+      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Save failed", "err"); return null; }
+      var id = sr.data.id;
+      setStatus(root, "Authenticating and testing the selected model…");
+      return call("test", { id: id }).then(function (r) {
+        if (!r.ok) { setStatus(root, "Connection failed: " + ((r.data && (r.data.error || r.data.message)) || "no usable model response"), "err"); return null; }
+        var ms = (r.data && r.data.result && r.data.result.latencyMs) || "?";
+        setStatus(root, "Connected. The model returned a valid response in " + ms + " ms.", "ok");
+        root.querySelector("#aihKey").value = "";
+        return call("balance", { id: id }).then(function (b) {
+          if (b && b.ok) showBalance(root, b.data);
+          if (saveAfter) return call("activate", { id: id }).then(function (ar) {
+            if (ar.ok) {
+              var bb = bridge(); if (bb && bb.applied) bb.applied(d);
+              setStatus(root, "Connected and saved as the active assistant configuration.", "ok");
+            }
+          });
+        });
+      });
+    }).then(function () { load(root, true); });
+  }
+
+  function load(root, quiet) {
+    return call("list").then(function (r) {
+      if (!r.ok) return;
+      H.configs = (r.data && r.data.configs) || [];
+      var host = root.querySelector("#aihList");
+      if (!host) return;
+      host.innerHTML = H.configs.length ? H.configs.map(function (c) {
+        return '<div class="aih-srow"><span>' + esc(c.name) + ' · ' + esc(c.model || "") + (c.active ? ' <b class="aih-on">active</b>' : '') + '</span><span><button class="aih-mini" data-use="' + esc(c.id) + '">Use</button><button class="aih-mini" data-del="' + esc(c.id) + '">Delete</button></span></div>';
+      }).join("") : '<div class="aih-empty">No saved accounts yet.</div>';
+      Array.prototype.forEach.call(host.querySelectorAll("[data-use]"), function (b) {
+        b.addEventListener("click", function () {
+          var c = H.configs.filter(function (x) { return x.id === b.getAttribute("data-use"); })[0];
+          call("activate", { id: c.id }).then(function (r) {
+            if (!r.ok) { setStatus(root, "Activation failed", "err"); return; }
+            setProvider(root, c.provider, false); H.model = c.model; root.querySelector("#aihModelLabel").textContent = c.model;
+            var bb = bridge(); if (bb && bb.applied) bb.applied(c);
+            setStatus(root, "Active: " + c.name + " · " + c.model, "ok");
+            load(root, true);
+          });
+        });
+      });
+      Array.prototype.forEach.call(host.querySelectorAll("[data-del]"), function (b) {
+        b.addEventListener("click", function () {
+          if (!confirm("Delete this saved account? Its encrypted key is deleted too.")) return;
+          call("delete", { id: b.getAttribute("data-del") }).then(function () { load(root); });
+        });
+      });
+    });
+  }
+
+  window.AIHub = { render: render, providers: P };
 })();

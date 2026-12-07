@@ -30,10 +30,10 @@ const SUITES = [
   { file: 'stage034r2-sevt-nav-test.mjs', gates: ['RG-79', 'RG-80'] },
   { file: 'stage034r2-artwork-test.mjs', gates: ['RG-81'] },
   { file: 'stage034r2-android-device-test.mjs', gates: ['RG-82'] },
-  { file: 'connector-r4-package-test.mjs', gates: ['RG-83', 'RG-84'] },
+  { file: 'connector-r5-package-test.mjs', gates: ['RG-83', 'RG-84', 'RG-89'] },
   // Stage 03.4-R3
   { file: 'stage034r3-plexla-test.mjs', gates: ['RG-85', 'RG-86', 'RG-87'] },
-  { file: 'stage034r3-aihub-test.mjs', gates: ['RG-88'] }
+  { file: 'stage035-aihub-test.mjs', gates: ['RG-88'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

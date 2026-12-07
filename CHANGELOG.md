@@ -2,6 +2,17 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 03.4 — Stage 03.5 — UAIH Completion, Device Recovery Evidence & MAS Foundation
+
+- **UAIH reduced to the requested three-field flow.** AI Provider → AI Model → API Key → Test Connection / Save. Clean provider names without category suffixes, Custom Provider last, one credential per provider account. Configuration name, base URL, protocol and Discover were removed from the primary flow; advanced fields are collapsed and only appear for custom/private servers.
+- **Automatic model catalogs.** Changing provider loads that provider's verified model list immediately; a saved key triggers authenticated discovery and merges the account list. Provider and model pickers use a fixed header/search with exactly one scrolling results region (no double scroll).
+- **Honest balance and testing.** DeepSeek and OpenRouter balance adapters are implemented; unavailable providers say so instead of $0.00. Tests target the exact selected model and require usable output. No live provider inference is claimed without real keys.
+- **Connector R5 (2.2.3)** adds authenticated `GET /plex/availability?key=...` returning available/partial/unavailable/unknown per media part without exposing paths. Plexla adds a Check Availability action and restrained poster badges as the MAS foundation.
+- **Device recovery evidence.** Self-restore via device key + secret and corrected removal pass 11/11 live; the v1.3.5 DEX contains `p_device_id`, confirming the revoke fix is in the released APK.
+- **Corrected evidence.** AI Hub screenshots were recaptured at 1920×1140, 1180×980, 1920×1079 and 1180×919 from the actual AI Assistant tab.
+- **Requirements register** added at `docs/MASTER_REQUIREMENTS_REGISTER.json` / `.md` (50 items with supersessions and blockers).
+- Frontend `main.js?v=75`, Plexla `v=41`, `ai-hub.js?v=2`. Android v1.3.5 unchanged. Migrations 0023–0025 (AI hub storage/grants/cleanup) applied.
+
 ## Part 02 — Revision 03.3 — Stage 03.4-R3 — Universal AI Hub, Device Recovery & Advanced Library
 
 - **Device recovery deadlock fixed.** Restore now proves the exact device key + device secret against the signed-in account (`itdm_restore_device`), so only the same browser can recover itself. Removal uses the correct `p_device_id` and the UI uses the backend `is_self` flag instead of a stale local id. Revoked registrations are labelled, the current browser gets a Restore action, remote devices get a Reauthorize/Remove explanation, and self-revocation warns and remains recoverable. Live proof: 11/11.

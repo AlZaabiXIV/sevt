@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.2.2";
+const VERSION = "2.2.3";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -171,6 +171,7 @@ var ALLOWED = [
   /^\/library\/onDeck$/,
   /^\/library\/recentlyAdded$/,
   /^\/hubs\/search$/,
+  /^\/availability$/,
   /^\/library\/parts\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/,
   /^\/library\/streams\/\d+$/,
   /^\/video\/:\/transcode\/[A-Za-z0-9._\/-]+$/,
@@ -533,6 +534,36 @@ async function resolveTrailer(ratingKey, typeHint) {
   return { status: "none", reason: reason };
 }
 
+function availabilityHandler(req, res, origin, user) {
+  if (!PLEX_TOKEN) return json(res, 503, { status: "unconfigured", reason: "plex-token-missing" }, origin);
+  var u;
+  try { u = new URL(req.url, "http://127.0.0.1"); } catch (e) { return json(res, 400, { error: "invalid request" }, origin); }
+  var key = String(u.searchParams.get("key") || "");
+  if (!/^\d{1,18}$/.test(key)) return json(res, 400, { error: "invalid key" }, origin);
+  plexJson("/library/metadata/" + encodeURIComponent(key)).then(function (itemRes) {
+    var item = itemRes && itemRes.MediaContainer && itemRes.MediaContainer.Metadata && itemRes.MediaContainer.Metadata[0];
+    if (!item) return json(res, 200, { status: "unknown", reason: "metadata-unavailable" }, origin);
+    var parts = [];
+    (item.Media || []).forEach(function (m, mi) {
+      (m.Part || []).forEach(function (p, pi) {
+        var file = String(p.file || "");
+        if (!file) { parts.push({ media: mi, part: pi, state: "unknown" }); return; }
+        var exists = false;
+        try { exists = fs.existsSync(file); } catch (e) { exists = false; }
+        parts.push({ media: mi, part: pi, state: exists ? "available" : "missing" });
+      });
+    });
+    if (!parts.length) return json(res, 200, { status: "unknown", reason: "no-media-parts" }, origin);
+    var available = parts.some(function (p) { return p.state === "available"; });
+    var missing = parts.every(function (p) { return p.state === "missing"; });
+    return json(res, 200, {
+      status: missing ? "unavailable" : (available ? (parts.some(function (p) { return p.state === "missing"; }) ? "partial" : "available") : "unknown"),
+      parts: parts,
+      checkedAt: new Date().toISOString()
+    }, origin);
+  });
+}
+
 function trailerHandler(req, res, ratingKey, typeHint, origin, user) {
   var userId = (user && user.id) || "";
   if (!PLEX_TOKEN) return json(res, 503, { status: "unconfigured", reason: "plex-token-missing" }, origin);
@@ -655,6 +686,9 @@ var server = http.createServer(function (req, res) {
     }
 
     // Cinematic Trailer Experience: authenticated, cached official-trailer resolution.
+    if (pathOnly === "/availability") {
+      return availabilityHandler(req, res, origin, user);
+    }
     if (pathOnly === "/trailer") {
       var tq = {};
       try { new URL(req.url, "http://x").searchParams.forEach(function (v, k) { tq[k] = v; }); } catch (e) {}
