@@ -426,7 +426,7 @@
             toast("Device revoked");
             if (ITDM.targetId === d.id) { ITDM.targetId = ""; try { localStorage.removeItem("sevt.targetDeviceId"); } catch (e) {} }
           } else {
-            toast("Revoke failed — sign in again and retry");
+            toast("Revoke failed — the operation was rejected. Sign in again and retry.");
           }
           itdmRefreshList();
         });
@@ -438,25 +438,51 @@
       (d.name || "This device") + "\n" + itdmTypeLabel(d.device_type) +
       "\n\nThis permanently deletes the obsolete registration. If that browser is still in use, it will register again as a new device and require a fresh authorization code.",
       "Remove device", function () {
-        itdmRpc("itdm_remove_device", { p_id: d.id, p_controller_key: ITDM.key }).then(function (ok) {
-          toast(ok === true ? "Registration removed" : "Remove failed — the device may be this browser");
+        itdmRpc("itdm_remove_device", { p_device_id: d.id, p_controller_key: ITDM.key }).then(function (ok) {
+          toast(ok === true ? "Registration removed" : "Remove failed — this registration protects the current browser or no longer exists");
           itdmRefreshList();
         });
       }, true);
+  }
+
+  function itdmRestore(d) {
+    sevtConfirm("Restore this device?",
+      (d.name || "This device") + "\n" + itdmTypeLabel(d.device_type) +
+      "\n\nSEVT will prove this browser's device secret against your signed-in account. If the proof succeeds, command authorization is restored. Controllers must still authorize it with a code where required.",
+      "Restore device", function () {
+        itdmRpc("itdm_restore_device", { p_device_id: d.id, p_key: ITDM.key, p_secret: ITDM.secret }).then(function (ok) {
+          if (ok === true) {
+            ITDM.revoked = false;
+            toast("Device restored — refreshing the target list");
+            itdmRefreshList();
+          } else {
+            toast("Restore was not accepted. The device secret does not match this registration.");
+          }
+        });
+      });
+  }
+
+  function itdmReauthorizeInfo(d) {
+    sevtConfirm("Reauthorize another device",
+      (d.name || "This device") + "\n" + itdmTypeLabel(d.device_type) +
+      "\n\nA revoked device cannot be restored from here: only that device can prove its own secret. To re-enable it, remove this obsolete registration, then on that device open SEVT → Settings → Device Management and authorize it with a fresh 6-digit code.",
+      "Remove registration", function () { itdmRemove(d); }, true);
   }
 
   function itdmRow(d) {
     var online = itdmOnline(d.last_seen_at);
     var last = d.last_seen_at ? new Date(d.last_seen_at) : null;
     var when = last ? last.toLocaleString() : "never";
-    var self = d.id === ITDM.id;
+    var self = (typeof d.is_self === "boolean") ? d.is_self : d.id === ITDM.id;
     var revoked = !!d.revoked;
     var badges = (self ? '<span style="color:var(--accent);font-size:.7rem">THIS DEVICE</span> ' : '') +
       (revoked ? '<span style="color:#e05252;font-size:.7rem;font-weight:800">REVOKED</span>' : '');
     var actions = revoked
-      ? (self ? '' : '<button class="btn" data-itdm-remove="' + esc(d.id) + '">Remove</button>')
+      ? (self
+          ? '<button class="btn primary" data-itdm-restore="' + esc(d.id) + '">Restore</button>'
+          : '<button class="btn" data-itdm-reauth="' + esc(d.id) + '">Reauthorize</button><button class="btn" data-itdm-remove="' + esc(d.id) + '">Remove</button>')
       : '<button class="btn" data-itdm-rename="' + esc(d.id) + '" data-name="' + esc(d.name) + '">Rename</button>' +
-        (self ? '' : '<button class="btn" data-itdm-revoke="' + esc(d.id) + '">Revoke</button>');
+        (self ? '<button class="btn" data-itdm-selfrevoke="' + esc(d.id) + '">Revoke</button>' : '<button class="btn" data-itdm-revoke="' + esc(d.id) + '">Revoke</button>');
     return '<div class="itdm-row' + (revoked ? ' itdm-revoked' : '') + '" style="display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:var(--panel2)' + (revoked ? ';opacity:.78' : '') + '">' +
       '<div style="font-size:1.4rem;flex:none">' + itdmTypeIcon(d.device_type) + '</div>' +
       '<div style="flex:1;min-width:0">' +
@@ -525,6 +551,26 @@
       b.addEventListener("click", function () {
         var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-remove"); })[0];
         if (d) itdmRemove(d);
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-restore]"), function (b) {
+      b.addEventListener("click", function () {
+        var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-restore"); })[0];
+        if (d) itdmRestore(d);
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-reauth]"), function (b) {
+      b.addEventListener("click", function () {
+        var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-reauth"); })[0];
+        if (d) itdmReauthorizeInfo(d);
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-selfrevoke]"), function (b) {
+      b.addEventListener("click", function () {
+        var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-selfrevoke"); })[0];
+        if (d) sevtConfirm("Revoke THIS device?",
+          "This browser will stop receiving commands immediately. You can restore it later from this same browser using Restore, which proves its device secret. Other devices can only be re-enabled by removing and re-authorizing them.",
+          "Revoke and keep Restore available", function () { itdmRevoke(d); }, true);
       });
     });
   }
@@ -971,6 +1017,32 @@
   var SUPABASE_URL = "https://hambdrilihbarknynxic.supabase.co";
   var SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE";
   var AI_PROXY = SUPABASE_URL + "/functions/v1/ai-assistant";
+  var AI_HUB = SUPABASE_URL + "/functions/v1/ai-hub";
+  function hubInvoke(action, data) {
+    if (!sb || !currentUser) return Promise.resolve({ ok: false, data: { error: "Sign in required" } });
+    return sb.auth.getSession().then(function (r) {
+      var token = r && r.data && r.data.session && r.data.session.access_token;
+      if (!token) throw new Error("Session expired");
+      return fetch(AI_HUB, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON, "Authorization": "Bearer " + token },
+        body: JSON.stringify(Object.assign({ action: action }, data || {}))
+      });
+    }).then(function (r) {
+      return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (e) {} return { ok: r.ok, status: r.status, data: j }; });
+    }).catch(function (e) { return { ok: false, data: { error: e.message || "AI Hub unavailable" } }; });
+  }
+  window.SEVT_AI_HUB_BRIDGE = {
+    invoke: hubInvoke,
+    applied: function (cfg) {
+      aiCfg.provider = cfg.provider === "anthropic" ? "anthropic" : cfg.provider === "gemini" ? "gemini" : "openai";
+      aiCfg.model = cfg.model || aiCfg.model;
+      aiCfg.baseUrl = cfg.base_url || "";
+      aiCfg.hasKey = true; aiCfg.apiKey = "";
+      save(LS_AI, aiCfg); saveSettings();
+      if (typeof refreshAiStatus === "function") refreshAiStatus();
+    }
+  };
   var sb = null;
   var currentUser = null;
   var authMode = "signin";
@@ -1177,7 +1249,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=39"); } catch (e) { window.location.href = "apps/plexla.html?v=39"; }
+    try { launchPlexla("apps/plexla.html?v=40"); } catch (e) { window.location.href = "apps/plexla.html?v=40"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2266,13 +2338,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=39";
+    location.href = url || "apps/plexla.html?v=40";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=39", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=40", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2778,7 +2850,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=39&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=40&sini=1"; }, 260);
     return true;
   }
 
@@ -3442,7 +3514,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=39", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=40", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5167,14 +5239,8 @@
         ? "A device-only key is present. Save a new key here to store it securely on your account and make it available on other devices."
         : "Secure account storage is not deployed. A key entered here is saved on this device only and will not follow you to another device.");
     d.innerHTML = '<div class="panel">' + sh("AI Assistant") +
-      '<div class="field"><label>Provider</label><select class="input" id="aiProvider">' + opts + '</select></div>' +
-      '<div class="field"><label>Model</label><input class="input" id="aiModel" placeholder="e.g. gpt-4o-mini" value="' + esc(aiCfg.model || "") + '"></div>' +
-      '<div class="field"><label>API key</label><input class="input" id="aiKey" type="password" placeholder="' + (configured ? "Configured — enter a new key to replace" : "Your key") + '" value=""></div>' +
-      '<div class="field"><label>Credential status</label><div class="input" id="aiKeyStatus" style="display:flex;align-items:center">' + esc(statusText) + '</div></div>' +
-      '<div class="field"><label>Base URL (optional)</label><input class="input" id="aiBase" placeholder="Auto per provider" value="' + esc(aiCfg.baseUrl || "") + '"></div>' +
-      '<div class="field"><label>Big reply bubble (button mode)</label><div style="display:flex;gap:10px"><button class="btn' + (bigBubbleEnabled ? " primary" : "") + '" id="bbOn">On</button><button class="btn' + (bigBubbleEnabled ? "" : " primary") + '" id="bbOff">Off</button></div></div>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiRemoveKey">Remove key</button><button class="btn" id="aiRefresh">Refresh status</button></div>' +
-      '<div style="margin-top:12px;color:var(--accent);font-size:.82rem">' + esc(note) + '</div></div>' +
+      '<div id="aiHub"></div>' +
+      '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">Credentials are stored encrypted on your SEVT account and are never written to browser preferences. Activating a configuration switches the assistant provider and model.</div></div>' +
       '<div class="panel" style="margin-top:12px">' + sh("AI Audio Feedback") +
       '<div class="field"><label>Enable audio feedback</label><div style="display:flex;gap:10px"><button class="btn' + (SINI_AUDIO.cfg.enabled ? " primary" : "") + '" id="siniOn">On</button><button class="btn' + (SINI_AUDIO.cfg.enabled ? "" : " primary") + '" id="siniOff">Off</button></div></div>' +
       '<div class="field"><label>Sounds</label><div style="display:flex;gap:8px;flex-wrap:wrap">' +
@@ -5185,42 +5251,9 @@
       '<div style="margin-top:12px;color:var(--muted);font-size:.82rem">AI feedback is synthesized locally. It never uses the AI provider, microphone or Media PC. Listening sounds play only after speech recognition reports ready.</div></div>' +
       '<div class="panel" style="margin-top:12px">' + sh("AI Hands-Free Assistant") +
       handsFreeSettingsHtml() + '</div>';
-    $("#aiSave").addEventListener("click", function () {
-      var provider = $("#aiProvider").value;
-      var model = $("#aiModel").value.trim() || PROVIDERS[provider].model;
-      var baseUrl = $("#aiBase").value.trim();
-      var key = $("#aiKey").value.trim();
-      aiCfg.provider = provider; aiCfg.model = model; aiCfg.baseUrl = baseUrl;
-      if (aiCfg.backend && currentUser) {
-        aiInvoke("save", { provider: provider, model: model, baseUrl: baseUrl, apiKey: key || undefined }).then(function (r) {
-          if (!r.ok) throw new Error(aiErrorText(r));
-          aiCfg.hasKey = true; aiCfg.apiKey = ""; save(LS_AI, aiCfg); saveSettings();
-          renderSettings(); toast("AI credential saved to your account");
-        }).catch(function (e) { toast(e.message || "Could not save AI credential", "err"); });
-      } else {
-        if (key) aiCfg.apiKey = key;
-        aiCfg.hasKey = false; save(LS_AI, aiCfg); saveSettings();
-        renderSettings();
-        toast(key ? "Saved on this device only" : "AI selections saved");
-      }
-    });
-    $("#aiRemoveKey").addEventListener("click", function () {
-      var done = function () {
-        aiCfg.apiKey = ""; aiCfg.hasKey = false; save(LS_AI, aiCfg);
-        renderSettings(); toast("AI credential removed");
-      };
-      if (aiCfg.backend && currentUser) {
-        aiInvoke("delete").then(function (r) {
-          if (!r.ok) throw new Error(aiErrorText(r));
-          done();
-        }).catch(function (e) { toast(e.message || "Could not remove credential", "err"); });
-      } else done();
-    });
-    $("#aiRefresh").addEventListener("click", function () {
-      refreshAiStatus().then(function () { renderSettings(); });
-    });
-    $("#bbOn").addEventListener("click", function () { setBigBubble(true); });
-    $("#bbOff").addEventListener("click", function () { setBigBubble(false); });
+    try { if (window.AIHub) window.AIHub.render(document.getElementById("aiHub")); } catch (e) {}
+    var bbOn = $("#bbOn"); if (bbOn) bbOn.addEventListener("click", function () { setBigBubble(true); });
+    var bbOff = $("#bbOff"); if (bbOff) bbOff.addEventListener("click", function () { setBigBubble(false); });
     $("#siniOn").addEventListener("click", function () { SINI_AUDIO.cfg.enabled = true; siniAudioSave(); renderSettingsContent(); });
     $("#siniOff").addEventListener("click", function () { SINI_AUDIO.cfg.enabled = false; siniAudioSave(); renderSettingsContent(); });
     Array.prototype.forEach.call(d.querySelectorAll("[data-sini-toggle]"), function (b) {
