@@ -48,6 +48,20 @@ object CompanionPrefs {
     fun setContinuous(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("continuous", on).apply() }
     fun setupDone(ctx: Context): Boolean = p(ctx).getBoolean("setupDone", false)
     fun setSetupDone(ctx: Context, done: Boolean) { p(ctx).edit().putBoolean("setupDone", done).apply() }
+    fun targetDeviceId(ctx: Context): String = p(ctx).getString("targetDeviceId", "") ?: ""
+    fun targetDeviceType(ctx: Context): String = p(ctx).getString("targetDeviceType", "") ?: ""
+    fun setTargetDevice(ctx: Context, id: String, name: String, type: String) {
+        p(ctx).edit().putString("targetDeviceId", id).putString("targetName", name).putString("targetDeviceType", type).apply()
+    }
+    fun controllerKey(ctx: Context): String {
+        val prefs = p(ctx)
+        var k = prefs.getString("controllerKey", "") ?: ""
+        if (k.isBlank()) { k = "ctrl-" + UUID.randomUUID().toString().replace("-", "") + System.currentTimeMillis().toString(36); prefs.edit().putString("controllerKey", k).apply() }
+        return k
+    }
+    fun devicesJson(ctx: Context): String = p(ctx).getString("devicesJson", "[]") ?: "[]"
+    fun setDevicesJson(ctx: Context, json: String) { p(ctx).edit().putString("devicesJson", json).apply() }
+
     fun standaloneNameEnabled(ctx: Context): Boolean = p(ctx).getBoolean("standaloneName", false)
     fun setStandaloneNameEnabled(ctx: Context, on: Boolean) { p(ctx).edit().putBoolean("standaloneName", on).apply() }
 
@@ -108,11 +122,13 @@ object CompanionPrefs {
             setPersona(ctx, name, aliases, prefix)
         }
         setSettingsJson(ctx, data.toString())
+        // The active command target is chosen on THIS device and is never taken
+        // from the account-wide settings row: that row is shared by every
+        // signed-in browser, which previously re-pointed the phone at whichever
+        // browser saved last (observed: the Main PC). Only the IVSA owner hint
+        // is still read from the bridge.
         val bridge = data.optJSONObject("voiceBridge")
         if (bridge != null) {
-            val tid = bridge.optString("targetId", "")
-            val tname = bridge.optString("targetName", "")
-            if (tid.isNotBlank()) setTarget(ctx, tid, tname.ifBlank { "SEVT session" })
             val owner = bridge.optJSONObject("owner")
             if (owner != null) {
                 setOwner(ctx, owner.optString("source", ""), owner.optLong("at", 0L))

@@ -114,33 +114,90 @@ object SupabaseClient {
         Result.success(data)
     } catch (e: Exception) { Result.failure(e) }
 
-    fun insertRow(access: String, userId: String, kind: String, label: String): Result<Unit> = try {
+    fun insertRow(access: String, userId: String, kind: String, label: String, extra: Map<String, Any?> = emptyMap()): Result<Unit> = try {
         val body = JSONObject()
             .put("user_id", userId)
             .put("kind", kind)
             .put("label", label)
-            .toString()
+        for ((k, v) in extra) body.put(k, v)
+        val payload = body.toString()
         val (code, text) = request(
-            "POST", "/rest/v1/nav_requests", body, access,
+            "POST", "/rest/v1/nav_requests", payload, access,
             mapOf("Prefer" to "return=minimal")
         )
         if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Could not deliver command"))
         Result.success(Unit)
     } catch (e: Exception) { Result.failure(e) }
 
-    fun sendVoice(access: String, userId: String, command: String, deviceId: String, code: String, commandId: String, targetId: String): Result<Unit> {
-        val payload = JSONObject()
-            .put("v", 1)
+    fun sendVoice(
+        access: String, userId: String, command: String, deviceId: String, code: String,
+        commandId: String, targetId: String, targetDeviceId: String, interactionId: String
+    ): Result<Unit> {
+        val label = JSONObject()
+            .put("v", 2)
             .put("id", commandId)
             .put("command", command)
             .put("targetId", targetId)
+            .put("targetDeviceId", targetDeviceId)
+            .put("interactionId", interactionId)
             .put("deviceId", deviceId)
             .put("code", code)
             .put("ts", System.currentTimeMillis())
             .put("label", "SEVT AI Voice Companion")
             .toString()
-        return insertRow(access, userId, "voice", payload)
+        val extra = HashMap<String, Any?>()
+        if (targetDeviceId.isNotBlank()) {
+            extra["target_device_id"] = targetDeviceId
+            extra["interaction_id"] = interactionId
+            extra["expires_at"] = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(java.util.Date(System.currentTimeMillis() + 90_000))
+        }
+        return insertRow(access, userId, "voice", label, extra)
     }
+
+    // ---- ITDM device registry ----
+    private fun rpc(access: String, name: String, args: JSONObject): Pair<Int, String> {
+        val (code, text) = request("POST", "/rest/v1/rpc/" + name, args.toString(), access)
+        return code to text
+    }
+
+    fun itdmRegister(access: String, key: String, name: String, type: String): JSONObject? = try {
+        val (code, text) = rpc(access, "itdm_register_device", JSONObject()
+            .put("p_key", key).put("p_name", name).put("p_type", type).put("p_platform", "android"))
+        if (code !in 200..299) null else {
+            val arr = JSONArray(if (text.isBlank()) "[]" else text)
+            if (arr.length() > 0) arr.getJSONObject(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    fun itdmList(access: String, controllerKey: String): JSONArray? = try {
+        val (code, text) = rpc(access, "itdm_list_devices", JSONObject().put("p_controller_key", controllerKey))
+        if (code !in 200..299) null else JSONArray(if (text.isBlank()) "[]" else text)
+    } catch (e: Exception) { null }
+
+    fun itdmRedeem(access: String, code6: String, controllerKey: String): Result<JSONObject> = try {
+        val (code, text) = rpc(access, "itdm_redeem_code", JSONObject().put("p_code", code6).put("p_controller_key", controllerKey))
+        if (code !in 200..299) throw IllegalStateException(errorMessage(text, "Pairing failed"))
+        val arr = JSONArray(if (text.isBlank()) "[]" else text)
+        if (arr.length() == 0) throw IllegalStateException("Pairing failed")
+        Result.success(arr.getJSONObject(0))
+    } catch (e: Exception) { Result.failure(e) }
+
+    fun itdmRename(access: String, id: String, name: String): Boolean = try {
+        val (code, text) = rpc(access, "itdm_rename_device", JSONObject().put("p_id", id).put("p_name", name))
+        code in 200..299 && text.trim() == "true"
+    } catch (e: Exception) { false }
+
+    fun itdmRevoke(access: String, id: String): Boolean = try {
+        val (code, text) = rpc(access, "itdm_revoke_device", JSONObject().put("p_id", id))
+        code in 200..299 && text.trim() == "true"
+    } catch (e: Exception) { false }
+
+    fun itdmHeartbeat(access: String, key: String): Boolean = try {
+        val (code, text) = rpc(access, "itdm_heartbeat", JSONObject().put("p_key", key))
+        code in 200..299 && text.trim() == "true"
+    } catch (e: Exception) { false }
 
     fun sendPresence(access: String, userId: String, deviceId: String, code: String, targetId: String, listening: Boolean): Result<Unit> {
         val payload = JSONObject()

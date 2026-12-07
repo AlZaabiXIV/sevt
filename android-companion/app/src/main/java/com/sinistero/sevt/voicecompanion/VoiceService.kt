@@ -104,7 +104,7 @@ class VoiceService : Service() {
         reloadPrefs()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "Microphone permission denied"
         if (userId.isBlank() || accessToken.isBlank()) return "Sign in required"
-        if (pairCode.isBlank() || targetId.isBlank()) return "Pairing required"
+        if (CompanionPrefs.targetDeviceId(this).isBlank()) return "Select a command target"
         if (!ModelManager.isInstalled(this)) return "Recognition model required"
         return null
     }
@@ -380,6 +380,8 @@ class VoiceService : Service() {
         val trimmed = command.trim()
         if (trimmed.isBlank()) return
         val commandId = UUID.randomUUID().toString()
+        val interactionId = UUID.randomUUID().toString()
+        val targetDev = CompanionPrefs.targetDeviceId(this)
         lastCommand = trimmed
         status = "Sending command"
         visualState = "processing"
@@ -389,8 +391,8 @@ class VoiceService : Service() {
             .put("target", CompanionPrefs.targetName(this)).put("status", "Sending")
         CompanionPrefs.addActivity(this, entry)
         Thread {
-            var result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId)
-            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId) }
+            var result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
+            if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId) }
             result.onSuccess {
                 status = "Command delivered"
                 lastAck = "delivered"

@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private var terminalPauseBtn: Button? = null
 
     private var systemNavInsetBottom = 0
+    private var devCodeInput: EditText? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -380,23 +381,31 @@ class MainActivity : Activity() {
         c.addView(label("Welcome, $userLabel", 20, textColor, true))
         c.addView(body(if (signed) "SEVT voice bridge connected." else "Sign in to connect to your vehicle or desktop."))
 
-        // Paired Target Card with proper vehicle/desktop identification
+        // Active command target (ITDM). This is chosen on this device and is
+        // never taken from the shared account settings row.
         val targetCard = card()
-        targetCard.addView(cardTitle("PAIRED TARGET"))
-        val targetName = CompanionPrefs.targetName(this).ifBlank { "No target paired" }
-        targetCard.addView(label(targetName, 17, textColor, true))
-
-        val isDesktop = targetName.contains("PC", ignoreCase = true) || targetName.contains("Desktop", ignoreCase = true)
-        val targetKind = if (isDesktop) "Desktop Browser Session" else "Vehicle Browser Session"
-        targetCard.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired · $targetKind" else "Pair your SEVT session in Devices."))
-
-        val targetInfoRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, 0)
+        targetCard.addView(cardTitle("ACTIVE COMMAND TARGET"))
+        val tId = CompanionPrefs.targetDeviceId(this)
+        if (tId.isBlank()) {
+            targetCard.addView(label("No Active Target", 17, red, true))
+            targetCard.addView(body("Voice commands are blocked until you choose a device."))
+            targetCard.addView(ghostButton("Choose a Device") { switchTab("devices") })
+        } else {
+            val tName = CompanionPrefs.targetName(this).ifBlank { "Selected device" }
+            val tType = CompanionPrefs.targetDeviceType(this)
+            val dev = itdmDevices().firstOrNull { it.optString("id") == tId }
+            val online = dev != null && itdmOnline(dev.optString("last_seen_at"))
+            targetCard.addView(label(tName, 18, textColor, true))
+            targetCard.addView(body(itdmTypeLabel(tType) + " · " + if (online) "Online · Ready" else "Offline · will not execute"))
+            val targetInfoRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            targetInfoRow.addView(textRow("Bridge: " + if (VoiceService.running) "active" else "stopped"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            targetInfoRow.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            targetCard.addView(targetInfoRow)
+            targetCard.addView(ghostButton("Change Target") { switchTab("devices") })
         }
-        targetInfoRow.addView(textRow("Bridge: " + if (VoiceService.running) "active" else "stopped"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        targetInfoRow.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        targetCard.addView(targetInfoRow)
         c.addView(targetCard)
 
         if (!signed) c.addView(buildAuthCard())
@@ -713,16 +722,15 @@ class MainActivity : Activity() {
     // ---------------- Devices Tab ----------------
     private fun renderDevices(): View {
         val c = column()
-        c.addView(label("Devices & Pairing", 20, textColor, true))
-        c.addView(body("Pair the specific browser session that should execute voice commands."))
+        c.addView(label("Devices & Targets", 20, textColor, true))
+        c.addView(body("Choose which authorized device receives your voice commands."))
 
-        c.addView(buildPairCard())
+        c.addView(buildTargetCard())
+        c.addView(buildDeviceListCard())
+        c.addView(buildAddDeviceCard())
 
         val status = card()
         status.addView(cardTitle("CONNECTION STATUS"))
-        val tName = CompanionPrefs.targetName(this).ifBlank { "None" }
-        status.addView(textRow("Paired target: $tName"))
-        status.addView(textRow("Pairing state: " + if (CompanionPrefs.pairCode(this).isNotBlank()) "Configured" else "Not paired"))
         status.addView(textRow("Voice Service: " + VoiceService.status))
         status.addView(textRow("Listening: " + if (VoiceService.listening) "Active" else "Stopped"))
         status.addView(textRow("Recognition engine: " + VoiceService.engineMode.ifBlank { "Vosk local (ready)" }))
@@ -751,8 +759,155 @@ class MainActivity : Activity() {
         audioCard.addView(input)
         c.addView(audioCard)
 
-        c.addView(ghostButton("Refresh Status") { renderTab() })
+        c.addView(ghostButton("Refresh Devices") { itdmRefreshDevices { renderTab() } })
         return scroll(c)
+    }
+
+    private fun itdmTypeLabel(t: String): String = when (t) {
+        "vehicle" -> "Vehicle"; "desktop" -> "Desktop"; "laptop" -> "Laptop"
+        "mobile" -> "Mobile"; "tablet" -> "Tablet"; else -> "Other browser"
+    }
+
+    private fun itdmOnline(lastSeen: String): Boolean {
+        return try {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            val d = fmt.parse(lastSeen.take(19)) ?: return false
+            System.currentTimeMillis() - d.time < 90_000
+        } catch (e: Exception) { false }
+    }
+
+    private fun itdmDevices(): List<org.json.JSONObject> {
+        return try {
+            val arr = org.json.JSONArray(CompanionPrefs.devicesJson(this))
+            (0 until arr.length()).map { arr.getJSONObject(it) }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun itdmRefreshDevices(done: () -> Unit) {
+        val token = CompanionPrefs.accessToken(this)
+        val uid = CompanionPrefs.userId(this)
+        if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first"); return }
+        Thread {
+            val key = CompanionPrefs.controllerKey(this)
+            val arr = SupabaseClient.itdmList(token, key)
+            if (arr != null) CompanionPrefs.setDevicesJson(this, arr.toString())
+            runOnUiThread { done() }
+        }.start()
+    }
+
+    private fun buildTargetCard(): LinearLayout {
+        val card = card()
+        card.addView(cardTitle("ACTIVE COMMAND TARGET"))
+        val id = CompanionPrefs.targetDeviceId(this)
+        val name = CompanionPrefs.targetName(this)
+        val type = CompanionPrefs.targetDeviceType(this)
+        if (id.isBlank()) {
+            card.addView(label("No Active Target", 17, red, true))
+            card.addView(body("Choose an authorized device below. Commands are not sent without a target."))
+        } else {
+            val dev = itdmDevices().firstOrNull { it.optString("id") == id }
+            val online = dev != null && itdmOnline(dev.optString("last_seen_at"))
+            card.addView(label(name.ifBlank { "Selected device" }, 18, textColor, true))
+            card.addView(body(itdmTypeLabel(type) + " \u00b7 " + if (online) "Online \u00b7 Ready" else "Offline \u00b7 will not execute"))
+            if (!online) card.addView(label("Selected target unavailable \u2014 choose another device.", 11, red, false))
+        }
+        card.addView(ghostButton("Change Target") { switchTab("devices") })
+        return card
+    }
+
+    private fun buildDeviceListCard(): LinearLayout {
+        val card = card()
+        card.addView(cardTitle("AUTHORIZED DEVICES"))
+        val devices = itdmDevices()
+        if (devices.isEmpty()) {
+            card.addView(body("No devices yet. On the target browser open SEVT \u2192 Settings \u2192 AI \u2192 Device Management and press \u201cAuthorize a controller\u201d."))
+            return card
+        }
+        val current = CompanionPrefs.targetDeviceId(this)
+        devices.forEach { d ->
+            val id = d.optString("id")
+            val nm = d.optString("name", "Unnamed")
+            val ty = d.optString("device_type", "other")
+            val online = itdmOnline(d.optString("last_seen_at"))
+            val isSelf = d.optBoolean("is_self", false)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(if (id == current) Color.argb(28, 240, 168, 32) else panel2, 12f, if (id == current) gold else line)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            }
+            val title = label(nm + (if (isSelf) " (this phone)" else ""), 15, textColor, true)
+            row.addView(title)
+            row.addView(body(itdmTypeLabel(ty) + " \u00b7 " + (if (online) "Online" else "Offline")))
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+            actions.addView(button(if (id == current) "Selected" else "Select") {
+                CompanionPrefs.setTargetDevice(this, id, nm, ty)
+                DiagLog.add("TARGET", "Active target set to $nm")
+                toast("Target: $nm")
+                renderTab()
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            actions.addView(ghostButton("Rename") {
+                val input = EditText(this).apply { setText(nm); setSingleLine(true) }
+                AlertDialog.Builder(this).setTitle("Rename device").setView(input)
+                    .setPositiveButton("Save") { _, _ ->
+                        val newName = input.text.toString().trim()
+                        if (newName.isBlank()) return@setPositiveButton
+                        val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
+                        if (token.isNullOrBlank() || uid.isBlank()) return@setPositiveButton
+                        Thread {
+                            SupabaseClient.itdmRename(token, id, newName)
+                            if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, id, newName, ty)
+                            runOnUiThread { itdmRefreshDevices { renderTab() } }
+                        }.start()
+                    }.setNegativeButton("Cancel", null).show()
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) })
+            row.addView(actions)
+            if (!isSelf) {
+                row.addView(ghostButton("Revoke") {
+                    AlertDialog.Builder(this).setTitle("Revoke device")
+                        .setMessage("Stop sending commands to $nm?")
+                        .setPositiveButton("Revoke") { _, _ ->
+                            val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
+                            if (token.isNullOrBlank() || uid.isBlank()) return@setPositiveButton
+                            Thread {
+                                SupabaseClient.itdmRevoke(token, id)
+                                if (id == CompanionPrefs.targetDeviceId(this)) CompanionPrefs.setTargetDevice(this, "", "", "")
+                                runOnUiThread { itdmRefreshDevices { renderTab() } }
+                            }.start()
+                        }.setNegativeButton("Cancel", null).show()
+                })
+            }
+            card.addView(row)
+        }
+        return card
+    }
+
+    private fun buildAddDeviceCard(): LinearLayout {
+        val card = card()
+        card.addView(cardTitle("ADD DEVICE"))
+        card.addView(body("On the device you want to control: SEVT \u2192 Settings \u2192 AI \u2192 Device Management \u2192 \u201cAuthorize a controller\u201d. Enter its 6-digit code here."))
+        val (codeBox, codeEt) = inputWithClear("6-digit authorization code", InputType.TYPE_CLASS_NUMBER, false)
+        devCodeInput = codeEt
+        card.addView(codeBox)
+        card.addView(button("Authorize Device") {
+            val code = devCodeInput?.text?.toString()?.trim().orEmpty()
+            if (code.length != 6) { toast("Enter the 6-digit code"); return@button }
+            val token = CompanionPrefs.accessToken(this); val uid = CompanionPrefs.userId(this)
+            if (token.isNullOrBlank() || uid.isBlank()) { toast("Sign in first"); return@button }
+            toast("Authorizing\u2026")
+            Thread {
+                val res = SupabaseClient.itdmRedeem(token, code, CompanionPrefs.controllerKey(this))
+                res.onSuccess { d ->
+                    val id = d.optString("id"); val nm = d.optString("name"); val ty = d.optString("device_type", "other")
+                    if (CompanionPrefs.targetDeviceId(this).isBlank()) CompanionPrefs.setTargetDevice(this, id, nm, ty)
+                    DiagLog.add("TARGET", "Device authorized: $nm")
+                    runOnUiThread { devCodeInput?.setText(""); itdmRefreshDevices { renderTab() }; toast("Authorized $nm") }
+                }.onFailure { e ->
+                    runOnUiThread { toast(e.message ?: "Authorization failed") }
+                }
+            }.start()
+        })
+        return card
     }
 
     private fun buildPairCard(): LinearLayout {
