@@ -1,0 +1,59 @@
+// SEVT Regression Gates & Protection System (RGPS) runner.
+// Runs every suite and maps each to the protected functionality it guards.
+// A failed gate blocks the release.
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+const SUITES = [
+  { file: 'auth-deployed-backend-test.mjs', gates: ['RG-01', 'RG-02', 'RG-03', 'RG-04'], live: true },
+  { file: 'itdm-live-test.mjs', gates: ['RG-14', 'RG-15', 'RG-17'], live: true, mutating: true },
+  { file: 'stage01-gps-controls-test.mjs', gates: ['RG-19', 'RG-20', 'RG-30'] },
+  { file: 'ga-b01-ine-test.mjs', gates: ['RG-05', 'RG-19', 'RG-30'] },
+  { file: 'ga-b02-assistant-name-test.mjs', gates: ['RG-05'] },
+  { file: 'stage02-uvrs-test.mjs', gates: ['RG-15', 'RG-16', 'RG-17', 'RG-18'] },
+  { file: 'speedometer-gauge-test.mjs', gates: ['RG-08', 'RG-09', 'RG-30'] },
+  { file: 'gadgets-mvgs-test.mjs', gates: ['RG-06', 'RG-07', 'RG-30'] },
+  { file: 'cte-trailer-match-test.js', gates: ['RG-23'] },
+  { file: 'cte-bridge-integration-test.mjs', gates: ['RG-23'] },
+  { file: 'cte-interaction-test.mjs', gates: ['RG-23', 'RG-24', 'RG-30'] }
+];
+
+// The live ITDM suite creates and removes a temporary account, so it only
+// runs on demand with --live and is re-cleaned by a follow-up migration.
+const wantLive = process.argv.includes('--live');
+const only = SUITES.filter((s) => !s.mutating || wantLive);
+
+function run(file) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join('tests', file)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => {
+      const m = /SUMMARY (\d+) checks, (\d+) FAIL/.exec(out);
+      resolve({ file, code, total: m ? Number(m[1]) : 0, failed: m ? Number(m[2]) : (code ? 1 : 0), tail: out.trim().split('\n').slice(-2).join(' | ') });
+    });
+  });
+}
+
+(async () => {
+  const results = [];
+  let total = 0, failed = 0;
+  for (const s of only) {
+    process.stdout.write('Running ' + s.file + ' … ');
+    const r = await run(s.file);
+    results.push(Object.assign({ gates: s.gates }, r));
+    total += r.total; failed += r.failed;
+    console.log(r.failed ? 'FAIL' : 'pass', '(' + r.total + ')');
+  }
+  console.log('\nGATE   SUITE                                TESTS  RESULT');
+  for (const r of results) {
+    for (const g of r.gates) {
+      console.log(g.padEnd(6) + ' ' + r.file.padEnd(36) + ' ' + String(r.total).padStart(5) + '  ' + (r.failed ? 'FAIL' : 'PASS'));
+    }
+  }
+  const gateSet = new Set(only.flatMap((s) => s.gates));
+  console.log('\nGates covered by automated evidence: ' + Array.from(gateSet).sort().join(', '));
+  console.log('TOTALS ' + total + ' checks, ' + failed + ' FAIL');
+  process.exit(failed ? 1 : 0);
+})();
