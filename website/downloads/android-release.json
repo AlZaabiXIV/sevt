@@ -1,23 +1,24 @@
 {
   "appName": "SEVT AI Voice Companion",
   "packageId": "com.sinistero.sevt.voicecompanion",
-  "versionName": "1.3.3",
-  "versionCode": 7,
+  "versionName": "1.3.4",
+  "versionCode": 8,
   "channel": "owner-testing",
   "releaseDate": "2026-12-07",
   "minAndroid": "Android 8.0 (API 26)",
   "targetAndroid": "Android 15 (API 35)",
   "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
-  "apkFile": "SEVT_AI_Voice_Companion_1.3.3_release.apk",
-  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.3_release.apk",
+  "apkFile": "SEVT_AI_Voice_Companion_1.3.4_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.4_release.apk",
   "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
-  "apkBytes": 38693122,
-  "sha256": "572cfee11ec1962c4dab65f68cf3392897d97a88cc3b30a641bf9dd01d3b813b",
-  "upgradeNote": "Compatible in-place update from v1.3.2 with the identical release signing key.",
+  "apkBytes": 38709506,
+  "sha256": "a0b7ba798242c4bb5b7cb0a27ca4a74c5f69869793bbf9b99490c8c683da6b73",
+  "upgradeNote": "Compatible in-place update from v1.3.3 with the identical release signing key.",
   "releaseNotes": [
-    "An interactive voice command is no longer submitted when the selected target is not actually connected; the app reports Selected Target Unavailable instead.",
-    "A command that cannot be delivered is cancelled, so it cannot execute later when the target reconnects.",
-    "Commands now expire after 30 seconds.",
-    "Device identity is proven with a per-device secret; another device on the same account can no longer claim or acknowledge a command that is not addressed to it."
+    "Automatic Session Management renews the account session before it expires and recovers automatically from an expired access token, including during device authorization.",
+    "The JWT expired failure during Authorize Device is fixed; the authorization code is no longer discarded when a token is renewed.",
+    "The account indicator now reports a genuine session state (signed in, renewing, or sign-in required).",
+    "Voice commands and presence renew the session through the same shared manager.",
+    "Continuous hold seeking and the revised persistent trailer behavior ship with the Plexla update."
   ]
 }

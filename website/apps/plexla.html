@@ -150,6 +150,15 @@ body.sidebar-collapsed .topbar-brand{display:block}
 .player-top{display:flex;align-items:center;gap:14px;padding:12px 18px;background:linear-gradient(180deg,rgba(0,0,0,.9),transparent)}
 .player-top .back-btn{position:static}
 .player-top .ptitle{font-weight:600;font-size:1rem}
+.player{position:relative}
+.pl-spacer{flex:1}
+.pl-seek{flex:none;min-width:52px;min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.28);
+  background:rgba(10,12,15,.72);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none}
+.pl-seek:hover,.pl-seek:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.umss-fb{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:6;
+  background:rgba(8,10,12,.86);border:1px solid rgba(255,255,255,.22);border-radius:12px;
+  padding:7px 14px;color:#fff;font-weight:700;font-size:.95rem;pointer-events:none}
 .player video{flex:1;width:100%;max-height:calc(100vh - 58px);background:#000}
 
 /* Modal */
@@ -532,7 +541,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .cte-media video,.cte-media iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
 .cte-yt{position:absolute;inset:0;width:100%;height:100%;background:#000}
 .cte-yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
-.cte-bubble[data-mode="hover"] #cteClose{display:none}
+/* Stage 03.4 — PTM: the manual Close button is always available (desktop and touch). */
+.cte-bubble #cteClose{position:absolute;top:8px;right:8px;z-index:9;width:42px;height:42px;
+  background:rgba(0,0,0,.80);border:1px solid rgba(255,255,255,.55);font-size:1.1rem;
+  box-shadow:0 4px 14px rgba(0,0,0,.5)}
 
 /* Stage 03.3 — Dual-Mode Cinematic Player */
 .cte-fs{position:fixed;inset:0;z-index:190;background:#000;display:flex;align-items:center;justify-content:center}
@@ -634,8 +646,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   .actions{flex-direction:column;align-items:stretch}
   .actions .play-btn{width:100%;justify-content:center}
   .player-top{padding:10px 12px;gap:10px}
-  .player-top .ptitle{font-size:.9rem}
-  .sortbar{flex-wrap:wrap}
+  .player-top .ptitle{font-size:.9rem}  .sortbar{flex-wrap:wrap}
   .sortbar select{flex:1}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -771,7 +782,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   <div class="player-top">
     <button class="back-btn" id="playerBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
     <span class="ptitle" id="playerTitle"></span>
+    <span class="pl-spacer"></span>
+    <button class="pl-seek" id="plRw" aria-label="Rewind" title="Rewind — tap for 5 s, hold for continuous">«</button>
+    <button class="pl-seek" id="plFf" aria-label="Fast forward" title="Fast-forward — tap for 5 s, hold for continuous">»</button>
   </div>
+  <div class="umss-fb" id="plFb" hidden></div>
   <video id="video" controls autoplay playsinline></video>
 </div>
 
@@ -784,6 +799,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       <div class="motion-row"><span class="lbl">Start trailers muted</span><select class="input" id="cteMuted"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu.</div>
       <div class="motion-note">Official studio trailers are resolved by your PLEXLA connector (Plex extras, or TMDB when a key is configured). Playback quality is chosen automatically by the trailer provider. Trailers never change your Plex watch history or Resume position.</div>
+      <div class="motion-note" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted)">
+        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.04em;color:#01b4e4">
+          <svg width="34" height="16" viewBox="0 0 273 35" aria-hidden="true"><rect width="273" height="35" rx="4" fill="#01b4e4"/><text x="136" y="25" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" fill="#0d253f" text-anchor="middle">TMDB</text></svg>
+        </span>
+        <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+      </div>
     </div>
     <div class="field">
       <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Smart Discovery</label>
@@ -2713,6 +2734,7 @@ function clearArtCache() {
   var current = null, progressTimer = null;
   function openPlayer(it, opts) {
     cancelPreview();
+    umssCancelAll(); umssReset(MPS);
     opts = opts || {};
     var mi = Math.max(0, Math.min(Number(opts.mediaIndex) || 0, (it.Media && it.Media.length ? it.Media.length - 1 : 0)));
     var media = it.Media && it.Media[mi];
@@ -2777,6 +2799,8 @@ function clearArtCache() {
   function closePlayer() {
     var v = $("#video");
     if (current) reportProgress("stopped");
+    umssCancelAll(); umssReset(MPS);
+    pssReset();
     v.pause();
     stopProgress();
     if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
@@ -2791,13 +2815,19 @@ function clearArtCache() {
     var v = $("#video");
     v.addEventListener("pause", onPause);
     v.addEventListener("ended", onEnded);
+    v.addEventListener("seeking", onUserSeek);
     progressTimer = setInterval(function () { if (!v.paused && current) reportProgress("playing"); }, 10000);
+  }
+  function onUserSeek() {
+    // A manual timeline adjustment ends the progressive tap sequence.
+    if (Date.now() - (window.__umssTouched || 0) > 1500) { umssReset(MPS); pssReset(); }
   }
   function stopProgress() {
     clearInterval(progressTimer); progressTimer = null;
     var v = $("#video");
     v.removeEventListener("pause", onPause);
     v.removeEventListener("ended", onEnded);
+    v.removeEventListener("seeking", onUserSeek);
   }
   function reportProgress(state) {
     if (!current || !current.item) return;
@@ -2897,6 +2927,7 @@ function clearArtCache() {
     seq: 0, key: null, mode: null, card: null, open: false,
     failed: {}, failedReason: {}, cache: {}, inflight: {}, pos: null,
     hoverTimer: null, touchTimer: null, subTimer: null,
+    hoverDismissTimer: null, hoverLockedKey: null, hoverCard: null,
     touch: null, suppressClick: false, submenuOpen: false,
     last: null, spotWasRotating: false, muted: true,
     kind: null, videoId: null, unavailableTimer: null
@@ -2948,6 +2979,21 @@ function clearArtCache() {
     restore: function () { cteRestore(); },
     seek: function (dir) { pssSeek(dir); },
     pss: function () { return { n: PSS.n, dir: PSS.dir, pending: PSS.pending }; },
+    // Test seam for the shared UMSS algorithm (movie channel) without a
+    // protected HLS session. Returns the authoritative target position.
+    testTap: function (channel, dir, t, dur) {
+      window.__umssTestSeek = null;
+      var api = { time: function () { return t; }, duration: function () { return dur; },
+                  seek: function (x) { window.__umssTestSeek = x; } };
+      umssTap(channel === "movie" ? MPS : PSS, api, dir, null);
+      return window.__umssTestSeek;
+    },
+    resetMoviePss: function () { umssReset(MPS); },
+    moviePss: function () { return { n: MPS.n, dir: MPS.dir, pending: MPS.pending }; },
+    movieControls: function () {
+      var r = document.getElementById("plRw"), f = document.getElementById("plFf");
+      return { rw: !!r, ff: !!f, rwLabel: r && r.getAttribute("aria-label"), ffLabel: f && f.getAttribute("aria-label") };
+    },
     fs: function () { var a = cteMediaApi(); return { open: !!CTE.fs, state: CTE.fsState, muted: a ? a.isMuted() : null, time: a ? a.time() : null }; },
     place: function (sel) { var c = typeof sel === "string" ? document.querySelector(sel) : sel; return c ? ctePlace(c) : null; }
   }; } catch (e) {}
@@ -3025,7 +3071,9 @@ function clearArtCache() {
     opts = opts || {};
     if (CTE.fs) { try { cteRestore(); } catch (e) {} }
     CTE.seq++;
+    umssCancelAll(); pssReset();
     clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
+    clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
     clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
     clearTimeout(CTE.subTimer); CTE.subTimer = null;
     clearTimeout(CTE.unavailableTimer); CTE.unavailableTimer = null;
@@ -3079,9 +3127,17 @@ function clearArtCache() {
     try { $("#cteVideo").pause(); } catch (e) {}
     $("#cteFrame").hidden = true;
     var st = $("#cteStatus");
-    st.textContent = reason === "trailer-source-not-configured"
-      ? "Official trailers are not configured on your PLEXLA connector yet."
-      : "No official trailer is available for this title.";
+    var messages = {
+      "trailer-source-not-configured": "Official trailers are not configured on your PLEXLA connector yet.",
+      "tmdb-auth": "Trailer provider authentication failed. Check the connector\u2019s TMDB configuration.",
+      "tmdb-rate-limited": "Trailer provider is rate-limited. Try again shortly.",
+      "connector-unavailable": "The PLEXLA connector is unreachable, so trailer discovery is unavailable.",
+      "discovery-failed": "Trailer discovery failed. Check the connector and try again.",
+      "playback-restricted": "This official trailer cannot be played here due to a provider restriction.",
+      "network": "Network interruption during trailer discovery.",
+      "no-official-trailer": "No official trailer is available for this title."
+    };
+    st.textContent = messages[reason] || "No official trailer is available for this title.";
     st.hidden = false;
     var item = deckItems[String(CTE.key)] || {};
     $("#cteTitle").textContent = item.grandparentTitle || item.title || "";
@@ -3091,10 +3147,9 @@ function clearArtCache() {
     $("#cteBubble").classList.add("open");
     CTE.open = true; CTE.kind = "none";
     CTE.muted = ctePrefs().muted !== false;
-    var mySeq = CTE.seq;
-    CTE.unavailableTimer = setTimeout(function () {
-      if (mySeq === CTE.seq) { CTE.seq++; CTE.open = false; var b = $("#cteBubble"); if (b) b.classList.remove("open"); setTimeout(function () { if (!CTE.open) $("#cteLayer").hidden = true; }, 220); }
-    }, 2400);
+    // Stage 03.4 — PTM: an unavailable window persists under the same gesture
+    // lifecycle as a playing trailer. It must not auto-close on a timer.
+    CTE.unavailableTimer = null;
     cteTrace("unavailable", { key: CTE.key, reason: reason });
   }
 
@@ -3362,6 +3417,16 @@ function clearArtCache() {
       note.textContent = disabled ? "Full playback controls are not available for this trailer provider." : "";
     }
     if (disabled) return;
+    // Derive the playback state from the actual media element rather than
+    // relying on the last known button state.
+    if (api.kind === "video") {
+      var vv = document.getElementById("cteVideo");
+      if (vv) {
+        if (vv.ended) CTE.fsState = "finished";
+        else if (vv.paused) CTE.fsState = (CTE.fsState === "stopped" && (vv.currentTime || 0) <= 0.05) ? "stopped" : "paused";
+        else CTE.fsState = "playing";
+      }
+    }
     var d = api.duration(), t = api.time();
     if (seek && document.activeElement !== seek) {
       seek.value = d > 0 ? String(Math.round((t / d) * 1000)) : "0";
@@ -3455,36 +3520,119 @@ function clearArtCache() {
     cteTrace("fs-restore", { key: CTE.key, from: st });
   }
 
-  function pssFeedback(dir, step) {
-    var el = document.getElementById("ctePss");
+  // ---- Stage 03.4: Universal Media Seeking System (UMSS) ----
+  // One shared interaction model for movies, TV episodes and fullscreen
+  // trailers. Progressive taps: 5, 5, 10, 15, 20, 25 … (reset after 1 s).
+  // Continuous hold: activates at 2 s, then a fixed 10 s every 500 ms.
+  var UMSS_TAP_GAP_MS = 1000, UMSS_HOLD_MS = 2000, UMSS_HOLD_STEP = 10, UMSS_HOLD_EVERY = 500;
+  var MPS = { dir: 0, n: 0, at: 0, pending: null };   // movie / episode channel
+  var UMSS_HOLDS = [];
+
+  function umssReset(st) { if (!st) return; st.dir = 0; st.n = 0; st.at = 0; st.pending = null; }
+  function umssCancelAll() { UMSS_HOLDS.forEach(function (h) { try { h.cancel(); } catch (e) {} }); }
+
+  function umssFeedback(el, dir, step, hold) {
     if (!el) return;
     el.textContent = (dir < 0 ? "\u2212" : "+") + step + "s";
     el.hidden = false;
-    clearTimeout(PSS.t);
-    PSS.t = setTimeout(function () { el.hidden = true; }, 900);
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.hidden = true; }, 900);
   }
+
+  function umssTap(st, api, dir, fbEl) {
+    if (!api) return;
+    var now = pssNow();
+    if (st.dir === dir && (now - st.at) < UMSS_TAP_GAP_MS) st.n++;
+    else { st.dir = dir; st.n = 1; st.pending = null; }
+    st.at = now;
+    var step = Math.max(5, 5 * (st.n - 1));
+    var dur = api.duration() || 0;
+    var base = (st.pending != null) ? st.pending : api.time();
+    var target = base + dir * step;
+    target = dur > 0 ? Math.max(0, Math.min(target, dur - 0.2)) : Math.max(0, target);
+    st.pending = target;
+    api.seek(target);
+    window.__umssTouched = Date.now();
+    umssFeedback(fbEl, dir, step, false);
+  }
+
+  /** Short press and press-and-hold on one control, one coherent state machine. */
+  function umssBind(btn, dir, getApi, getFb, getState, onStep) {
+    if (!btn) return null;
+    var holdTimer = null, repTimer = null, chsPos = null, armed = false, holding = false;
+
+    function cancel() {
+      clearTimeout(holdTimer); holdTimer = null;
+      clearInterval(repTimer); repTimer = null;
+      armed = false; holding = false; chsPos = null;
+    }
+    function seek10() {
+      var api = getApi(); if (!api) return;
+      var dur = api.duration() || 0;
+      if (chsPos == null) chsPos = api.time();
+      chsPos += dir * UMSS_HOLD_STEP;
+      chsPos = dur > 0 ? Math.max(0, Math.min(chsPos, dur - 0.2)) : Math.max(0, chsPos);
+      api.seek(chsPos);
+      window.__umssTouched = Date.now();
+      umssFeedback(getFb(), dir, UMSS_HOLD_STEP, true);
+      if (onStep) onStep();
+    }
+    function begin() {
+      var api = getApi(); if (!api || !armed) return;
+      holding = true;
+      umssReset(getState());
+      chsPos = api.time();
+      seek10();
+      repTimer = setInterval(seek10, UMSS_HOLD_EVERY);
+    }
+    function end() {
+      var wasHold = holding;
+      cancel();
+      if (wasHold) {
+        btn._umssLong = true;
+        setTimeout(function () { btn._umssLong = false; }, 700);
+      }
+    }
+    btn.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      cancel();
+      armed = true;
+      holdTimer = setTimeout(begin, UMSS_HOLD_MS);
+    });
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointercancel", end);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", function () { if (document.hidden) cancel(); });
+    var h = { cancel: cancel, isHold: function () { return holding; }, btn: btn };
+    UMSS_HOLDS.push(h);
+    return h;
+  }
+
+  function pssFeedback(dir, step) { umssFeedback(document.getElementById("ctePss"), dir, step, false); }
 
   // Exact owner sequence: 5, 5, 10, 15, 20, 25 …
   function pssSeek(dir) {
-    var api = cteMediaApi();
-    if (!api) return;
-    var now = pssNow();
-    if (PSS.dir === dir && (now - PSS.at) < 1000) {
-      PSS.n++;
-    } else {
-      PSS.dir = dir; PSS.n = 1; PSS.pending = null;
-    }
-    PSS.at = now;
-    var step = Math.max(5, 5 * (PSS.n - 1));
-    var dur = api.duration() || 0;
-    var base = (PSS.pending != null) ? PSS.pending : api.time();
-    var target = base + dir * step;
-    if (dur > 0) target = Math.max(0, Math.min(target, dur - 0.2));
-    else target = Math.max(0, target);
-    PSS.pending = target;
-    api.seek(target);
-    pssFeedback(dir, step);
+    umssTap(PSS, cteMediaApi(), dir, document.getElementById("ctePss"));
     cteFsSyncUi();
+  }
+
+  // ---- Movie / episode media adapter (native HLS video element) ----
+  function movieMediaApi() {
+    var v = document.getElementById("video");
+    if (!v || !current) return null;
+    return {
+      kind: "video", canSeek: true,
+      time: function () { return v.currentTime || 0; },
+      duration: function () { return (isFinite(v.duration) && v.duration > 0) ? v.duration : 0; },
+      seek: function (t) {
+        var d = (isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
+        var tt = Math.max(0, d ? Math.min(t, d - 0.2) : t);
+        try { v.currentTime = tt; } catch (e) {}
+      },
+      pause: function () { try { v.pause(); } catch (e) {} },
+      play: function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    };
   }
 
   function cteFsTogglePlay() {
@@ -3520,7 +3668,12 @@ function clearArtCache() {
     cteFsSyncUi();
   }
 
-  // ---- Desktop: three-second hover ----
+  // ---- Desktop: three-second hover opens, five-second hover dismisses ----
+  // Stage 03.4 (PTM): after a valid activation the compact trailer is
+  // persistent and is NOT dismissed when the pointer leaves the poster or the
+  // bubble. Only a continuous five-second hover, an explicit Close, or the
+  // activation of another poster ends it.
+  var HOVER_OPEN_MS = 3000, HOVER_CLOSE_MS = 5000;
   $("#content").addEventListener("pointerover", function (e) {
     if (CTE.fs) return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
@@ -3529,28 +3682,50 @@ function clearArtCache() {
     if (!hoverCapable()) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
     clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
+    clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
     if (!cteEnabled()) return;
-    if (CTE.open && CTE.card === card) return;
-    if (CTE.open) cteDismiss();
-    CTE.hoverTimer = setTimeout(function () { cteActivate(card, "hover"); }, 3000);
+    var hoverKey = card.getAttribute("data-key");
+    // A completed five-second hover locks this poster until the pointer leaves,
+    // preventing a reopen/dismiss loop during the same uninterrupted hover.
+    if (CTE.hoverLockedKey && CTE.hoverLockedKey === hoverKey) return;
+    CTE.hoverCard = card;
+    if (!(CTE.open && CTE.card === card)) {
+      CTE.hoverTimer = setTimeout(function () {
+        CTE.hoverTimer = null;
+        if (CTE.fs) return;
+        if (CTE.hoverCard !== card) return;
+        if (CTE.hoverLockedKey === hoverKey) return;
+        if (CTE.open && CTE.card && CTE.card !== card) {
+          // Replace the previous trailer only after this poster is activated.
+          cteDismiss();
+        }
+        cteActivate(card, "hover");
+      }, HOVER_OPEN_MS);
+    }
+    CTE.hoverDismissTimer = setTimeout(function () {
+      CTE.hoverDismissTimer = null;
+      if (CTE.hoverCard !== card) return;
+      if (CTE.fs) return;
+      CTE.hoverLockedKey = hoverKey;
+      if (CTE.open) cteDismiss();
+      cteTrace("hover-five-second-dismiss", { key: hoverKey });
+    }, HOVER_CLOSE_MS);
   });
   $("#content").addEventListener("pointerout", function (e) {
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
     if (e.relatedTarget && card.contains(e.relatedTarget)) return;
     clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
-    if (CTE.mode === "hover" && CTE.open) {
-      // Grace period lets the pointer travel from the poster into the bubble.
-      clearTimeout(cteLeaveTimer);
-      cteLeaveTimer = setTimeout(function () { if (CTE.open && CTE.mode === "hover") cteDismiss(); }, 300);
-    } else if (!CTE.open) {
-      clearLoading();
-    }
+    clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
+    CTE.hoverCard = null;
+    CTE.hoverLockedKey = null;
+    // The activated compact trailer deliberately remains visible.
+    if (!CTE.open) clearLoading();
   });
+  // Moving into the persistent bubble must not dismiss it; leaving it must not
+  // dismiss it either (the pointer may travel back to browse the library).
   $("#cteBubble").addEventListener("pointerenter", function () { clearTimeout(cteLeaveTimer); });
-  $("#cteBubble").addEventListener("pointerleave", function () {
-    if (CTE.mode === "hover" && CTE.open) cteDismiss();
-  });
+  $("#cteBubble").addEventListener("pointerleave", function () { /* persistent */ });
 
   // ---- Touchscreen: 3 s trailer, 5 s submenu (3 s submenu when disabled) ----
   $("#content").addEventListener("pointerdown", function (e) {
@@ -3578,11 +3753,14 @@ function clearArtCache() {
       CTE.submenuOpen = true;
       CTE.suppressClick = true;
       setTimeout(function () { CTE.suppressClick = false; }, 900);
+      // Stage 03.4: at five seconds the compact trailer is replaced by the
+      // poster submenu. The trailer and submenu must not coexist.
+      if (enabled && CTE.open) cteDismiss();
       var r = card.getBoundingClientRect();
       openContextMenu(r.left + Math.min(Math.max(12, r.width * 0.3), Math.max(12, r.width - 12)),
                       Math.min(window.innerHeight - 24, r.top + 30),
-                      CTE.touch.key, CTE.touch.type, card, { keepTrailer: true });
-      cteTrace("submenu-open", { key: CTE.touch.key });
+                      CTE.touch.key, CTE.touch.type, card);
+      cteTrace("submenu-open", { key: CTE.touch.key, replacedTrailer: enabled });
     }, subDelay);
     cteTrace("touch-down", { key: CTE.touch.key, subDelay: subDelay });
   });
@@ -3627,8 +3805,29 @@ function clearArtCache() {
   $("#cteMute").addEventListener("click", function (e) { e.stopPropagation(); cteSetMuted(!CTE.muted); });
   $("#cteMax").addEventListener("click", function (e) { e.stopPropagation(); cteMaximize(); });
   $("#cteRestore").addEventListener("click", function (e) { e.stopPropagation(); cteRestore(); });
-  $("#cteRw").addEventListener("click", function (e) { e.stopPropagation(); pssSeek(-1); });
-  $("#cteFf").addEventListener("click", function (e) { e.stopPropagation(); pssSeek(1); });
+  $("#cteRw").addEventListener("click", function (e) { e.stopPropagation(); if (this._umssLong) return; pssSeek(-1); });
+  $("#cteFf").addEventListener("click", function (e) { e.stopPropagation(); if (this._umssLong) return; pssSeek(1); });
+  umssBind(document.getElementById("cteRw"), -1, cteMediaApi,
+            function () { return document.getElementById("ctePss"); }, function () { return PSS; },
+            function () { cteFsSyncUi(); });
+  umssBind(document.getElementById("cteFf"), 1, cteMediaApi,
+            function () { return document.getElementById("ctePss"); }, function () { return PSS; },
+            function () { cteFsSyncUi(); });
+  // Movie / TV episode seek controls use the same UMSS interaction model.
+  (function () {
+    var rw = document.getElementById("plRw"), ff = document.getElementById("plFf");
+    var fb = function () { return document.getElementById("plFb"); };
+    if (rw) rw.addEventListener("click", function () {
+      if (this._umssLong) return;
+      umssTap(MPS, movieMediaApi(), -1, document.getElementById("plFb"));
+    });
+    if (ff) ff.addEventListener("click", function () {
+      if (this._umssLong) return;
+      umssTap(MPS, movieMediaApi(), 1, document.getElementById("plFb"));
+    });
+    umssBind(rw, -1, movieMediaApi, fb, function () { return MPS; });
+    umssBind(ff, 1, movieMediaApi, fb, function () { return MPS; });
+  })();
   $("#ctePlay").addEventListener("click", function (e) { e.stopPropagation(); cteFsTogglePlay(); });
   $("#cteStop").addEventListener("click", function (e) { e.stopPropagation(); cteFsStop(); });
   $("#cteFsMute").addEventListener("click", function (e) { e.stopPropagation(); cteFsMuteToggle(); });
