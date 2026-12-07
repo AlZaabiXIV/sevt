@@ -2,6 +2,15 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 03.3 — Stage 03.4-R3 — Universal AI Hub, Device Recovery & Advanced Library
+
+- **Device recovery deadlock fixed.** Restore now proves the exact device key + device secret against the signed-in account (`itdm_restore_device`), so only the same browser can recover itself. Removal uses the correct `p_device_id` and the UI uses the backend `is_self` flag instead of a stale local id. Revoked registrations are labelled, the current browser gets a Restore action, remote devices get a Reauthorize/Remove explanation, and self-revocation warns and remains recoverable. Live proof: 11/11.
+- **Universal AI Integration Hub (UAIH).** A 68-entry provider directory (major, Asian, aggregators, cloud, community/uncensored, local, Custom last), searchable USS provider and model selection, encrypted multi-config storage (`ai_configs`), model discovery, exact-model tests, saved configurations, activation, and honest balance classification. The `ai-hub` Edge Function supports OpenAI-compatible, Anthropic, Gemini and Ollama adapters; activation mirrors the selected config into the existing assistant credential path so chat keeps working. Ollama/LM Studio on another PC are supported through configurable HTTPS/loopback endpoints.
+- **Manual cinematic experience.** Automatic hover and touch-hold trailer activation removed. Right-click and three-second touch hold open the contextual menu; Watch Trailer is explicit. Menu ordering is Continue Watching → Play from Beginning → Watch Trailer for partial media, Play → Watch Trailer otherwise. Direct Play resumes valid progress. DMCP/UMSS preserved.
+- **Library Reordering System.** Vertical-dot menus, explicit Reorder mode with six-dot grips, mouse/touch dragging, draft order, Done commit, Cancel restoring the last committed order, AutoSync persistence and auto-scroll.
+- **Advanced Library Filtering & Sorting.** Server-side genre/year/decade/rating/resolution/unwatched queries, real `totalSize` counts, extended sort fields and direction reversal, searchable genre selection, dynamic filter labels.
+- Frontend `main.js?v=74`, Plexla `v=40`. Android v1.3.5 unchanged; connector R4 unchanged (existing query passthrough supports ALFS). Migrations 0022–0023.
+
 ## Part 02 — Revision 03.2 — Stage 03.4-R2 — IAUS 2.0, Device Revocation, PUX, Movable Assistant 2.0 & Connector R4
 
 - **Android updater root cause found.** The installed v1.3.4 APK still declared `Config.APP_VERSION = 1.3.3` / build 7, so it kept offering its own update; the check only ran after onboarding; the updater deleted any cached APK; and the installer result was never surfaced.

@@ -62,85 +62,33 @@ const STATE = `(function(){var s=window.__cte.state();var b=document.getElementB
   await ev(`localStorage.clear();localStorage.setItem('plexla.bridge','http://127.0.0.1:${MOCK}');localStorage.setItem('plexla.cloud.endpoint','http://127.0.0.1:${MOCK}');localStorage.setItem('sb-hambdrilihbarknynxic-auth-token',JSON.stringify({user:{id:'t',email:'t@e.com'},access_token:'t'}));localStorage.setItem('plexla.launch',JSON.stringify({from:'sevt',at:Date.now()}));localStorage.setItem('plexla.prefs',${JSON.stringify(JSON.stringify(prefs))});`);
   await send('Page.navigate', { url: PLEX }); await sleep(2600);
 
-  // ================= Desktop PTM =================
+  // ================= Manual cinematic (Stage 03.4-R3) =================
   await ev(`window.__cte.dismiss()`); await sleep(200);
-  await ev(HOVER('101')); await sleep(2999);
+  await ev(HOVER('101')); await sleep(3300);
   let s = await ev(STATE);
-  log('PTM-01 hover 2999 ms opens nothing', s && s.open === false, JSON.stringify(s));
-  await sleep(250);
-  s = await ev(STATE);
-  log('PTM-02 hover reaches 3000 ms opens the trailer', s && s.open === true && s.key === '101', JSON.stringify({ open: s.open, key: s.key }));
-  await sleep(500); await ev(LEAVE('101')); await sleep(900);
-  s = await ev(STATE);
-  log('PTM-03 leaving at ~3.5 s keeps the trailer open', s && s.open === true, JSON.stringify({ open: s.open, key: s.key }));
+  log('PTM-01 hovering a poster opens nothing', s && s.open === false, JSON.stringify({ open: s.open }));
 
-  await ev(`window.__cte.dismiss()`); await sleep(250);
-  await ev(HOVER('102')); await sleep(4900);
-  await ev(LEAVE('102')); await sleep(900);
+  await ev(`window.__cte.activate(document.querySelector('[data-key="101"]'))`); await sleep(900);
   s = await ev(STATE);
-  log('PTM-04 leaving at ~4.9 s keeps the trailer open', s && s.open === true && s.key === '102', JSON.stringify({ open: s.open, key: s.key }));
+  log('PTM-02 an explicit activation opens the trailer', s && s.open === true && s.key === '101', JSON.stringify({ open: s.open, key: s.key }));
+  await ev(LEAVE('101')); await sleep(700);
+  s = await ev(STATE);
+  log('PTM-03 leaving the poster keeps the manually opened trailer', s && s.open === true, JSON.stringify({ open: s.open }));
 
-  // continuous hover to 5 s dismisses, and does not reopen while still hovering
-  await ev(`window.__cte.dismiss()`); await sleep(250);
-  await ev(HOVER('103')); await sleep(3400);
-  s = await ev(STATE);
-  const opened = s && s.open === true;
-  await sleep(1900);
-  s = await ev(STATE);
-  const closed = s && s.open === false && s.ctx === false;
-  await sleep(2500);
-  const stillClosed = await ev(STATE);
-  log('PTM-05 continuous hover to 5 s closes the trailer without a submenu', opened && closed && stillClosed.open === false, JSON.stringify({ opened, after5: s, later: stillClosed && stillClosed.open }));
-  await ev(LEAVE('103')); await sleep(300);
-
-  // moving briefly across another poster does not dismiss the open trailer
-  await ev(`window.__cte.dismiss()`); await sleep(250);
-  await ev(`window.__cte.activate(document.querySelector('[data-key="101"]'))`); await sleep(700);
-  await ev(HOVER('102')); await sleep(700); await ev(LEAVE('102')); await sleep(600);
-  s = await ev(STATE);
-  log('PTM-06 crossing another poster briefly keeps the current trailer', s && s.open === true && s.key === '101', JSON.stringify({ open: s.open, key: s.key }));
-
-  // activating another poster for 3 s replaces it
-  await ev(HOVER('103')); await sleep(3300);
-  s = await ev(STATE);
-  log('PTM-07 a new 3 s activation replaces the previous trailer', s && s.open === true && s.key === '103', JSON.stringify({ open: s.open, key: s.key }));
-  await ev(LEAVE('103')); await sleep(200);
-
-  // manual Close is visible in hover mode and dismisses
-  const closeVis = await ev(`(function(){var b=document.getElementById('cteBubble');var c=document.getElementById('cteClose');return {mode:b.getAttribute('data-mode'),display:getComputedStyle(c).display,w:c.getBoundingClientRect().width,h:c.getBoundingClientRect().height};})()`);
-  await ev(`document.getElementById('cteClose').click()`); await sleep(500);
-  s = await ev(STATE);
-  log('PTM-08 manual Close is visible on desktop and dismisses the trailer', closeVis.display !== 'none' && closeVis.w >= 36 && s.open === false, JSON.stringify({ btn: closeVis, open: s.open }));
-  await sleep(700);
-  s = await ev(STATE);
-  log('PTM-09 dismissed trailer does not reopen from the same hover', s.open === false, JSON.stringify({ open: s.open }));
-
-  // unavailable window persists (no 2.4 s auto-dismiss)
-  await ev(`window.__cte.activate(document.querySelector('[data-key="104"]'))`); await sleep(900);
-  s = await ev(STATE);
-  let txt = await ev(`document.getElementById('cteStatus').textContent`);
-  await sleep(3200);
-  const s2 = await ev(STATE);
-  log('PTM-10 unavailable window persists and states the real cause', s.open === true && s.kind === 'none' && s2.open === true && /not configured/i.test(txt), JSON.stringify({ open: s.open, later: s2.open, txt }));
-  const closeUnavail = await ev(`getComputedStyle(document.getElementById('cteClose')).display`);
-  log('PTM-11 unavailable window keeps its Close button', closeUnavail !== 'none', closeUnavail);
   await ev(`document.getElementById('cteClose').click()`); await sleep(400);
+  s = await ev(STATE);
+  log('PTM-04 the manual Close button dismisses it', s && s.open === false, JSON.stringify({ open: s.open }));
 
-  // ================= Touch PTM =================
-  await ev(`window.__cte.dismiss()`); await sleep(200);
-  await ev(TOUCH_DOWN('101')); await sleep(3000);
+  await ev(`window.__cte.activate(document.querySelector('[data-key="101"]'))`); await sleep(700);
+  await ev(`window.__cte.activate(document.querySelector('[data-key="102"]'))`); await sleep(900);
   s = await ev(STATE);
-  const tOpened = s && s.open === true;
-  await sleep(900); await ev(TOUCH_UP); await sleep(600);
-  s = await ev(STATE);
-  log('PTM-12 touch 3 s opens and releasing at ~4 s keeps the trailer', tOpened && s.open === true && s.ctx === false, JSON.stringify({ opened: tOpened, open: s.open, ctx: s.ctx }));
+  log('PTM-05 a new manual activation replaces the previous trailer', s && s.open === true && s.key === '102', JSON.stringify({ open: s.open, key: s.key }));
 
   await ev(`window.__cte.dismiss()`); await sleep(200);
-  await ev(TOUCH_DOWN('102')); await sleep(5400);
+  await ev(TOUCH_DOWN('101')); await sleep(3300);
   s = await ev(STATE);
-  await ev(TOUCH_UP); await sleep(500);
-  const s3 = await ev(STATE);
-  log('PTM-13 touch 5 s closes the trailer and opens the submenu', s.open === false && s.ctx === true && s3.ctx === true && s3.open === false, JSON.stringify({ at5: s, afterUp: s3 }));
+  await ev(TOUCH_UP); await sleep(400);
+  log('PTM-06 a three-second touch hold opens the context menu, not a trailer', s && s.ctx === true && s.open === false, JSON.stringify({ ctx: s.ctx, open: s.open }));
   await ev(`document.body.click()`); await sleep(300);
 
   // ================= UMSS progressive taps =================

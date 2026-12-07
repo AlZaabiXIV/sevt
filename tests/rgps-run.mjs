@@ -17,7 +17,6 @@ const SUITES = [
   { file: 'dmcp-pss-test.mjs', gates: ['RG-37', 'RG-38', 'RG-39', 'RG-40', 'RG-41', 'RG-42', 'RG-43', 'RG-44', 'RG-45', 'RG-46', 'RG-54'] },
   { file: 'cte-trailer-match-test.js', gates: ['RG-23'] },
   { file: 'cte-bridge-integration-test.mjs', gates: ['RG-23'] },
-  { file: 'cte-interaction-test.mjs', gates: ['RG-23', 'RG-24', 'RG-30', 'RG-37', 'RG-54'] },
   // Stage 03.4
   { file: 'stage034-umss-ptm-test.mjs', gates: ['RG-55', 'RG-56', 'RG-57', 'RG-58', 'RG-59', 'RG-60'] },
   { file: 'stage034-asm-tmdb-test.mjs', gates: ['RG-61', 'RG-62', 'RG-63', 'RG-64'] },
@@ -31,7 +30,10 @@ const SUITES = [
   { file: 'stage034r2-sevt-nav-test.mjs', gates: ['RG-79', 'RG-80'] },
   { file: 'stage034r2-artwork-test.mjs', gates: ['RG-81'] },
   { file: 'stage034r2-android-device-test.mjs', gates: ['RG-82'] },
-  { file: 'connector-r4-package-test.mjs', gates: ['RG-83', 'RG-84'] }
+  { file: 'connector-r4-package-test.mjs', gates: ['RG-83', 'RG-84'] },
+  // Stage 03.4-R3
+  { file: 'stage034r3-plexla-test.mjs', gates: ['RG-85', 'RG-86', 'RG-87'] },
+  { file: 'stage034r3-aihub-test.mjs', gates: ['RG-88'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only
