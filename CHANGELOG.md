@@ -2,6 +2,19 @@
 
 All notable changes to the PLEXLA media application. Dates are local to the project owner.
 
+## Part 02 — Revision 02.9 — Stage 03.3 — Universal Selection System, Dual-Mode Cinematic Player, Progressive Seeking & Dashboard Refinement
+
+- **ITDM security gap closed.** `itdm_claim_command`/`itdm_mark_executed` accepted a device UUID alone, so any device of the same account could claim or acknowledge another device's command. Each target now holds a device secret (hash stored server-side) and claim, mark and heartbeat all require it. Live proof: impersonation returns `not-authorized`, forged acknowledgement returns `false` (15/15).
+- **Deferred execution removed.** Registration no longer counts as readiness; a new `ready_at` is written only by a heartbeat and `itdm_target_ready` gates submission. Interactive commands expire in 30 s and `itdm_cancel_command` removes an undelivered command, so a rejected request cannot execute on reconnect.
+- **Fixed `itdm_register_device` ambiguity** (`42702 column reference "id" is ambiguous`) caused by RETURNS TABLE output names shadowing columns; qualified all references.
+- **Universal Selection System.** One shared architecture with USS-A segmented controls, USS-B application-rendered popup and USS-C searchable panel, applied as progressive enhancement so every existing setting keeps its value, handlers and AutoSync. Replaces native dropdowns across SEVT (6 in AI settings alone) and Plexla (33). Hidden selects are removed from layout, which also fixed a full-page horizontal overflow.
+- **Cinematic window.** Compact trailer is now ~60% of viewport width (1152×701 at 1920×1140) with unchanged poster anchoring, submenu coexistence and hover/touch gestures.
+- **Dual-Mode Cinematic Player.** Maximise moves the same media element into a viewport-filling layer, unmutes, and exposes Play/Pause, Stop, Rewind, Fast-forward, timeline, elapsed/total, Mute and Restore. Restore mutes and resumes, restarts after stop, and keeps looping.
+- **Progressive Seeking System.** Exact 5, 5, 10, 15, 20, 25… sequence, 1000 ms per-press window, direction reset, pending-position accumulation for asynchronous providers, boundary clamping and feedback.
+- **Dashboard.** Speedometer remains speed-only; charging now reads "Charging status unavailable"; scaled gadgets are clipped to their body; the placement engine verified to avoid overlap when the board has room.
+- Android `v1.3.3` (versionCode 7, SHA-256 `572cfee1…813b`, same certificate) adds the readiness gate, 30 s expiry and cancellation.
+- Frontend `main.js?v=70`. Migrations 0012–0017.
+
 ## Part 02 — Revision 02.8 — Stage 03.2 — Intelligent Target Device Management, Modular Gadgets, UGCS & Regression Gates
 
 - **Command routing defect fixed at its real cause.** `user_settings` is one row per account, so every signed-in browser overwrote the same `voiceBridge.targetId`, and the phone replaced its own pairing with that shared value on every sync. Commands therefore went to whichever browser saved last (observed: the Main PC). This was a routing/identity defect, not a Vosk failure.
