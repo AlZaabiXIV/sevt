@@ -156,7 +156,7 @@ serve(async (req) => {
     const { data, error } = await admin.from("ai_credentials").select("*").eq("user_id", user.id).maybeSingle();
     if (error || !data) return json(404, { error: "credential not configured" }, origin);
     const provider = String(data.provider || "");
-    const base = providerBase(provider);
+    const base = (data.base_url && /^https?:\/\//i.test(String(data.base_url)) ? String(data.base_url).replace(/\/+$/, "") : providerBase(provider));
     if (!base) return json(400, { error: "provider not supported" }, origin);
     if (!ENC_HEX) return json(503, { error: "credential backend not configured" }, origin);
     let key: string;
@@ -169,10 +169,7 @@ serve(async (req) => {
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
       let url = "", headers: Record<string, string> = { "Content-Type": "application/json", "Accept": "application/json" }, init: RequestInit;
-      if (provider === "openai" || provider === "deepseek") {
-        url = base + "/chat/completions";
-        headers.Authorization = "Bearer " + key;
-      } else if (provider === "anthropic") {
+      if (provider === "anthropic") {
         url = base + "/v1/messages";
         headers["x-api-key"] = key;
         headers["anthropic-version"] = "2023-06-01";
@@ -180,7 +177,10 @@ serve(async (req) => {
         url = base + "/models/" + encodeURIComponent(String(data.model || body.model || "")) + ":generateContent";
         headers["x-goog-api-key"] = key;
       } else {
-        return json(400, { error: "provider not supported" }, origin);
+        // Any OpenAI-compatible provider (including aggregators and local
+        // servers activated through the AI Hub) uses this path.
+        url = base + "/chat/completions";
+        headers.Authorization = "Bearer " + key;
       }
       init = { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal, redirect: "error", credentials: "omit" };
       const r = await fetch(url, init);
