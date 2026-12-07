@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.2.0";
+const VERSION = "2.2.1";
 const STARTED = Date.now();
 
 function defaultDataDir() {

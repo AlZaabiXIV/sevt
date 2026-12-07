@@ -1,0 +1,7 @@
+PLEXLA Media Server Connector v2 R3 (2.2.1)
+Build: 2026-12-07
+Runtime: Node.js 18 or newer (tested with Node.js 26)
+Package: PLEXLA_Media_Server_Connector_v2_R3.zip
+Changes: includes Connector\trailer-match.js; Windows PowerShell 5.1 configuration;
+UTF-8 without BOM; corrected SecureString cleanup; provider status and validation;
+safe staged update with rollback; current installation manual.
