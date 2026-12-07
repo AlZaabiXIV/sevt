@@ -367,7 +367,8 @@ sec("79. Baseline Regression Results",
     "Before changes, the Stage 03.1 suites stood at 240 checks with zero failures. Those numbers are the baseline against which this stage was measured.")
 
 sec("80. Final Regression Results",
-    "See the suite table in section 100. Every suite that existed before this stage still passes, plus the new ITDM, gadget and MVGS suites.")
+    "Every suite that existed before this stage still passes, plus the new ITDM and MVGS/UGCS suites. Totals are exclusive and reconciled: auth-deployed-backend 8, itdm-live 15, stage02-uvrs 29, stage01-gps-controls 34, ga-b01-ine 48, ga-b02-assistant-name 18, speedometer-gauge 27, gadgets-mvgs 12, cte-trailer-match 21, cte-bridge-integration 10, cte-interaction 31, WakeWordMatcher JVM 14 — <b>267 checks, 0 failed</b>.",
+    "Environments: live Supabase for the two backend suites; headless Chrome against the real site for the browser suites; Node for the unit suites; a mock Plex/Supabase pair for the bridge suite. Physical device acceptance is not included in these totals and is listed separately in section 87.")
 
 sec("81. ITDM Acceptance Matrix",
     "Register Main PC / Tesla / mobile: distinct identities (PASS). Multiple authorized devices retained (PASS). Select and switch targets (PASS). Rename preserves identity (PASS). Refresh preserves identity (PASS). Multiple tabs → one execution (PASS by atomic claim). Tesla online, Main PC online → only Tesla claims (PASS). Tesla offline → claim refused, no redirection (PASS). Revoked target → not-authorized (PASS). Wrong account → rejected (PASS). Expired → rejected (PASS). Duplicate → already-claimed (PASS). Test Connection / Test Command (implemented; physical pending). Activity history (PASS, real entries only).")
