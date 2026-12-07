@@ -554,6 +554,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .cte-fs-ui{position:absolute;inset:auto 0 0 0;padding:14px 18px max(14px,env(safe-area-inset-bottom));z-index:3;
   background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.82));transition:opacity .25s ease}
 .cte-fs-ui.hide{opacity:0;pointer-events:none}
+.cte-fs-exit{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));z-index:8;
+  display:flex;align-items:center;gap:8px;min-height:46px;padding:10px 16px;border-radius:12px;
+  border:1px solid rgba(255,255,255,.5);background:rgba(10,12,15,.82);color:#fff;font-size:.9rem;font-weight:700;
+  cursor:pointer;box-shadow:0 6px 22px rgba(0,0,0,.5)}
+.cte-fs-exit:hover,.cte-fs-exit:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+@media(max-width:520px){.cte-fs-exit{padding:8px 12px;font-size:.8rem;min-height:42px}}
 .cte-fs-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .cte-fs-title{font-weight:700;color:#fff;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cte-fs-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -665,6 +671,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .sini-plex-log .msg.bot{align-self:flex-start;background:#1d242d;color:#dfe5ec}
 .sini-plex-input{display:flex;gap:6px;padding:10px;border-top:1px solid #232a33}
 .sini-plex-input .input{flex:1;min-width:0}
+.sini-plex.maa-drag,.sini-plex.maa-drag *{cursor:move!important}
+.sini-plex.maa-drag .sini-plex-btn{outline:2px solid var(--accent);outline-offset:3px;box-shadow:0 12px 34px rgba(0,0,0,.6)}
+.maa-reset{background:none;border:0;color:#8b96a5;font-size:1rem;line-height:1;cursor:pointer;padding:2px 4px;border-radius:6px}
+.maa-reset:hover,.maa-reset:focus-visible{color:var(--accent);outline:none}
 @media(max-width:600px){.sini-plex{left:10px;bottom:10px}.sini-plex-panel{width:calc(100vw - 20px)}}
 </style>
 </head>
@@ -713,7 +723,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
         <span class="pname" id="accountName">Guest</span>
       </div>
     </header>
-    <div class="offline-banner" id="offlineBanner" hidden><span>⚠ Plex Library is offline. Showing cached content; playback and refresh are unavailable.</span><button id="offlineRetry">Retry</button></div>
+    <div class="offline-banner" id="offlineBanner" hidden><span id="offlineMsg">⚠ Plex Library is offline. Showing cached content; playback and refresh are unavailable.</span><button id="offlineRetry">Retry</button></div>
     <div class="content" id="content"></div>
   </div>
 </div>
@@ -757,12 +767,12 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
 <div class="cte-fs" id="cteFs" hidden>
   <div class="cte-fs-stage" id="cteFsMedia"></div>
+  <button class="cte-fs-exit" id="cteRestore" aria-label="Restore compact player" title="Restore compact">⤡ Restore Compact</button>
   <div class="cte-fs-ui" id="cteFsUi">
     <div class="cte-fs-top">
       <span class="cte-tag">Official Trailer</span>
       <span class="cte-fs-title" id="cteFsTitle"></span>
       <span class="cte-spacer"></span>
-      <button class="cte-btn" id="cteRestore" aria-label="Restore compact">⤡ Restore</button>
     </div>
     <div class="cte-fs-ctl">
       <button class="cte-fsbtn" id="cteRw" aria-label="Rewind" title="Rewind">«</button>
@@ -876,6 +886,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 
 <script src="../connector-config.js?v=5"></script>
 <script src="../src/assistant-config.js?v=1"></script>
+<script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -927,7 +938,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   function api(path, method) {
     var h = { Accept: "application/json" };
     if (MEDIA && MEDIA.sevtUser && MEDIA.sevtUser.accessToken) h.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
-    return fetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: h })
+    return webAuthFetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: h })
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.text().then(function (t) {
@@ -942,7 +953,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     var headers = { Accept: "application/json" };
     if (body != null) headers["Content-Type"] = "application/json";
     if (MEDIA && MEDIA.sevtUser && MEDIA.sevtUser.accessToken) headers["Authorization"] = "Bearer " + MEDIA.sevtUser.accessToken;
-    return fetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: headers, body: body != null ? body : undefined, signal: ctrl ? ctrl.signal : undefined })
+    return webAuthFetch(BRIDGE + "/plex" + path, { method: method || "GET", headers: headers, body: body != null ? body : undefined, signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) {
         clearTimeout(timer);
         if (r.status === 401) return { status: "auth", data: null, error: "Authentication required" };
@@ -987,20 +998,46 @@ function artAuthHeader() {
   if (MEDIA && MEDIA.sevtUser && MEDIA.sevtUser.accessToken) h.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
   return h;
 }
+function artMark(el, url) {
+  if (el && url) el.setAttribute("data-art-src", url);
+}
+function artFail(job) {
+  if (job.epoch !== ART.epoch) return;
+  ART.stats.failed++;
+  (job.els || []).forEach(function (el) {
+    if (!document.body.contains(el)) return;
+    var orig = el.getAttribute("data-art-src") || job.url;
+    artMark(el, orig);
+    el.src = ART_PLACEHOLDER;
+    el.classList.add("art-missing");
+    el.removeAttribute("data-art-retry");
+  });
+  ART.pending.delete(job.url);
+}
+function artRequeue(job, delay) {
+  job.attempts = (job.attempts || 0) + 1;
+  setTimeout(function () {
+    if (job.epoch !== ART.epoch) return;
+    ART.queue.unshift(job);
+    artPump();
+  }, delay);
+}
 function artPump() {
   while (ART.active < ART.concurrency && ART.queue.length) {
     var job = ART.queue.shift();
     ART.active++;
-    fetch(job.url, { headers: artAuthHeader(), signal: job.ctrl ? job.ctrl.signal : undefined })
+    var authFailed = false;
+    webAuthFetch(job.url, { headers: artAuthHeader(), signal: job.ctrl ? job.ctrl.signal : undefined })
       .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
+        if (r.status === 401 || r.status === 403) { authFailed = true; throw new Error("auth"); }
+        if (!r.ok) throw new Error("http");
         var ct = r.headers.get("content-type") || "";
-        if (ct.indexOf("image/") !== 0) throw new Error("not an image");
+        if (ct.indexOf("image/") !== 0) throw new Error("not-an-image");
         return r.blob();
       })
       .then(function (b) {
         var url = URL.createObjectURL(b);
-        if (job.epoch !== ART.epoch) return;
+        if (job.epoch !== ART.epoch) { try { URL.revokeObjectURL(url); } catch (e) {} return; }
         ART.cache.set(job.url, url);
         if (ART.revokeTimers.has(job.url)) { clearTimeout(ART.revokeTimers.get(job.url)); ART.revokeTimers.delete(job.url); }
         if (ART.cache.size > ART.max) {
@@ -1008,8 +1045,6 @@ function artPump() {
           if (first && first !== job.url) {
             var oldUrl = ART.cache.get(first);
             ART.cache.delete(first);
-            // Delay revocation: a visible image may still display this URL, and
-            // navigation may re-request it before the timer fires.
             var timer = setTimeout(function () {
               if (ART.cache.get(first) === oldUrl) return;
               try { URL.revokeObjectURL(oldUrl); ART.stats.revokes++; } catch (e) {}
@@ -1019,31 +1054,102 @@ function artPump() {
             ART.stats.evictions++;
           }
         }
-        (job.els || []).forEach(function (el) { if (document.body.contains(el)) { el.src = url; el.removeAttribute("data-art-retry"); el.classList.remove("art-missing"); } });
+        (job.els || []).forEach(function (el) {
+          if (!document.body.contains(el)) return;
+          el.src = url;
+          el.removeAttribute("data-art-retry");
+          el.classList.remove("art-missing");
+        });
+        ART.pending.delete(job.url);
       })
-      .catch(function () { if (job.epoch !== ART.epoch) return; ART.stats.failed++; (job.els || []).forEach(function (el) { el.src = ART_PLACEHOLDER; el.classList.add("art-missing"); }); })
-      .then(function () { ART.pending.delete(job.url); ART.active--; artPump(); });
+      .catch(function () {
+        if (job.epoch !== ART.epoch) return;
+        var n = job.attempts || 0;
+        if (n < 2) {
+          if (authFailed) {
+            ensureWebSession(true).then(function () { artRequeue(job, 300); });
+          } else {
+            artRequeue(job, 700 * (n + 1));
+          }
+        } else {
+          artFail(job);
+        }
+      })
+      .then(function () { ART.active--; artPump(); });
   }
 }
 function loadArtwork(url, el) {
   if (!url || url.indexOf(BRIDGE + "/plex/") !== 0) return;
+  artMark(el, url);
   var cached = ART.cache.get(url);
-  if (cached) { el.src = cached; return; }
-  if (ART.pending.has(url)) { ART.pending.get(url).push(el); return; }
+  if (cached) { el.src = cached; el.classList.remove("art-missing"); return; }
+  if (ART.pending.has(url)) {
+    var arr = ART.pending.get(url);
+    if (arr.indexOf(el) === -1) arr.push(el);
+    return;
+  }
   ART.pending.set(url, [el]);
-  ART.queue.push({ url: url, els: ART.pending.get(url), epoch: ART.epoch, visible: !!(el.getBoundingClientRect && el.getBoundingClientRect().top < window.innerHeight + 200) });
+  ART.queue.push({ url: url, els: ART.pending.get(url), epoch: ART.epoch, attempts: 0, visible: !!(el.getBoundingClientRect && el.getBoundingClientRect().top < window.innerHeight + 200) });
   ART.queue.sort(function (a, b) { return (b.visible ? 1 : 0) - (a.visible ? 1 : 0); });
   artPump();
+}
+// Resolve authenticated artwork as soon as it is rendered. Relying on the
+// <img> error event alone leaves placeholders on the first paint because the
+// element cannot attach the SEVT bearer token.
+var ART_IO = (typeof IntersectionObserver !== "undefined") ? new IntersectionObserver(function (entries) {
+  entries.forEach(function (en) {
+    if (!en.isIntersecting) return;
+    var el = en.target;
+    ART_IO.unobserve(el);
+    var src = el.getAttribute("data-art-src") || "";
+    if (src) loadArtwork(src, el);
+  });
+}, { rootMargin: "300px 0px" }) : null;
+function artify(root) {
+  var scope = root && root.querySelectorAll ? root : document;
+  var list = scope.querySelectorAll('img[src], img[data-art-src]');
+  Array.prototype.forEach.call(list, function (el) {
+    var src = el.getAttribute("data-art-src") || el.getAttribute("src") || "";
+    if (src.indexOf(BRIDGE + "/plex/") !== 0) return;
+    if (el.getAttribute("data-art-bound") === "1") return;
+    if (el.complete && el.naturalWidth > 0 && !el.classList.contains("art-missing")) return;
+    el.setAttribute("data-art-bound", "1");
+    artMark(el, src);
+    if (el.loading === "lazy" && ART_IO) ART_IO.observe(el);
+    else loadArtwork(src, el);
+  });
 }
 document.addEventListener("error", function (e) {
   var el = e.target;
   if (!el || el.tagName !== "IMG") return;
-  var src = el.getAttribute("src") || "";
+  var src = el.getAttribute("data-art-src") || el.getAttribute("src") || "";
   if (src.indexOf(BRIDGE + "/plex/") !== 0) return;
   if (el.getAttribute("data-art-retry") === "1") return;
   el.setAttribute("data-art-retry", "1");
   loadArtwork(src, el);
 }, true);
+var ART_MO = null;
+if (typeof MutationObserver !== "undefined") {
+  ART_MO = new MutationObserver(function (muts) {
+    var need = false;
+    for (var i = 0; i < muts.length; i++) { if (muts[i].addedNodes && muts[i].addedNodes.length) { need = true; break; } }
+    if (need) artify(document);
+  });
+}
+function startArtObserver() {
+  if (ART_MO && document.body) ART_MO.observe(document.body, { childList: true, subtree: true });
+}
+function retryFailedArtwork() {
+  Array.prototype.forEach.call(document.querySelectorAll("img[data-art-src]"), function (el) {
+    var src = el.getAttribute("data-art-src");
+    if (!src) return;
+    if (!el.classList.contains("art-missing") && el.src && el.src.indexOf("data:image") !== 0) return;
+    el.classList.remove("art-missing");
+    el.removeAttribute("data-art-retry");
+    if (ART.cache.get(src)) { el.src = ART.cache.get(src); return; }
+    loadArtwork(src, el);
+  });
+}
 function clearArtCache() {
   ART.epoch++;
   ART.revokeTimers.forEach(function (t) { clearTimeout(t); }); ART.revokeTimers.clear();
@@ -2930,8 +3036,9 @@ function clearArtCache() {
     hoverDismissTimer: null, hoverLockedKey: null, hoverCard: null,
     touch: null, suppressClick: false, submenuOpen: false,
     last: null, spotWasRotating: false, muted: true,
-    kind: null, videoId: null, unavailableTimer: null
+    kind: null, videoId: null, unavailableTimer: null, homeMedia: null
   };
+  CTE.homeMedia = document.getElementById("cteBubble");
   var MP = CTE; // compatibility alias for existing references
   var cteLeaveTimer = null;
 
@@ -3057,6 +3164,7 @@ function clearArtCache() {
     st.hidden = false;
     $("#cteLayer").hidden = false;
     $("#cteBubble").classList.add("open");
+    cteCapabilities();
     cteTrace("loading", { key: card && card.getAttribute("data-key") });
   }
 
@@ -3096,6 +3204,7 @@ function clearArtCache() {
         if (!CTE.open) { var l = $("#cteLayer"); if (l) l.hidden = true; }
       }, prefersReduced() ? 0 : 220);
       CTE.kind = null; CTE.videoId = null; CTE.card = null; CTE.mode = null;
+      cteCapabilities();
       if (wasOpen) resumeSpotlight();
     };
     if (wasOpen && !prefersReduced()) setTimeout(finish, 190); else finish();
@@ -3150,6 +3259,7 @@ function clearArtCache() {
     // Stage 03.4 — PTM: an unavailable window persists under the same gesture
     // lifecycle as a playing trailer. It must not auto-close on a timer.
     CTE.unavailableTimer = null;
+    cteCapabilities();
     cteTrace("unavailable", { key: CTE.key, reason: reason });
   }
 
@@ -3303,6 +3413,7 @@ function clearArtCache() {
                   if (ytResume > 0) ev.target.seekTo(ytResume, true);
                   ev.target.playVideo();
                 } catch (e) {}
+                cteCapabilities();
                 cteTrace("youtube-ready", { videoId: res.videoId, resume: ytResume });
               },
               onError: function () {
@@ -3348,6 +3459,7 @@ function clearArtCache() {
     CTE.open = true;
     $("#cteLayer").hidden = false;
     $("#cteBubble").classList.add("open");
+    cteCapabilities();
     stopSpotlightForPreview();
     cteTrace("trailer-open", { key: CTE.key, kind: res.kind, source: res.source || null });
   }
@@ -3466,11 +3578,15 @@ function clearArtCache() {
 
   function cteMaximize() {
     if (!CTE.open || CTE.fs) return;
+    // Only a genuinely playable trailer may enter fullscreen. An unavailable
+    // or unconfigured trailer must never open a meaningless black screen.
+    if (CTE.kind !== "youtube" && CTE.kind !== "plex-mp4") return;
+    var api = cteMediaApi();
+    if (!api) return;
     var fs = document.getElementById("cteFs");
     var media = document.getElementById("cteMedia");
     var host = document.getElementById("cteFsMedia");
     if (!fs || !media || !host) return;
-    var api = cteMediaApi();
     CTE.fsState = CTE.kind === "youtube" ? "playing" : ((document.getElementById("cteVideo") || {}).paused ? "paused" : "playing");
     CTE.fsResume = api ? api.time() : 0;
     host.appendChild(media);
@@ -3496,12 +3612,19 @@ function clearArtCache() {
     if (!CTE.fs) return;
     var fs = document.getElementById("cteFs");
     var media = document.getElementById("cteMedia");
-    var bubbleMedia = document.querySelector("#cteBubble .cte-media");
+    // This must be a stable reference: after maximize the media element is no
+    // longer inside #cteBubble, so querying "#cteBubble .cte-media" here
+    // returned null and left the video stranded in the fullscreen host —
+    // producing the owner-reported collapsed control bar.
+    var home = CTE.homeMedia || document.getElementById("cteBubble");
     var st = CTE.fsState || "playing";
     var api = cteMediaApi();
     if (api && st === "playing") CTE.fsResume = api.time();
-    if (bubbleMedia && media && media.parentNode !== bubbleMedia) bubbleMedia.appendChild(media);
-    if (media) media.style.height = CTE.pos ? CTE.pos.mediaH + "px" : "";
+    if (home && media && media.parentNode !== home) {
+      var bar = home.querySelector(".cte-bar");
+      home.insertBefore(media, bar || null);
+    }
+    if (media) { media.style.width = ""; media.style.height = ""; }
     if (fs) fs.hidden = true;
     document.body.classList.remove("cte-fs-open");
     CTE.fs = false;
@@ -3516,8 +3639,34 @@ function clearArtCache() {
       a2.play();
     }
     CTE.fsState = "playing";
+    // Recompute the compact window so width, height and poster anchoring are
+    // restored even if the viewport changed while fullscreen was open.
+    if (CTE.card && document.body.contains(CTE.card)) cteApplyPlacement(CTE.card);
+    else if (CTE.pos) {
+      var b = document.getElementById("cteBubble");
+      if (b) { b.style.left = CTE.pos.left + "px"; b.style.top = CTE.pos.top + "px"; b.style.width = CTE.pos.width + "px"; }
+      if (media) media.style.height = CTE.pos.mediaH + "px";
+    }
+    cteCapabilities();
     try { if (document.fullscreenElement && document.exitFullscreen) { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
     cteTrace("fs-restore", { key: CTE.key, from: st });
+  }
+
+  /** Enable only the controls the current trailer actually supports. */
+  function cteCapabilities() {
+    var playable = !!CTE.open && (CTE.kind === "youtube" || CTE.kind === "plex-mp4") && !!cteMediaApi();
+    var max = document.getElementById("cteMax");
+    var mute = document.getElementById("cteMute");
+    [max, mute].forEach(function (btn) {
+      if (!btn) return;
+      btn.disabled = !playable;
+      btn.setAttribute("aria-disabled", playable ? "false" : "true");
+      btn.style.opacity = playable ? "" : "0.35";
+      btn.style.pointerEvents = playable ? "" : "none";
+      btn.title = playable ? btn.title : "Not available for this trailer";
+    });
+    var close = document.getElementById("cteClose");
+    if (close) { close.disabled = false; close.style.opacity = ""; close.style.pointerEvents = ""; }
   }
 
   // ---- Stage 03.4: Universal Media Seeking System (UMSS) ----
@@ -4362,8 +4511,114 @@ function clearArtCache() {
       var s = JSON.parse(raw);
       var u = s && (s.user || s.currentSession && s.currentSession.user);
       if (!u || !u.id) return null;
-      return { id: u.id, email: u.email || (u.user_metadata && u.user_metadata.email) || "", meta: u.user_metadata || {}, accessToken: (s.access_token || (s.currentSession && s.currentSession.access_token)) || "" };
+      return {
+        id: u.id,
+        email: u.email || (u.user_metadata && u.user_metadata.email) || "",
+        meta: u.user_metadata || {},
+        accessToken: (s.access_token || (s.currentSession && s.currentSession.access_token)) || "",
+        refreshToken: (s.refresh_token || (s.currentSession && s.currentSession.refresh_token)) || "",
+        expiresAt: Number(s.expires_at || (s.currentSession && s.currentSession.expires_at) || 0) || 0
+      };
     } catch (e) { return null; }
+  }
+
+  // ---- Stage 03.4-R1: web Automatic Session Management (ASM) ----
+  // The stored Supabase session is renewed here before protected requests.
+  // A single in-flight refresh is shared by every caller so concurrent 401s
+  // cannot rotate the refresh token more than once.
+  var WEB_ASM = { refreshing: null, lastError: "", lastAt: 0, generation: 0 };
+
+  function sbStored() {
+    try { return JSON.parse(localStorage.getItem(SB_SESSION_KEY) || "null"); } catch (e) { return null; }
+  }
+  function jwtExpMs(token) {
+    try {
+      var parts = String(token || "").split(".");
+      if (parts.length < 2) return 0;
+      var p = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      var pad = p + "===".slice((p.length + 3) % 4);
+      var j = JSON.parse(atob(pad));
+      return (Number(j.exp) || 0) * 1000;
+    } catch (e) { return 0; }
+  }
+  function sessionExpiry(user) {
+    if (!user) return 0;
+    if (user.expiresAt) return user.expiresAt * 1000;
+    return jwtExpMs(user.accessToken);
+  }
+  function sessionUsable(user) {
+    if (!user || !user.accessToken) return false;
+    var exp = sessionExpiry(user);
+    if (!exp) return true;               // opaque token: let the server decide
+    return Date.now() < exp - 60000;      // 60 s safety margin
+  }
+  function persistRenewedSession(out) {
+    var base = sbStored() || {};
+    var merged = Object.assign({}, base, out);
+    try { localStorage.setItem(SB_SESSION_KEY, JSON.stringify(merged)); } catch (e) {}
+    if (MEDIA.sevtUser) {
+      MEDIA.sevtUser.accessToken = out.access_token;
+      MEDIA.sevtUser.refreshToken = out.refresh_token || MEDIA.sevtUser.refreshToken;
+      MEDIA.sevtUser.expiresAt = Number(out.expires_at || 0) || 0;
+    }
+    WEB_ASM.generation++;
+  }
+  function authEndpoint() {
+    try { return (localStorage.getItem("plexla.auth.endpoint") || SUPABASE_URL).replace(/\/+$/, ""); } catch (e) { return SUPABASE_URL; }
+  }
+  function renewWebSession() {
+    if (WEB_ASM.refreshing) return WEB_ASM.refreshing;
+    var rt = (MEDIA.sevtUser && MEDIA.sevtUser.refreshToken) || (sbStored() || {}).refresh_token || "";
+    if (!rt) return Promise.resolve(false);
+    WEB_ASM.lastError = "";
+    WEB_ASM.refreshing = fetch(authEndpoint() + "/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      headers: { "apikey": cloudKey(), "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: rt })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j.access_token) {
+          WEB_ASM.lastError = r.status === 400 || r.status === 401 ? "session-expired" : "renewal-failed";
+          return false;
+        }
+        persistRenewedSession(j);
+        WEB_ASM.lastAt = Date.now();
+        return true;
+      });
+    }).catch(function () { WEB_ASM.lastError = "network"; return false; })
+      .then(function (ok) { WEB_ASM.refreshing = null; return ok; });
+    return WEB_ASM.refreshing;
+  }
+  /** Ensures a usable session before a protected request. */
+  function ensureWebSession(force) {
+    if (!MEDIA.sevtUser) return Promise.resolve(false);
+    if (!MEDIA.sevtUser.refreshToken) {
+      var stored = readSevtSession();
+      if (stored && stored.refreshToken) {
+        MEDIA.sevtUser.refreshToken = stored.refreshToken;
+        MEDIA.sevtUser.expiresAt = stored.expiresAt;
+      }
+    }
+    if (!force && sessionUsable(MEDIA.sevtUser)) return Promise.resolve(true);
+    return renewWebSession();
+  }
+  /** Fetch with proactive renewal and one reactive retry on 401/403. */
+  function webAuthFetch(url, opts, retried) {
+    opts = opts || {};
+    return ensureWebSession(false).then(function () {
+      var o = Object.assign({}, opts);
+      o.headers = Object.assign({}, opts.headers || {});
+      if (MEDIA.sevtUser && MEDIA.sevtUser.accessToken) o.headers.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
+      return fetch(url, o);
+    }).then(function (r) {
+      if ((r.status === 401 || r.status === 403) && !retried) {
+        return ensureWebSession(true).then(function (ok) {
+          if (!ok) return r;
+          return webAuthFetch(url, opts, true);
+        });
+      }
+      return r;
+    });
   }
   function cloudEndpoint() { try { return localStorage.getItem("plexla.cloud.endpoint") || SUPABASE_URL; } catch (e) { return SUPABASE_URL; } }
   function cloudKey() { try { return localStorage.getItem("plexla.cloud.key") || SUPABASE_ANON; } catch (e) { return SUPABASE_ANON; } }
@@ -4375,7 +4630,7 @@ function clearArtCache() {
   function cloudLoad() {
     if (!MEDIA.sevtUser) return Promise.resolve({ status: "guest" });
     var url = cloudEndpoint() + "/rest/v1/user_settings?select=data,rev&user_id=eq." + encodeURIComponent(MEDIA.sevtUser.id);
-    return fetch(url, { headers: cloudHeaders() }).then(function (r) {
+    return webAuthFetch(url, { headers: cloudHeaders() }).then(function (r) {
       if (r.status === 401 || r.status === 403) return { status: "auth" };
       if (!r.ok) return { status: "error" };
       return r.json().then(function (rows) {
@@ -4389,7 +4644,7 @@ function clearArtCache() {
     if (!MEDIA.sevtUser) return Promise.resolve({ status: "guest" });
     var base = cloudEndpoint() + "/rest/v1/user_settings";
     var uid = encodeURIComponent(MEDIA.sevtUser.id);
-    return fetch(base + "?select=data,rev&user_id=eq." + uid, { headers: cloudHeaders() }).then(function (r) {
+    return webAuthFetch(base + "?select=data,rev&user_id=eq." + uid, { headers: cloudHeaders() }).then(function (r) {
       if (r.status === 401 || r.status === 403) return { status: "auth" };
       if (!r.ok) return { status: "error" };
       return r.json();
@@ -4401,10 +4656,10 @@ function clearArtCache() {
       var headers = cloudHeaders();
       headers["Prefer"] = "return=representation";
       if (!row) {
-        return fetch(base, { method: "POST", headers: headers, body: JSON.stringify({ user_id: MEDIA.sevtUser.id, data: data }) });
+        return webAuthFetch(base, { method: "POST", headers: headers, body: JSON.stringify({ user_id: MEDIA.sevtUser.id, data: data }) });
       }
       var rev = row.rev || 0;
-      return fetch(base + "?user_id=eq." + uid + "&rev=eq." + rev, { method: "PATCH", headers: headers, body: JSON.stringify({ data: data }) }).then(function (w) {
+      return webAuthFetch(base + "?user_id=eq." + uid + "&rev=eq." + rev, { method: "PATCH", headers: headers, body: JSON.stringify({ data: data }) }).then(function (w) {
         if (w.ok) return w;
         if (attempt < 3) return cloudSave(payload, attempt + 1);
         return w;
@@ -4446,7 +4701,7 @@ function clearArtCache() {
     if (!MEDIA.sevtUser) { MSTATE.map = {}; MSTATE.loaded = true; MSTATE.source = "none"; return Promise.resolve(); }
     var uid = encodeURIComponent(MEDIA.sevtUser.id);
     var url = cloudEndpoint() + "/rest/v1/media_state?select=rating_key,media_type,position_ms,duration_ms,watched,queued,last_played_at&user_id=eq." + uid + "&server_id=eq." + encodeURIComponent(MSTATE.serverId);
-    return fetch(url, { headers: cloudHeaders() }).then(function (r) {
+    return webAuthFetch(url, { headers: cloudHeaders() }).then(function (r) {
       if (r.status === 404) { loadLocalState(); return null; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
@@ -4920,7 +5175,12 @@ function clearArtCache() {
     el.className = "conn " + state; el.textContent = label;
     el.title = label + (MON.latency != null ? " · " + MON.latency + " ms" : "");
   }
-  function offlineBanner(show) { var b = $("#offlineBanner"); if (b) b.hidden = !show; }
+  function offlineBanner(show, msg) {
+    var b = $("#offlineBanner"); if (!b) return;
+    b.hidden = !show;
+    var m = document.getElementById("offlineMsg");
+    if (m && show) m.textContent = "⚠ " + (msg || "Plex Library is offline. Showing cached content; playback and refresh are unavailable.");
+  }
   function monitorAuthHeaders() {
     var h = { Accept: "application/json" };
     if (MEDIA.sevtUser && MEDIA.sevtUser.accessToken) h.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
@@ -4933,14 +5193,20 @@ function clearArtCache() {
     MON.timer = setTimeout(function () { healthCheck(false); }, delay);
   }
   function healthCheck(manual) {
-    if (MON.busy) return Promise.resolve();
     if (!BRIDGE || !MEDIA.sevtUser || $("#restrictedOverlay").hidden === false) return Promise.resolve();
+    if (MON.busy) {
+      // Concurrent clicks must not launch competing checks, but the owner
+      // still gets feedback and the request is honoured afterwards.
+      if (manual) { MON.rerun = true; setConn("busy", "Checking connection…"); }
+      return Promise.resolve();
+    }
     MON.busy = true; MON.checking = true;
+    if (manual) setConn("busy", "Checking connection…");
     var seq = ++MON.seq;
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
     var t0 = Date.now();
-    return fetch(BRIDGE + "/health", { headers: monitorAuthHeaders(), signal: ctrl ? ctrl.signal : undefined })
+    return webAuthFetch(BRIDGE + "/health", { headers: monitorAuthHeaders(), signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (e) {} return { status: r.status, j: j }; }); })
       .then(function (res) {
         if (seq !== MON.seq) return;
@@ -4949,7 +5215,13 @@ function clearArtCache() {
         MON.upstream = j.upstream || (j.ok ? "online" : "unknown");
         if (res.status === 401 || res.status === 403) {
           MON.lastFail = new Date().toISOString(); MON.fails++;
-          setConn("err", "Authorization unavailable"); offlineBanner(true); return;
+          var signIn = !MEDIA.sevtUser.refreshToken;
+          setConn("err", signIn ? "Sign-in required" : "Authorization unavailable");
+          offlineBanner(true, signIn
+            ? "Your SEVT session could not be renewed. Sign in to SEVT again, then reopen PLEXLA."
+            : "Connector authorization was rejected. Retry to renew the account session.");
+          MON.wasDown = true;
+          return;
         }
         var verified = res.status === 200 && j.ok === true && j.upstream === "online";
         var legacyUnverified = res.status === 200 && j.ok === true && !j.upstream;
@@ -4957,29 +5229,54 @@ function clearArtCache() {
           MON.lastOk = new Date().toISOString(); MON.fails = 0; MON.interval = 10000;
           setConn("warn", "Connection unverified"); offlineBanner(false); return;
         }
-        var up = verified;
-        if (up) {
+        if (verified) {
           MON.lastOk = new Date().toISOString(); MON.fails = 0; MON.interval = 10000;
           setConn("ok", "Connected to Plex Library"); offlineBanner(false);
           if (MON.wasDown) { MON.wasDown = false; refreshAfterReconnect(); }
+        } else if (res.status === 200) {
+          // Connector answered but the Plex upstream is not online.
+          MON.lastFail = new Date().toISOString(); MON.fails++;
+          MON.interval = Math.min(30000, Math.max(5000, Math.round(MON.interval * 1.5)));
+          setConn("err", "Plex server unavailable");
+          offlineBanner(true, "Plex Media Server is not responding. Showing cached content; playback and refresh are unavailable.");
+          MON.wasDown = true;
         } else {
           MON.lastFail = new Date().toISOString(); MON.fails++;
-          if (MON.fails <= 1) { MON.interval = 5000; setConn("warn", "Reconnecting…"); }
-          else { MON.interval = Math.min(30000, Math.round(MON.interval * 1.5)); setConn("err", "Plex Library disconnected"); }
-          MON.wasDown = true; offlineBanner(true);
+          MON.interval = Math.min(30000, Math.max(5000, Math.round(MON.interval * 1.5)));
+          setConn("err", "Connector unavailable");
+          offlineBanner(true, "The PLEXLA connector could not be reached. Check the Media PC connector, then Retry.");
+          MON.wasDown = true;
         }
       })
       .catch(function (e) {
         if (seq !== MON.seq) return;
         MON.lastFail = new Date().toISOString(); MON.fails++;
-        if (MON.fails <= 1) { MON.interval = 5000; setConn("warn", "Reconnecting…"); }
-        else { MON.interval = Math.min(30000, Math.round(MON.interval * 1.5)); setConn("err", "Plex Library disconnected"); }
-        MON.wasDown = true; offlineBanner(true);
+        MON.interval = Math.min(30000, Math.max(5000, Math.round(MON.interval * 1.5)));
+        var timedOut = e && e.name === "AbortError";
+        setConn("err", "Connector unavailable");
+        offlineBanner(true, timedOut
+          ? "The PLEXLA connector did not respond in time. Check the Media PC, then Retry."
+          : "The PLEXLA connector could not be reached. Check the Media PC, then Retry.");
+        MON.wasDown = true;
       })
       .then(function () {
         clearTimeout(timer); MON.busy = false; MON.checking = false;
-        if (seq === MON.seq) scheduleMonitor();
+        if (seq !== MON.seq) return;
+        if (MON.rerun) { MON.rerun = false; return healthCheck(true); }
+        scheduleMonitor();
       });
+  }
+  /** Owner-facing recovery: renew the session first, then verify for real. */
+  function recoverConnection() {
+    if (!MEDIA.sevtUser) return Promise.resolve();
+    MON.rerun = false;
+    setConn("busy", "Renewing session…");
+    offlineBanner(true, "Renewing the account session…");
+    return ensureWebSession(true).then(function (ok) {
+      setConn("busy", "Checking connection…");
+      offlineBanner(true, "Connecting to the Media Server…");
+      return healthCheck(true);
+    });
   }
   function refreshAfterReconnect() {
     pmde("/library/sections").then(function (res) {
@@ -4992,6 +5289,9 @@ function clearArtCache() {
       else if (state.view === "shows") renderShows();
       else if (state.view === "watchlist") renderWatchlist();
       else renderHome();
+      // Recover artwork that failed while authorization was unavailable.
+      retryFailedArtwork();
+      artify(document);
       showToast("Plex Library reconnected.", "ok");
     });
   }
@@ -5018,10 +5318,10 @@ function clearArtCache() {
     function close() { if (w.parentNode) w.parentNode.removeChild(w); }
     w.querySelector("#diagClose").addEventListener("click", close);
     w.addEventListener("click", function (e) { if (e.target === w) close(); });
-    w.querySelector("#diagRetry").addEventListener("click", function () { close(); healthCheck(true); });
+    w.querySelector("#diagRetry").addEventListener("click", function () { close(); recoverConnection(); });
   }
   $("#connInd").addEventListener("click", showConnDiag);
-  $("#offlineRetry").addEventListener("click", function () { healthCheck(true); });
+  $("#offlineRetry").addEventListener("click", function () { recoverConnection(); });
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) scheduleMonitor(30000);
     else if (MEDIA.sevtUser) healthCheck(true);
@@ -5795,6 +6095,7 @@ function clearArtCache() {
     if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
     if (!consumeLaunch()) { showRestricted("launch"); return; }
     hideRestricted();
+    startArtObserver();
     siniPlexBuild();
     if (window.SiniHandsFree) {
       window.SiniHandsFree.init({
@@ -5813,7 +6114,11 @@ function clearArtCache() {
       if (state.view === "home" && state.libs.length) renderHome();
     });
     if (!BRIDGE) { connectorNotConfigured(); return; }
-    loadLibraries(true);
+    // Renew a stale stored session before the first protected request.
+    setConn("busy", "Renewing session…");
+    ensureWebSession(false).then(function () {
+      loadLibraries(true);
+    });
   }
   boot();
 })();

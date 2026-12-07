@@ -745,6 +745,10 @@ body.ine-immersive .sini-panel{bottom:66px}
 .sini-log .msg.bot{align-self:flex-start;background:#1d242d;color:#dfe5ec}
 .sini-input{display:flex;gap:6px;padding:10px;border-top:1px solid #232a33}
 .sini-input .input{flex:1;min-width:0}
+.sini-dock.maa-drag,.sini-dock.maa-drag *{cursor:move!important}
+.sini-dock.maa-drag{outline:2px solid var(--accent,#f0a820);outline-offset:3px;border-radius:999px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55));opacity:.96}
+.maa-reset{background:none;border:0;color:#8b96a5;font-size:1rem;line-height:1;cursor:pointer;padding:2px 4px;border-radius:6px}
+.maa-reset:hover,.maa-reset:focus-visible{color:var(--accent,#f0a820);outline:none}
 @media(max-width:600px){.sini-dock{right:10px;bottom:10px}.sini-panel{width:calc(100vw - 20px)}.sini-dock-btn{padding:9px 13px}}
 .sini-live{width:8px;height:8px;border-radius:50%;background:#5A6472;display:inline-block}
 .sini-live.wake_standby,.sini-live.listening,.sini-live.follow_up{background:#43b06b;box-shadow:0 0 8px rgba(67,176,107,.8)}
@@ -913,6 +917,7 @@ body.ine-immersive .sini-panel{bottom:66px}
 <script src="connector-config.js?v=5"></script>
 <script src="src/assistant-config.js?v=1"></script>
 <script src="src/sini-handsfree.js?v=6"></script>
-<script src="src/main.js?v=71"></script>
+<script src="src/maa.js?v=1"></script>
+<script src="src/main.js?v=72"></script>
 </body>
 </html>
