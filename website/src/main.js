@@ -493,7 +493,7 @@
   var navChannel = null;
   var settingsChannel = null, sitesChannel = null, lastLocalSave = 0;
   var linkDrag = { active: false, moved: false, chip: null };
-  var evc = { speed: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
+  var evc = { speed: null, speedAt: null, geoError: null, heading: null, mode: null, gear: null, front: null, rear: null, charge: null, battTemp: null, range: null, left: false, right: false, deviceBatt: null, demo: false, demoTimer: null };
   var aiRec = null, aiRecBtn = null, aiListening = false, aiSess = 0;
   var bigBubbleEnabled = localStorage.getItem("sevt.bigBubble") !== "0";
   var bigBubbleTimer = null;
@@ -928,13 +928,68 @@
     else t.textContent = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
     if (d) d.textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   }
+  // ---- Stage 03.1: premium speedometer dial ----
+  // The measurement pipeline is unchanged: browser geolocation coords.speed
+  // (metres per second) converted to km/h. This only visualises that value.
+  var SPD = { arcEl: null, arcLen: 0, circumference: 0, maxKmh: 200, lastKmh: null };
+
+  function spdInit() {
+    var arc = document.getElementById("spdArc");
+    if (!arc) { SPD.arcEl = null; return; }
+    var r = Number(arc.getAttribute("r")) || 78;
+    var C = 2 * Math.PI * r;
+    var arcLen = C * (240 / 360); // 240-degree sweep, open at the bottom centre
+    arc.style.strokeDasharray = arcLen.toFixed(2) + " " + C.toFixed(2);
+    arc.style.strokeDashoffset = arcLen.toFixed(2);
+    SPD.arcEl = arc; SPD.circumference = C; SPD.arcLen = arcLen; SPD.lastKmh = null;
+  }
+
+  // Colour is derived from the rounded displayed value so the light-red band at
+  // 140 is observable and the colour always matches the number on screen.
+  function spdColor(kmh) {
+    var d = Math.round(kmh);
+    if (d >= 141) return "#C91E35";   // above 140 — dark red
+    if (d === 140) return "#FF6565";  // 140 — light red
+    if (d >= 120) return "#ED591B";   // 120-139 — deep orange
+    if (d >= 100) return "#FF981F";   // 100-119 — orange
+    if (d >= 80) return "#EACB27";    // 80-99 — yellow
+    return "#22C55E";                 // 0-79 — green
+  }
+
+  function spdUpdate(kmh, state) {
+    var arc = SPD.arcEl || document.getElementById("spdArc");
+    if (!arc) return;
+    if (arc !== SPD.arcEl) { SPD.arcEl = arc; spdInit(); arc = SPD.arcEl; }
+    var stEl = document.getElementById("spdState");
+    var val = (kmh == null || isNaN(kmh)) ? null : Math.max(0, kmh);
+    if (state) {
+      if (stEl) { stEl.textContent = state.text; stEl.className = "spd-state" + (state.kind ? " " + state.kind : ""); stEl.hidden = false; }
+    } else if (stEl) { stEl.hidden = true; stEl.textContent = ""; }
+    if (val == null) {
+      arc.style.strokeDashoffset = SPD.arcLen.toFixed(2);
+      SPD.lastKmh = null;
+      return;
+    }
+    var frac = Math.min(1, val / SPD.maxKmh);
+    arc.style.strokeDashoffset = (SPD.arcLen * (1 - frac)).toFixed(2);
+    arc.style.stroke = spdColor(val);
+    SPD.lastKmh = val;
+  }
+
   function renderSpeedBody(body) {
     body.innerHTML =
       '<div class="g-scale"><div class="evc">' +
         '<div class="evc-top"><span class="mode" id="evcMode">\u2014</span><span class="time" id="evcTime">--:--</span></div>' +
         '<div class="evc-main">' +
           '<div class="evc-gear"><span class="gear" data-gear="P">P</span><span class="gear" data-gear="R">R</span><span class="gear" data-gear="N">N</span><span class="gear" data-gear="D">D</span></div>' +
-          '<div class="evc-speed"><span class="v" id="evcSpeed">--</span><span class="u" id="evcUnit">km/h</span></div>' +
+          '<div class="evc-dial">' +
+            '<svg class="spd-gauge" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+              '<circle class="spd-track" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
+              '<circle class="spd-value" id="spdArc" cx="100" cy="100" r="78" transform="rotate(150 100 100)"></circle>' +
+            '</svg>' +
+            '<div class="evc-speed"><span class="v" id="evcSpeed">--</span><span class="u" id="evcUnit">km/h</span></div>' +
+            '<div class="spd-state" id="spdState"></div>' +
+          '</div>' +
         '</div>' +
         '<div class="evc-heading" id="evcHeading">Heading \u2014</div>' +
         '<div class="evc-gauges">' +
@@ -950,6 +1005,7 @@
         '<div class="evc-signals"><span class="sig" id="evcLeft">\u25c0</span><span class="sig" id="evcRight">\u25b6</span><button class="evc-demo" id="evcDemo">Demo</button></div>' +
       '</div></div>';
     $("#evcDemo").addEventListener("click", toggleEvcDemo);
+    spdInit();
     startEvcTelemetry();
     updateEvc();
   }
@@ -957,10 +1013,18 @@
     if (navigator.geolocation) {
       if (gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} }
       gSpeedWatch = navigator.geolocation.watchPosition(function (pos) {
-        evc.speed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed)) ? pos.coords.speed : 0;
+        // Keep an unavailable measurement distinct from a verified zero.
+        evc.speed = (typeof pos.coords.speed === "number" && !isNaN(pos.coords.speed)) ? pos.coords.speed : null;
+        evc.speedAt = Date.now();
+        evc.geoError = null;
         if (typeof pos.coords.heading === "number" && !isNaN(pos.coords.heading) && pos.coords.heading >= 0) evc.heading = pos.coords.heading;
         updateEvc();
-      }, function () {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+      }, function (err) {
+        evc.geoError = (err && err.code) || 2;
+        updateEvc();
+      }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    } else {
+      evc.geoError = 0;
     }
     if (navigator.getBattery) {
       navigator.getBattery().then(function (b) {
@@ -990,11 +1054,61 @@
     if (kw > 0) { fill.style.left = "50%"; fill.style.width = (pct / 2) + "%"; fill.style.background = "var(--accent)"; }
     else { fill.style.left = (50 - pct / 2) + "%"; fill.style.width = (pct / 2) + "%"; fill.style.background = "var(--ok)"; }
   }
+  try {
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+      window.__spd = {
+        set: function (kmhValue) {
+          evc.geoError = null;
+          if (kmhValue == null) { evc.speed = null; evc.speedAt = null; }
+          else { evc.speed = kmhValue / 3.6; evc.speedAt = Date.now(); }
+          updateEvc();
+        },
+        stale: function () { evc.geoError = null; evc.speed = 30 / 3.6; evc.speedAt = Date.now() - 20000; updateEvc(); },
+        deny: function () { evc.geoError = 1; updateEvc(); },
+        state: function () {
+          var a = SPD.arcEl;
+          return {
+            shownKmh: SPD.lastKmh,
+            text: (document.getElementById("evcSpeed") || {}).textContent,
+            unit: (document.getElementById("evcUnit") || {}).textContent,
+            color: a ? (getComputedStyle(a).stroke || a.style.stroke) : null,
+            offset: a ? parseFloat(a.style.strokeDashoffset) : null,
+            arcLen: SPD.arcLen,
+            stateText: (document.getElementById("spdState") || {}).textContent || "",
+            stateHidden: !!(document.getElementById("spdState") || {}).hidden
+          };
+        }
+      };
+    }
+      window.__gadgets = {
+        show: function (id) { if (typeof gadgetVisible === "function" && !gadgetVisible(id)) toggleGadget(id); },
+        resize: function (id, w, h) {
+          var el = document.getElementById("gadget-" + id);
+          if (!el) return false;
+          el.style.width = w + "px"; el.style.height = h + "px";
+          if (layout && layout[id]) { layout[id].w = w; layout[id].h = h; }
+          applyGadgetScale(el, true);
+          return true;
+        }
+      };
+  } catch (e) {}
+
   function updateEvc() {
     var spd = $("#evcSpeed"); if (!spd) return;
-    var displaySpeed = evc.speed != null ? evc.speed * (speedUnit === "mph" ? 2.23694 : 3.6) : null;
+    var nowMs = Date.now();
+    var fresh = evc.speed != null && evc.speedAt != null && (nowMs - evc.speedAt) < 8000;
+    var stale = evc.speed != null && !fresh;
+    var kmh = fresh ? Math.max(0, evc.speed * 3.6) : null;
+    var displaySpeed = kmh != null ? (speedUnit === "mph" ? kmh * 0.621371 : kmh) : null;
     spd.textContent = displaySpeed != null ? Math.max(0, Math.round(displaySpeed)) : "--";
     var unit = $("#evcUnit"); if (unit) unit.textContent = speedUnit === "mph" ? "mph" : "km/h";
+    var spdState = null;
+    if (!navigator.geolocation) spdState = { text: "Location not supported", kind: "err" };
+    else if (evc.geoError === 1) spdState = { text: "Location permission denied", kind: "err" };
+    else if (evc.geoError === 3) spdState = { text: "Waiting for GPS signal", kind: "warn" };
+    else if (evc.speedAt == null) spdState = { text: "Waiting for location", kind: "" };
+    else if (stale) spdState = { text: "Speed signal lost — waiting for GPS", kind: "warn" };
+    spdUpdate(kmh, spdState);
     var heading = $("#evcHeading"); if (heading) heading.textContent = evc.heading != null ? ("Heading " + headingText(evc.heading)) : "Heading \u2014";
     var time = $("#evcTime"); if (time) time.textContent = formatClockTime(new Date());
     var mode = $("#evcMode"); if (mode) mode.textContent = evc.mode || "\u2014";

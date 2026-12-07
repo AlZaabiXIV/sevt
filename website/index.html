@@ -380,6 +380,19 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .evc-speed{flex:1;display:flex;align-items:baseline;justify-content:center;gap:8px}
 .evc-speed .v{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:5.6rem;line-height:.85;font-variant-numeric:tabular-nums}
 .evc-speed .u{color:var(--muted);font-size:.9rem;letter-spacing:.1em}
+/* Stage 03.1 — premium speedometer dial */
+.evc-dial{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:300px}
+.evc-dial .evc-speed{position:absolute;inset:0;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;z-index:2}
+.spd-gauge{position:absolute;left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-50%);overflow:visible;pointer-events:none}
+.spd-track{fill:none;stroke:#2A313B;stroke-width:17;stroke-linecap:round}
+.spd-value{fill:none;stroke:#22C55E;stroke-width:15;stroke-linecap:round;transition:stroke-dashoffset .26s linear,stroke .3s ease}
+.evc-dial .evc-speed .v{font-size:4.6rem;line-height:.9;letter-spacing:-.01em}
+.evc-dial .evc-speed .u{font-size:.92rem}
+.spd-state{position:absolute;left:0;right:0;bottom:54px;text-align:center;font-size:.72rem;letter-spacing:.06em;color:var(--muted);z-index:3}
+.spd-state.warn{color:#EACB27}
+.spd-state.err{color:#FF6565}
+@media (prefers-reduced-motion:reduce){.spd-value{transition:none}}
+
 .evc-heading{font-size:.78rem;color:var(--muted);letter-spacing:.08em;text-align:center}
 .evc-gauges{display:flex;flex-direction:column;gap:6px}
 .evc-motor{display:flex;align-items:center;gap:8px;font-size:.72rem}
