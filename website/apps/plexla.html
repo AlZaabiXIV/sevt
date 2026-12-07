@@ -183,7 +183,26 @@ select.input option{background:var(--bg2);color:var(--text)}
 .offline-banner{display:flex;align-items:center;gap:10px;background:#3a2a12;border-bottom:1px solid #5a431a;color:#f0c66a;font-size:.82rem;padding:8px 24px}
 .offline-banner button{background:transparent;border:1px solid #8a6a2a;border-radius:6px;color:#f0c66a;padding:4px 10px;cursor:pointer}
 .restricted{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
-.restricted[hidden]{display:none!important}
+.restricted.uss-native{display:none!important}
+.uss-wrap{display:block;width:100%;margin:4px 0 2px}
+.uss-seg{display:flex;gap:6px;flex-wrap:wrap}
+.uss-opt{flex:1 1 auto;min-width:78px;min-height:42px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:#171b20;color:var(--text);font-weight:600;font-size:.86rem;cursor:pointer}
+.uss-opt.on{background:var(--accent);color:#16110a;border-color:var(--accent)}
+.uss-trigger{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:#171b20;color:var(--text);font-size:.9rem;text-align:left;cursor:pointer}
+.uss-overlay{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.74);display:flex;align-items:center;justify-content:center;padding:16px}
+.uss-pop{background:#14181d;border:1px solid var(--border);border-radius:14px;width:min(480px,100%);max-height:min(80vh,620px);display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.uss-pop-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--border);font-weight:700}
+.uss-x{background:none;border:0;color:var(--muted);font-size:1rem;min-width:44px;min-height:44px;cursor:pointer}
+.uss-pop-body{overflow:auto;padding:8px}
+.uss-item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:9px 11px;border-radius:9px;border:0;background:transparent;color:var(--text);font-size:.92rem;text-align:left;cursor:pointer}
+.uss-item:hover,.uss-item:focus-visible{background:#1d232a;outline:none}
+.uss-item.on{background:rgba(229,160,13,.16)}
+.uss-item-c{color:var(--accent)}
+.uss-search{width:100%;min-height:44px;padding:9px 11px;border-radius:9px;border:1px solid var(--border);background:#0e1216;color:var(--text);font-size:.92rem;margin-bottom:8px}
+.uss-empty{padding:16px;text-align:center;color:var(--muted)}
+.uss-results{max-height:50vh;overflow:auto}
+@media (max-width:600px){.uss-pop{width:100%;max-height:86vh}}
+[hidden]{display:none!important}
 .restricted-bg{position:absolute;inset:0;background:radial-gradient(1200px 600px at 20% 10%,#2a210f 0%,transparent 60%),radial-gradient(900px 500px at 90% 80%,#16202a 0%,transparent 55%),#0c0e10;filter:blur(3px);transform:scale(1.04)}
 .restricted-bg::before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:64px 64px;opacity:.5}
 .restricted-card{position:relative;z-index:2;width:100%;max-width:460px;background:#14171b;border:1px solid var(--border);border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 30px 90px rgba(0,0,0,.7)}
@@ -514,6 +533,27 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .cte-yt{position:absolute;inset:0;width:100%;height:100%;background:#000}
 .cte-yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .cte-bubble[data-mode="hover"] #cteClose{display:none}
+
+/* Stage 03.3 — Dual-Mode Cinematic Player */
+.cte-fs{position:fixed;inset:0;z-index:190;background:#000;display:flex;align-items:center;justify-content:center}
+.cte-fs[hidden]{display:none!important}
+.cte-fs-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+.cte-fs-stage .cte-media{position:relative;border-radius:0;width:100%;height:100%;max-width:100%;max-height:100%}
+.cte-fs-ui{position:absolute;inset:auto 0 0 0;padding:14px 18px max(14px,env(safe-area-inset-bottom));z-index:3;
+  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.82));transition:opacity .25s ease}
+.cte-fs-ui.hide{opacity:0;pointer-events:none}
+.cte-fs-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.cte-fs-title{font-weight:700;color:#fff;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cte-fs-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cte-fsbtn{min-width:46px;min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.28);background:rgba(10,12,15,.7);
+  color:#fff;font-size:1.05rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.cte-fsbtn:hover,.cte-fsbtn:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.cte-fsbtn:disabled{opacity:.35;cursor:not-allowed}
+.cte-seek{flex:1;min-width:160px;accent-color:var(--accent);height:8px}
+.cte-time{font-variant-numeric:tabular-nums;font-size:.82rem;color:#cfd6de;white-space:nowrap}
+.cte-pss{position:absolute;left:50%;top:-46px;transform:translateX(-50%);background:rgba(8,10,12,.86);
+  border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:6px 12px;color:#fff;font-weight:700;font-size:.9rem}
+.cte-fs-note{position:absolute;left:0;right:0;bottom:96px;text-align:center;color:#ffd27a;font-size:.8rem;padding:0 14px}
 .cte-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #232a31}
 .cte-tag{font-size:.58rem;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--accent);flex:none}
 .cte-title{font-size:.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -698,8 +738,32 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
       <span class="cte-sub" id="cteSub"></span>
       <span class="cte-spacer"></span>
       <button class="cte-btn" id="cteMute" aria-label="Unmute trailer" title="Unmute">🔇</button>
+      <button class="cte-btn" id="cteMax" aria-label="Maximise trailer" title="Maximise">⛶</button>
       <button class="cte-btn" id="cteClose" aria-label="Close trailer" title="Close">✕</button>
     </div>
+  </div>
+</div>
+
+<div class="cte-fs" id="cteFs" hidden>
+  <div class="cte-fs-stage" id="cteFsMedia"></div>
+  <div class="cte-fs-ui" id="cteFsUi">
+    <div class="cte-fs-top">
+      <span class="cte-tag">Official Trailer</span>
+      <span class="cte-fs-title" id="cteFsTitle"></span>
+      <span class="cte-spacer"></span>
+      <button class="cte-btn" id="cteRestore" aria-label="Restore compact">⤡ Restore</button>
+    </div>
+    <div class="cte-fs-ctl">
+      <button class="cte-fsbtn" id="cteRw" aria-label="Rewind" title="Rewind">«</button>
+      <button class="cte-fsbtn" id="ctePlay" aria-label="Play or pause" title="Play/Pause">▶</button>
+      <button class="cte-fsbtn" id="cteStop" aria-label="Stop" title="Stop">■</button>
+      <button class="cte-fsbtn" id="cteFf" aria-label="Fast forward" title="Fast-forward">»</button>
+      <input type="range" class="cte-seek" id="cteSeek" min="0" max="1000" value="0" step="1" aria-label="Playback position">
+      <span class="cte-time" id="cteTime">0:00 / 0:00</span>
+      <button class="cte-fsbtn" id="cteFsMute" aria-label="Mute">🔇</button>
+    </div>
+    <div class="cte-pss" id="ctePss" hidden></div>
+    <div class="cte-fs-note" id="cteFsNote" hidden></div>
   </div>
 </div>
 
@@ -2880,6 +2944,11 @@ function clearArtCache() {
     events: function () { return (window.__plexlaCte || {}).events || []; },
     activate: function (sel) { var c = typeof sel === "string" ? document.querySelector(sel) : sel; if (c) cteActivate(c, "hover"); },
     dismiss: function () { cteDismiss(); },
+    max: function () { cteMaximize(); },
+    restore: function () { cteRestore(); },
+    seek: function (dir) { pssSeek(dir); },
+    pss: function () { return { n: PSS.n, dir: PSS.dir, pending: PSS.pending }; },
+    fs: function () { var a = cteMediaApi(); return { open: !!CTE.fs, state: CTE.fsState, muted: a ? a.isMuted() : null, time: a ? a.time() : null }; },
     place: function (sel) { var c = typeof sel === "string" ? document.querySelector(sel) : sel; return c ? ctePlace(c) : null; }
   }; } catch (e) {}
 
@@ -2888,11 +2957,18 @@ function clearArtCache() {
   function ctePlace(card) {
     var vw = window.innerWidth, vh = window.innerHeight;
     var r = card.getBoundingClientRect();
-    var w = Math.max(280, Math.min(vw - 16, Math.max(340, r.width * 2.7)));
-    if (vw >= 1400) w = Math.min(w, 640);
-    else if (vw >= 1000) w = Math.min(w, 560);
-    var mediaH = Math.round(w * 9 / 16);
+    // Stage 03.3: a cinematic window, not a thumbnail — about 60% of the
+    // viewport width, reduced only when the height budget requires it.
+    var w = Math.round(vw * 0.6);
+    w = Math.min(w, vw >= 1400 ? 1152 : 708);
+    w = Math.max(320, Math.min(w, vw - 24));
     var barH = 50, arrow = 10, gap = 12;
+    var mediaH = Math.round(w * 9 / 16);
+    var maxH = vh - 24;
+    if (mediaH + barH + arrow > maxH) {
+      mediaH = Math.max(180, maxH - barH - arrow);
+      w = Math.max(300, Math.round(mediaH * 16 / 9));
+    }
     var h = mediaH + barH + arrow;
     var aboveTop = r.top - h - gap;
     var belowTop = r.bottom + gap;
@@ -2947,6 +3023,7 @@ function clearArtCache() {
 
   function cteDismiss(opts) {
     opts = opts || {};
+    if (CTE.fs) { try { cteRestore(); } catch (e) {} }
     CTE.seq++;
     clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
     clearTimeout(CTE.touchTimer); CTE.touchTimer = null;
@@ -3158,7 +3235,8 @@ function clearArtCache() {
             videoId: res.videoId,
             playerVars: {
               autoplay: 1, mute: muted ? 1 : 0, controls: 0, modestbranding: 1,
-              rel: 0, playsinline: 1, origin: org, iv_load_policy: 3
+              rel: 0, playsinline: 1, origin: org, iv_load_policy: 3,
+              loop: 1, playlist: res.videoId
             },
             events: {
               onReady: function (ev) {
@@ -3195,7 +3273,7 @@ function clearArtCache() {
       try { f.removeAttribute("src"); } catch (e) {}
       v.hidden = false;
       var full = /^https?:\/\//i.test(res.url) ? res.url : (BRIDGE + res.url);
-      v.muted = muted; v.defaultMuted = muted; v.playsInline = true; v.preload = "auto";
+      v.muted = muted; v.defaultMuted = muted; v.playsInline = true; v.preload = "auto"; v.loop = true;
       var resume = 0;
       if (CTE.last && CTE.last.key === CTE.key && CTE.last.kind === "plex-mp4" && (Date.now() - CTE.last.at) <= 5000) resume = CTE.last.pos || 0;
       CTE.last = null;
@@ -3219,8 +3297,232 @@ function clearArtCache() {
     cteTrace("trailer-open", { key: CTE.key, kind: res.kind, source: res.source || null });
   }
 
+  // ---- Stage 03.3: Dual-Mode Cinematic Player + Progressive Seeking ----
+  var PSS = { dir: 0, n: 0, at: 0, pending: null };
+  var FS_TICK = null;
+
+  function pssNow() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  function pssReset() { PSS.dir = 0; PSS.n = 0; PSS.at = 0; PSS.pending = null; }
+
+  function cteMediaApi() {
+    var v = document.getElementById("cteVideo");
+    if (CTE.kind === "youtube" && CTE.yt && typeof CTE.yt.getCurrentTime === "function") {
+      return {
+        kind: "youtube", canSeek: true,
+        time: function () { try { return CTE.yt.getCurrentTime() || 0; } catch (e) { return 0; } },
+        duration: function () { try { return CTE.yt.getDuration() || 0; } catch (e) { return 0; } },
+        seek: function (t) { try { CTE.yt.seekTo(Math.max(0, t), true); } catch (e) {} },
+        play: function () { try { CTE.yt.playVideo(); } catch (e) {} },
+        pause: function () { try { CTE.yt.pauseVideo(); } catch (e) {} },
+        stop: function () { try { CTE.yt.seekTo(0, true); CTE.yt.pauseVideo(); } catch (e) {} },
+        mute: function (m) { try { if (m) CTE.yt.mute(); else CTE.yt.unMute(); } catch (e) {} },
+        isMuted: function () { try { return !!CTE.yt.isMuted(); } catch (e) { return true; } }
+      };
+    }
+    if (v && !v.hidden) {
+      return {
+        kind: "video", canSeek: true,
+        time: function () { return v.currentTime || 0; },
+        duration: function () { return isFinite(v.duration) ? v.duration : 0; },
+        seek: function (t) {
+          var d = isFinite(v.duration) ? v.duration : 0;
+          var tt = Math.max(0, d ? Math.min(t, d - 0.2) : t);
+          try { v.currentTime = tt; } catch (e) {}
+        },
+        play: function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); },
+        pause: function () { try { v.pause(); } catch (e) {} },
+        stop: function () { try { v.pause(); v.currentTime = 0; } catch (e) {} },
+        mute: function (m) { try { v.muted = !!m; } catch (e) {} },
+        isMuted: function () { return !!v.muted; }
+      };
+    }
+    return null;
+  }
+
+  function fmtT(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var m = Math.floor(s / 60), ss = s % 60;
+    return m + ":" + (ss < 10 ? "0" : "") + ss;
+  }
+
+  function cteFsSyncUi() {
+    var api = cteMediaApi();
+    var play = document.getElementById("ctePlay");
+    var seek = document.getElementById("cteSeek");
+    var time = document.getElementById("cteTime");
+    var mute = document.getElementById("cteFsMute");
+    var note = document.getElementById("cteFsNote");
+    var disabled = !api;
+    ["cteRw", "ctePlay", "cteStop", "cteFf", "cteFsMute"].forEach(function (id) {
+      var b = document.getElementById(id); if (b) b.disabled = disabled;
+    });
+    if (seek) seek.disabled = disabled;
+    if (note) {
+      note.hidden = !disabled;
+      note.textContent = disabled ? "Full playback controls are not available for this trailer provider." : "";
+    }
+    if (disabled) return;
+    var d = api.duration(), t = api.time();
+    if (seek && document.activeElement !== seek) {
+      seek.value = d > 0 ? String(Math.round((t / d) * 1000)) : "0";
+    }
+    if (time) time.textContent = fmtT(t) + " / " + fmtT(d);
+    if (play) play.textContent = CTE.fsState === "paused" ? "\u25B6" : "\u23F8";
+    if (mute) mute.textContent = api.isMuted() ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+  }
+
+  function cteFsWake() {
+    var ui = document.getElementById("cteFsUi");
+    if (!ui) return;
+    ui.classList.remove("hide");
+    clearTimeout(CTE.fsHide);
+    CTE.fsHide = setTimeout(function () {
+      if (!CTE.fs) return;
+      if (CTE.fsState !== "playing") return;
+      var a = document.activeElement;
+      if (a && ui.contains(a)) return;
+      ui.classList.add("hide");
+    }, 3000);
+  }
+
+  function startFsTicker() {
+    stopFsTicker();
+    FS_TICK = setInterval(function () {
+      if (!CTE.fs) return;
+      var api = cteMediaApi();
+      if (api && api.kind === "video") {
+        var v = document.getElementById("cteVideo");
+        if (v && v.ended) CTE.fsState = "finished";
+      }
+      cteFsSyncUi();
+    }, 500);
+  }
+  function stopFsTicker() { if (FS_TICK) { clearInterval(FS_TICK); FS_TICK = null; } }
+
+  function cteMaximize() {
+    if (!CTE.open || CTE.fs) return;
+    var fs = document.getElementById("cteFs");
+    var media = document.getElementById("cteMedia");
+    var host = document.getElementById("cteFsMedia");
+    if (!fs || !media || !host) return;
+    var api = cteMediaApi();
+    CTE.fsState = CTE.kind === "youtube" ? "playing" : ((document.getElementById("cteVideo") || {}).paused ? "paused" : "playing");
+    CTE.fsResume = api ? api.time() : 0;
+    host.appendChild(media);
+    media.style.height = ""; media.style.width = "";
+    fs.hidden = false;
+    document.body.classList.add("cte-fs-open");
+    CTE.fs = true;
+    $("#cteFsTitle").textContent = $("#cteTitle").textContent || "";
+    // Maximise is an explicit user gesture, so unmute here.
+    cteSetMuted(false);
+    var a2 = cteMediaApi();
+    if (a2) { a2.mute(false); a2.play(); }
+    try {
+      if (fs.requestFullscreen) { var p = fs.requestFullscreen(); if (p && p.catch) p.catch(function () {}); }
+    } catch (e) {}
+    cteFsSyncUi();
+    cteFsWake();
+    startFsTicker();
+    cteTrace("fs-open", { key: CTE.key });
+  }
+
+  function cteRestore() {
+    if (!CTE.fs) return;
+    var fs = document.getElementById("cteFs");
+    var media = document.getElementById("cteMedia");
+    var bubbleMedia = document.querySelector("#cteBubble .cte-media");
+    var st = CTE.fsState || "playing";
+    var api = cteMediaApi();
+    if (api && st === "playing") CTE.fsResume = api.time();
+    if (bubbleMedia && media && media.parentNode !== bubbleMedia) bubbleMedia.appendChild(media);
+    if (media) media.style.height = CTE.pos ? CTE.pos.mediaH + "px" : "";
+    if (fs) fs.hidden = true;
+    document.body.classList.remove("cte-fs-open");
+    CTE.fs = false;
+    stopFsTicker();
+    pssReset();
+    // Compact always returns muted and playing, from the appropriate position.
+    cteSetMuted(true);
+    var a2 = cteMediaApi();
+    if (a2) {
+      a2.mute(true);
+      if (st === "stopped" || st === "finished") a2.seek(0);
+      a2.play();
+    }
+    CTE.fsState = "playing";
+    try { if (document.fullscreenElement && document.exitFullscreen) { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    cteTrace("fs-restore", { key: CTE.key, from: st });
+  }
+
+  function pssFeedback(dir, step) {
+    var el = document.getElementById("ctePss");
+    if (!el) return;
+    el.textContent = (dir < 0 ? "\u2212" : "+") + step + "s";
+    el.hidden = false;
+    clearTimeout(PSS.t);
+    PSS.t = setTimeout(function () { el.hidden = true; }, 900);
+  }
+
+  // Exact owner sequence: 5, 5, 10, 15, 20, 25 …
+  function pssSeek(dir) {
+    var api = cteMediaApi();
+    if (!api) return;
+    var now = pssNow();
+    if (PSS.dir === dir && (now - PSS.at) < 1000) {
+      PSS.n++;
+    } else {
+      PSS.dir = dir; PSS.n = 1; PSS.pending = null;
+    }
+    PSS.at = now;
+    var step = Math.max(5, 5 * (PSS.n - 1));
+    var dur = api.duration() || 0;
+    var base = (PSS.pending != null) ? PSS.pending : api.time();
+    var target = base + dir * step;
+    if (dur > 0) target = Math.max(0, Math.min(target, dur - 0.2));
+    else target = Math.max(0, target);
+    PSS.pending = target;
+    api.seek(target);
+    pssFeedback(dir, step);
+    cteFsSyncUi();
+  }
+
+  function cteFsTogglePlay() {
+    var api = cteMediaApi(); if (!api) return;
+    if (CTE.fsState === "paused" || CTE.fsState === "stopped" || CTE.fsState === "finished") {
+      if (CTE.fsState !== "paused") api.seek(0);
+      api.play(); CTE.fsState = "playing";
+    } else {
+      api.pause(); CTE.fsState = "paused";
+    }
+    pssReset();
+    cteFsSyncUi(); cteFsWake();
+  }
+
+  function cteFsStop() {
+    var api = cteMediaApi(); if (!api) return;
+    api.stop(); CTE.fsState = "stopped";
+    pssReset();
+    cteFsSyncUi(); cteFsWake();
+  }
+
+  function cteFsSeekTo(ratio) {
+    var api = cteMediaApi(); if (!api) return;
+    var d = api.duration();
+    if (d > 0) { api.seek(Math.max(0, Math.min(d - 0.2, d * ratio))); pssReset(); cteFsSyncUi(); }
+  }
+
+  function cteFsMuteToggle() {
+    var api = cteMediaApi(); if (!api) return;
+    var m = !api.isMuted();
+    api.mute(m);
+    if (CTE.kind !== "youtube") cteSetMuted(m);
+    cteFsSyncUi();
+  }
+
   // ---- Desktop: three-second hover ----
   $("#content").addEventListener("pointerover", function (e) {
+    if (CTE.fs) return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
     if (e.pointerType && e.pointerType !== "mouse") return;
@@ -3252,6 +3554,7 @@ function clearArtCache() {
 
   // ---- Touchscreen: 3 s trailer, 5 s submenu (3 s submenu when disabled) ----
   $("#content").addEventListener("pointerdown", function (e) {
+    if (CTE.fs) return;
     if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
@@ -3322,10 +3625,165 @@ function clearArtCache() {
   }, true);
   $("#cteClose").addEventListener("click", function (e) { e.stopPropagation(); cteDismiss(); });
   $("#cteMute").addEventListener("click", function (e) { e.stopPropagation(); cteSetMuted(!CTE.muted); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && CTE.open) cteDismiss(); });
+  $("#cteMax").addEventListener("click", function (e) { e.stopPropagation(); cteMaximize(); });
+  $("#cteRestore").addEventListener("click", function (e) { e.stopPropagation(); cteRestore(); });
+  $("#cteRw").addEventListener("click", function (e) { e.stopPropagation(); pssSeek(-1); });
+  $("#cteFf").addEventListener("click", function (e) { e.stopPropagation(); pssSeek(1); });
+  $("#ctePlay").addEventListener("click", function (e) { e.stopPropagation(); cteFsTogglePlay(); });
+  $("#cteStop").addEventListener("click", function (e) { e.stopPropagation(); cteFsStop(); });
+  $("#cteFsMute").addEventListener("click", function (e) { e.stopPropagation(); cteFsMuteToggle(); });
+  (function () {
+    var sk = document.getElementById("cteSeek");
+    if (sk) {
+      sk.addEventListener("input", function () { cteFsSeekTo(Number(this.value) / 1000); });
+      sk.addEventListener("pointerdown", function () { pssReset(); });
+    }
+  })();
+  (function () {
+    var fs = document.getElementById("cteFs");
+    if (fs) { fs.addEventListener("pointermove", cteFsWake); fs.addEventListener("pointerdown", cteFsWake); }
+  })();
+  document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && CTE.fs) cteRestore(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (CTE.fs) { cteRestore(); return; }
+    if (CTE.open) cteDismiss();
+  });
 
 
 
+
+  // ---- Stage 03.3: Universal Selection System (USS) for Plexla ----
+  // Same shared architecture as SEVT: segmented controls, application-rendered
+  // popup, and a searchable panel. Applied as progressive enhancement so the
+  // hidden native <select> keeps its value and change semantics.
+  var USS = { open: null, lastFocus: null };
+  function ussEsc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function ussOpts(sel) { return Array.prototype.map.call(sel.options, function (o) { return { value: o.value, label: (o.textContent || "").trim(), disabled: o.disabled }; }); }
+  function ussKind(sel, o) {
+    var f = sel.getAttribute("data-uss");
+    if (f === "segmented" || f === "popup" || f === "search") return f;
+    var n = o.length, longest = o.reduce(function (m, x) { return Math.max(m, x.label.length); }, 0);
+    if (n <= 4 && longest <= 16) return "segmented";
+    if (n > 12 || longest > 34) return "search";
+    return "popup";
+  }
+  function ussSync(sel, wrap) {
+    var v = sel.value;
+    Array.prototype.forEach.call(wrap.querySelectorAll("[data-uss-value]"), function (b) {
+      var on = b.getAttribute("data-uss-value") === v;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    var lab = wrap.querySelector("[data-uss-label]");
+    if (lab) {
+      var cur = Array.prototype.filter.call(sel.options, function (o) { return o.value === v; })[0];
+      lab.textContent = cur ? (cur.textContent || "").trim() : "Select\u2026";
+    }
+  }
+  function ussPick(sel, wrap, v) {
+    sel.value = v; ussSync(sel, wrap);
+    try { sel.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) {}
+  }
+  function ussClose() {
+    var ov = USS.open; USS.open = null;
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    try { if (USS.lastFocus && USS.lastFocus.focus) USS.lastFocus.focus({ preventScroll: true }); } catch (e) {}
+  }
+  function ussOverlay(title) {
+    ussClose();
+    var ov = document.createElement("div");
+    ov.className = "uss-overlay";
+    ov.setAttribute("role", "dialog");
+    ov.innerHTML = '<div class="uss-pop"><div class="uss-pop-head"><span>' + ussEsc(title) + '</span><button type="button" class="uss-x" aria-label="Close">\u2715</button></div><div class="uss-pop-body"></div></div>';
+    ov.addEventListener("click", function (e) { if (e.target === ov) ussClose(); });
+    ov.querySelector(".uss-x").addEventListener("click", ussClose);
+    USS.lastFocus = document.activeElement;
+    document.body.appendChild(ov);
+    USS.open = ov;
+    return ov;
+  }
+  function ussList(sel, body, opts) {
+    var cur = sel.value; body.innerHTML = "";
+    opts.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "uss-item" + (o.value === cur ? " on" : "");
+      b.setAttribute("role", "option");
+      b.innerHTML = '<span>' + ussEsc(o.label) + '</span><span class="uss-item-c" aria-hidden="true">' + (o.value === cur ? "\u2713" : "") + '</span>';
+      b.addEventListener("click", function () { ussPick(sel, sel._ussWrap, o.value); ussClose(); });
+      body.appendChild(b);
+    });
+  }
+  function ussOpenPopup(sel) {
+    var opts = ussOpts(sel);
+    var ov = ussOverlay(sel.getAttribute("data-uss-title") || "Select an option");
+    var body = ov.querySelector(".uss-pop-body");
+    ussList(sel, body, opts);
+    var first = body.querySelector(".uss-item.on") || body.querySelector(".uss-item");
+    if (first) first.focus();
+    ov._key = function (e) { if (e.key === "Escape") { e.preventDefault(); ussClose(); } };
+  }
+  function ussOpenSearch(sel) {
+    var opts = ussOpts(sel);
+    var ov = ussOverlay(sel.getAttribute("data-uss-title") || "Select an option");
+    var body = ov.querySelector(".uss-pop-body");
+    body.innerHTML = '<input class="uss-search" type="search" placeholder="Search\u2026" aria-label="Search options"><div class="uss-results"></div>';
+    var input = body.querySelector(".uss-search"), res = body.querySelector(".uss-results");
+    function render(q) {
+      var ql = String(q || "").toLowerCase();
+      var f = opts.filter(function (o) { return !ql || o.label.toLowerCase().indexOf(ql) !== -1; });
+      if (!f.length) { res.innerHTML = '<div class="uss-empty">No matches</div>'; return; }
+      ussList(sel, res, f);
+    }
+    render("");
+    input.addEventListener("input", function () { render(input.value); });
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    ov._key = function (e) { if (e.key === "Escape") { e.preventDefault(); ussClose(); } };
+  }
+  function ussEnhanceOne(sel) {
+    if (!sel || sel._ussDone || sel.closest(".uss-pop")) return;
+    var opts = ussOpts(sel); if (!opts.length) return;
+    sel._ussDone = true;
+    sel.classList.add("uss-native");
+    var kind = ussKind(sel, opts);
+    var wrap = document.createElement("div");
+    wrap.className = "uss-wrap uss-" + kind;
+    sel._ussWrap = wrap;
+    if (kind === "segmented") {
+      var seg = document.createElement("div");
+      seg.className = "uss-seg"; seg.setAttribute("role", "radiogroup");
+      opts.forEach(function (o) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "uss-opt"; b.setAttribute("role", "radio");
+        b.setAttribute("data-uss-value", o.value); b.textContent = o.label; b.disabled = !!o.disabled;
+        b.addEventListener("click", function () { ussPick(sel, wrap, o.value); });
+        seg.appendChild(b);
+      });
+      wrap.appendChild(seg);
+    } else {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "uss-trigger";
+      btn.innerHTML = '<span data-uss-label></span><span class="uss-caret" aria-hidden="true">\u25BE</span>';
+      btn.addEventListener("click", function () { kind === "search" ? ussOpenSearch(sel) : ussOpenPopup(sel); });
+      wrap.appendChild(btn);
+    }
+    sel.parentNode.insertBefore(wrap, sel.nextSibling);
+    ussSync(sel, wrap);
+    sel.addEventListener("change", function () { ussSync(sel, wrap); });
+  }
+  function ussEnhance(root) {
+    var scope = root || document;
+    if (!scope.querySelectorAll) return;
+    Array.prototype.forEach.call(scope.querySelectorAll("select"), ussEnhanceOne);
+  }
+  var ussT = null;
+  try {
+    new MutationObserver(function () { clearTimeout(ussT); ussT = setTimeout(function () { ussEnhance(document); }, 80); })
+      .observe(document.body, { childList: true, subtree: true });
+  } catch (e) {}
+  document.addEventListener("keydown", function (e) { if (USS.open && USS.open._key) USS.open._key(e); });
+
+  ussEnhance(document);
 
   // ---- Navigation ----
   function go(view, param) {
