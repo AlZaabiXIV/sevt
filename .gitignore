@@ -59,3 +59,7 @@ android-companion/signing.properties
 .vs03-*/
 .tmp-cte-test/
 .tmp-probe.mjs
+
+# Stage 03.1 local scratch
+.vs031-*/
+.tmp-auth-probe.mjs
