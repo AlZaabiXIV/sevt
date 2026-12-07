@@ -1,24 +1,26 @@
 {
   "appName": "SEVT AI Voice Companion",
   "packageId": "com.sinistero.sevt.voicecompanion",
-  "versionName": "1.3.4",
-  "versionCode": 8,
+  "versionName": "1.3.5",
+  "versionCode": 9,
   "channel": "owner-testing",
   "releaseDate": "2026-12-07",
   "minAndroid": "Android 8.0 (API 26)",
   "targetAndroid": "Android 15 (API 35)",
   "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
-  "apkFile": "SEVT_AI_Voice_Companion_1.3.4_release.apk",
-  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.4_release.apk",
+  "apkFile": "SEVT_AI_Voice_Companion_1.3.5_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.5_release.apk",
   "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
   "apkBytes": 38709506,
-  "sha256": "a0b7ba798242c4bb5b7cb0a27ca4a74c5f69869793bbf9b99490c8c683da6b73",
-  "upgradeNote": "Compatible in-place update from v1.3.3 with the identical release signing key.",
+  "sha256": "f4c626d7a24a59a5cab8c85e1c77e4c855ffdfa3ee6f1f01f3ef59c754358c0f",
+  "upgradeNote": "In-place update from v1.3.4 with the identical release signing key. IAUS 2.0 takes effect after this release is installed.",
   "releaseNotes": [
-    "Automatic Session Management renews the account session before it expires and recovers automatically from an expired access token, including during device authorization.",
-    "The JWT expired failure during Authorize Device is fixed; the authorization code is no longer discarded when a token is renewed.",
-    "The account indicator now reports a genuine session state (signed in, renewing, or sign-in required).",
-    "Voice commands and presence renew the session through the same shared manager.",
-    "Continuous hold seeking and the revised persistent trailer behavior ship with the Plexla update."
-  ]
+    "Update detection now runs on the Welcome page, during onboarding and while signed out.",
+    "The actual installed version is read from Android, so v1.3.5 no longer keeps offering its own update.",
+    "A verified downloaded APK is reused after a cancelled installer or security check instead of downloading again.",
+    "Android installation results (success, cancel, blocked, invalid, storage) are recorded and shown.",
+    "After reopening, the app reconciles the real installed version and shows the correct result.",
+    "Device revocation and removal are corrected, including revoked-device filtering and confirmation dialogs."
+  ],
+  "apkSize": 38709506
 }

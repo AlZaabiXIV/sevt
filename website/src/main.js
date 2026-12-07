@@ -273,7 +273,7 @@
   // A stable per-installation device identity plus a server-side registry.
   // Commands are addressed to one registered device and claimed atomically, so
   // an online Main PC can never execute a command meant for the Tesla.
-  var ITDM = { key: "", secret: "", id: "", name: "", type: "other", ready: false, devices: [], lastBeat: 0 };
+  var ITDM = { key: "", secret: "", id: "", name: "", type: "other", ready: false, revoked: false, devices: [], lastBeat: 0, showRevoked: false, targetId: "" };
 
   function itdmRand() {
     try {
@@ -297,6 +297,7 @@
       }
       ITDM.name = localStorage.getItem("sevt.deviceName") || "";
       ITDM.type = localStorage.getItem("sevt.deviceType") || "";
+      ITDM.showRevoked = localStorage.getItem("sevt.itdmShowRevoked") === "1";
     } catch (e) { if (!ITDM.key) ITDM.key = "dev-" + itdmRand() + itdmRand(); }
   }
   function itdmDetectedProfile() {
@@ -321,7 +322,13 @@
   }
   function itdmRpc(name, args) {
     if (!sb) return Promise.resolve(null);
-    return sb.rpc(name, args).then(function (r) { return r && r.error ? { __error: r.error.message } : r.data; }).catch(function () { return null; });
+    return sb.rpc(name, args).then(function (r) {
+      if (r && r.error) {
+        try { console.warn("[itdm]", name + ":", r.error.message); } catch (e) {}
+        return null;
+      }
+      return r ? r.data : null;
+    }).catch(function () { return null; });
   }
   function itdmBoot() {
     if (!sb || !currentUser) return Promise.resolve();
@@ -333,29 +340,47 @@
       p_platform: String(navigator.platform || "").slice(0, 120), p_secret: ITDM.secret
     }).then(function (rows) {
       var d = Array.isArray(rows) ? rows[0] : rows;
-      if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
+      if (d && d.id) {
+        ITDM.id = d.id;
+        if (d.revoked) {
+          // Revoked registrations must not pretend to be ready for commands.
+          ITDM.ready = false;
+          ITDM.revoked = true;
+          toast("This device was revoked. Ask an authorized controller to authorize it again.");
+        } else {
+          ITDM.ready = true;
+          ITDM.revoked = false;
+        }
+      }
       itdmBeat();
       return itdmRefreshList();
     });
   }
-  function itdmBeat() {
-    if (!ITDM.ready || !sb || !currentUser) return;
-    if (Date.now() - ITDM.lastBeat < 25000) return;
-    ITDM.lastBeat = Date.now();
-    itdmRpc("itdm_heartbeat", { p_key: ITDM.key, p_secret: ITDM.secret });
-  }
   function itdmRefreshList() {
-    if (!sb || !currentUser || !ITDM.key) return Promise.resolve([]);
-    return itdmRpc("itdm_list_devices", { p_controller_key: ITDM.key }).then(function (rows) {
-      ITDM.devices = Array.isArray(rows) ? rows : [];
-      itdmRenderCard();
+    if (!sb || !currentUser || !ITDM.key) return Promise.resolve(null);
+    return itdmRpc("itdm_list_devices_v2", { p_controller_key: ITDM.key }).then(function (rows) {
+      if (!Array.isArray(rows)) {
+        return itdmRpc("itdm_list_devices", { p_controller_key: ITDM.key }).then(function (legacy) {
+          if (!Array.isArray(legacy)) { itdmRenderCard(true); return null; }
+          ITDM.devices = legacy.map(function (d) { d.revoked = false; d.__legacy = true; return d; });
+          itdmRenderCard(false);
+          return ITDM.devices;
+        });
+      }
+      ITDM.devices = rows;
+      itdmRenderCard(false);
       return ITDM.devices;
     });
+  }
+  function itdmBeat() {
+    if (!ITDM.ready || !ITDM.id) return;
+    ITDM.lastBeat = Date.now();
+    itdmRpc("itdm_heartbeat", { p_key: ITDM.key, p_secret: ITDM.secret });
   }
   function itdmClaim(id) {
     if (!ITDM.ready || !ITDM.id) return Promise.resolve("not-ready");
     return itdmRpc("itdm_claim_command", { p_id: id, p_device_id: ITDM.id, p_secret: ITDM.secret }).then(function (r) {
-      return typeof r === "string" ? r : (r && r.__error ? "error" : "unknown");
+      return typeof r === "string" ? r : "error";
     });
   }
   function itdmMarkExecuted(id) {
@@ -373,35 +398,108 @@
     return ({ vehicle: "\uD83D\uDE97", desktop: "\uD83D\uDDA5", laptop: "\uD83D\uDCBB", mobile: "\uD83D\uDCF1", tablet: "\uD83D\uDD32" })[t] || "\uD83C\uDF10";
   }
 
-  function itdmRenderCard() {
+  /** SEVT-owned confirmation dialog (no native confirm()). */
+  function sevtConfirm(title, message, confirmLabel, onConfirm, danger) {
+    var w = document.createElement("div");
+    w.className = "modal";
+    w.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true">' +
+      '<h3>' + esc(title) + '</h3>' +
+      '<p class="sini-test" style="white-space:pre-wrap;line-height:1.5;color:var(--text)">' + esc(message) + '</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn primary" data-act="ok"' + (danger ? ' style="background:#b3261e;border-color:#b3261e"' : '') + '>' + esc(confirmLabel) + '</button>' +
+      '</div></div>';
+    document.body.appendChild(w);
+    function close() { if (w.parentNode) w.parentNode.removeChild(w); }
+    w.addEventListener("click", function (e) { if (e.target === w) close(); });
+    w.querySelector('[data-act="cancel"]').addEventListener("click", close);
+    w.querySelector('[data-act="ok"]').addEventListener("click", function () { close(); onConfirm(); });
+  }
+
+  function itdmRevoke(d) {
+    sevtConfirm("Revoke this device?",
+      (d.name || "This device") + "\n" + itdmTypeLabel(d.device_type) +
+      "\n\nIt will stop receiving commands immediately. Pending commands addressed to it are cancelled. Its registration stays visible under Revoked registrations until you remove it.",
+      "Revoke device", function () {
+        itdmRpc("itdm_revoke_device", { p_device_id: d.id }).then(function (ok) {
+          if (ok === true) {
+            toast("Device revoked");
+            if (ITDM.targetId === d.id) { ITDM.targetId = ""; try { localStorage.removeItem("sevt.targetDeviceId"); } catch (e) {} }
+          } else {
+            toast("Revoke failed — sign in again and retry");
+          }
+          itdmRefreshList();
+        });
+      }, true);
+  }
+
+  function itdmRemove(d) {
+    sevtConfirm("Remove this registration?",
+      (d.name || "This device") + "\n" + itdmTypeLabel(d.device_type) +
+      "\n\nThis permanently deletes the obsolete registration. If that browser is still in use, it will register again as a new device and require a fresh authorization code.",
+      "Remove device", function () {
+        itdmRpc("itdm_remove_device", { p_id: d.id, p_controller_key: ITDM.key }).then(function (ok) {
+          toast(ok === true ? "Registration removed" : "Remove failed — the device may be this browser");
+          itdmRefreshList();
+        });
+      }, true);
+  }
+
+  function itdmRow(d) {
+    var online = itdmOnline(d.last_seen_at);
+    var last = d.last_seen_at ? new Date(d.last_seen_at) : null;
+    var when = last ? last.toLocaleString() : "never";
+    var self = d.id === ITDM.id;
+    var revoked = !!d.revoked;
+    var badges = (self ? '<span style="color:var(--accent);font-size:.7rem">THIS DEVICE</span> ' : '') +
+      (revoked ? '<span style="color:#e05252;font-size:.7rem;font-weight:800">REVOKED</span>' : '');
+    var actions = revoked
+      ? (self ? '' : '<button class="btn" data-itdm-remove="' + esc(d.id) + '">Remove</button>')
+      : '<button class="btn" data-itdm-rename="' + esc(d.id) + '" data-name="' + esc(d.name) + '">Rename</button>' +
+        (self ? '' : '<button class="btn" data-itdm-revoke="' + esc(d.id) + '">Revoke</button>');
+    return '<div class="itdm-row' + (revoked ? ' itdm-revoked' : '') + '" style="display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:var(--panel2)' + (revoked ? ';opacity:.78' : '') + '">' +
+      '<div style="font-size:1.4rem;flex:none">' + itdmTypeIcon(d.device_type) + '</div>' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="font-weight:700;font-size:.92rem">' + esc(d.name) + ' ' + badges + '</div>' +
+        '<div class="sini-test">' + esc(itdmTypeLabel(d.device_type)) + ' \u00b7 ' +
+          (revoked ? 'Authorization revoked' : (online ? '<span style="color:var(--ok,#43b06b)">Online</span>' : 'Offline')) +
+          ' \u00b7 last seen ' + esc(when) + '</div>' +
+      '</div>' + actions +
+    '</div>';
+  }
+
+  function itdmRenderCard(loadFailed) {
     var host = document.getElementById("itdmList");
     if (!host) return;
     if (!sb || !currentUser) {
       host.innerHTML = '<div class="sini-test">Sign in to manage devices.</div>';
       return;
     }
-    if (!ITDM.ready) {
+    if (!ITDM.ready && !ITDM.revoked) {
       host.innerHTML = '<div class="sini-test">Registering this device\u2026</div>';
       return;
     }
-    var rows = ITDM.devices.length ? ITDM.devices : [];
-    if (!rows.length) { host.innerHTML = '<div class="sini-test">No registered devices yet.</div>'; return; }
-    host.innerHTML = rows.map(function (d) {
-      var online = itdmOnline(d.last_seen_at);
-      var last = d.last_seen_at ? new Date(d.last_seen_at) : null;
-      var when = last ? last.toLocaleString() : "never";
-      var self = d.id === ITDM.id;
-      return '<div class="itdm-row" style="display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:var(--panel2)">' +
-        '<div style="font-size:1.4rem;flex:none">' + itdmTypeIcon(d.device_type) + '</div>' +
-        '<div style="flex:1;min-width:0">' +
-          '<div style="font-weight:700;font-size:.92rem">' + esc(d.name) + (self ? ' <span style="color:var(--accent);font-size:.7rem">THIS DEVICE</span>' : '') + '</div>' +
-          '<div class="sini-test">' + esc(itdmTypeLabel(d.device_type)) + ' \u00b7 ' +
-            (online ? '<span style="color:var(--ok,#43b06b)">Online</span>' : 'Offline') + ' \u00b7 last seen ' + esc(when) + '</div>' +
-        '</div>' +
-        '<button class="btn" data-itdm-rename="' + esc(d.id) + '" data-name="' + esc(d.name) + '">Rename</button>' +
-        (self ? '' : '<button class="btn" data-itdm-revoke="' + esc(d.id) + '">Revoke</button>') +
-      '</div>';
-    }).join("");
+    if (loadFailed) {
+      host.innerHTML = '<div class="sini-test" style="color:#e05252">Could not load the device list. Check the connection, then press Refresh.</div>';
+      return;
+    }
+    var rows = ITDM.devices || [];
+    var active = rows.filter(function (d) { return !d.revoked; });
+    var revoked = rows.filter(function (d) { return d.revoked; });
+    var html = "";
+    if (ITDM.revoked) html += '<div class="sini-test" style="color:#e05252;margin-bottom:8px">This browser was revoked. It cannot receive commands until an authorized controller authorizes it again.</div>';
+    html += active.length ? active.map(itdmRow).join("") : '<div class="sini-test">No authorized devices yet.</div>';
+    if (revoked.length) {
+      html += '<button class="btn" id="itdmShowRevoked" style="margin-top:4px">' + (ITDM.showRevoked ? 'Hide' : 'Show') + ' revoked registrations (' + revoked.length + ')</button>';
+      if (ITDM.showRevoked) html += '<div style="margin-top:8px">' + revoked.map(itdmRow).join("") + '</div>';
+    }
+    host.innerHTML = html;
+    var sr = document.getElementById("itdmShowRevoked");
+    if (sr) sr.addEventListener("click", function () {
+      ITDM.showRevoked = !ITDM.showRevoked;
+      try { localStorage.setItem("sevt.itdmShowRevoked", ITDM.showRevoked ? "1" : "0"); } catch (e) {}
+      itdmRenderCard(false);
+    });
     Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-rename]"), function (b) {
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-itdm-rename");
@@ -409,20 +507,24 @@
         var next = prompt("Device name", cur);
         if (!next) return;
         itdmRpc("itdm_rename_device", { p_id: id, p_name: next }).then(function (ok) {
-          if (id === ITDM.id) { ITDM.name = next; try { localStorage.setItem("sevt.deviceName", next); } catch (e) {} }
-          toast(ok ? "Device renamed" : "Rename failed");
+          if (ok === true) {
+            if (id === ITDM.id) { ITDM.name = next; try { localStorage.setItem("sevt.deviceName", next); } catch (e) {} }
+            toast("Device renamed");
+          } else { toast("Rename failed"); }
           itdmRefreshList();
         });
       });
     });
     Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-revoke]"), function (b) {
       b.addEventListener("click", function () {
-        var id = b.getAttribute("data-itdm-revoke");
-        if (!confirm("Revoke this device? It will stop receiving commands.")) return;
-        itdmRpc("itdm_revoke_device", { p_id: id }).then(function (ok) {
-          toast(ok ? "Device revoked" : "Revoke failed");
-          itdmRefreshList();
-        });
+        var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-revoke"); })[0];
+        if (d) itdmRevoke(d);
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-itdm-remove]"), function (b) {
+      b.addEventListener("click", function () {
+        var d = (ITDM.devices || []).filter(function (x) { return x.id === b.getAttribute("data-itdm-remove"); })[0];
+        if (d) itdmRemove(d);
       });
     });
   }
@@ -1066,8 +1168,17 @@
     $$(".view").forEach(function (v) { v.hidden = v.id !== "view-" + name; });
     renderView(name);
     if (name === "navigate") setTimeout(function () { if (navMap) { try { navMap.invalidateSize(); } catch (e) {} } try { updateIneChrome(); } catch (e) {} }, 60);
+    if (name === "home") {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    }
   }
   $$(".tab").forEach(function (t) { t.addEventListener("click", function () { switchView(t.getAttribute("data-view")); }); });
+  var navPlexlaBtn = $("#navPlexla");
+  if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
+    $$(".tab").forEach(function (t) { t.classList.remove("active"); });
+    navPlexlaBtn.classList.add("active");
+    try { launchPlexla("apps/plexla.html?v=39"); } catch (e) { window.location.href = "apps/plexla.html?v=39"; }
+  });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
 
@@ -2155,13 +2266,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=38";
+    location.href = url || "apps/plexla.html?v=39";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=38", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=39", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2667,7 +2778,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=38&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=39&sini=1"; }, 260);
     return true;
   }
 
@@ -2763,7 +2874,24 @@
     var engOpts = [["auto","Automatic — best available"],["native","Native browser recognition"],["embedded","SEVT Embedded Recognition"],["central","Central Speech Server"]].map(function (x) {
       return '<option value="' + x[0] + '"' + (eng.pref === x[0] ? " selected" : "") + '>' + x[1] + '</option>';
     }).join("");
-    return '<div class="field"><label>Speech Recognition Engine</label><select class="input" id="engPref">' + engOpts + '</select>' +
+    var voiceMode = "auto";
+    try { voiceMode = localStorage.getItem("sevt.voiceMode") || "auto"; } catch (e) {}
+    var modeOpts = [
+      ["auto", "Automatic — use the best available source"],
+      ["browser", "Browser microphone — this screen listens"],
+      ["companion", "Android Voice Companion — my phone listens"],
+      ["disabled", "Disabled — wake-word listening off"]
+    ].map(function (x) { return '<option value="' + x[0] + '"' + (voiceMode === x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("");
+    var modeHelp = voiceMode === "browser"
+      ? "The browser listens on this device. The first use downloads the 41.2 MB English speech model once and caches it; no audio leaves the device."
+      : voiceMode === "companion"
+      ? "The paired Android companion performs recognition. No browser speech model is downloaded, and this screen does not use its microphone."
+      : voiceMode === "disabled"
+      ? "Wake-word listening is off. Push-to-Talk and typed commands still work."
+      : "SEVT uses the Android companion when it is available; otherwise it can fall back to browser recognition where genuinely supported.";
+    return '<div class="field"><label>Voice Recognition</label><select class="input" id="uvrsMode">' + modeOpts + '</select>' +
+      '<div class="sini-test" id="uvrsModeHelp" style="margin-top:4px">' + esc(modeHelp) + '</div></div>' +
+      '<div class="field"><label>Speech Recognition Engine</label><select class="input" id="engPref">' + engOpts + '</select>' +
       '<div class="sini-test" id="engActive">Preferred: ' + esc(eng.pref) + ' · Active: ' + esc(eng.active || "none") + '</div></div>' +
       '<div class="field"><label>Central speech server address</label><input class="input" id="centralUrl" placeholder="https://plexla-sinistero.duckdns.org/speech" value="' + esc(eng.centralUrl || "") + '"></div>' +
       '<div class="field"><label>Remote microphone consent</label><label class="sini-test" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="centralConsent"' + (eng.consent ? " checked" : "") + '> <span>Allow this device to send microphone audio to my private speech server for wake detection. Requires a network connection; the server does not retain ambient audio. Off by default.</span></label></div>' +
@@ -2800,13 +2928,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.4 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.5 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.4_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.5_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -2814,11 +2942,13 @@
         '<div class="sini-test" style="margin-top:4px">Upgrading from v1.0.0 debug APK: uninstall the debug build first, then install this release-signed v1.1.0 APK.</div>' +
       '</div>' +
       '<details class="field"><summary style="cursor:pointer;color:var(--muted);font-size:.8rem">UVRS diagnostics</summary><pre class="sini-test" id="uvrsDiag" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre></details>' +
-      '<div class="field"><label>Enable “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
-        (canInstall ? '<button class="btn" id="hfInstall">Install speech recognition model</button>' : '') +
+      '<details class="field"><summary style="cursor:pointer;font-size:.86rem;color:var(--muted)">Advanced: browser microphone engine and “' + esc(phrases[0] || "Hey, " + per.name + "!") + '”</summary>' +
+      '<div class="sini-test" style="margin:8px 0">Browser wake detection is optional and only applies to this screen. It uses an on-device English model (41.2 MB, downloaded once and cached). It is not needed when the Android Voice Companion is your recognition source.</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (st.active ? " primary" : "") + '" id="hfOn">On</button><button class="btn' + (st.active ? "" : " primary") + '" id="hfOff">Off</button>' +
+        (canInstall ? '<button class="btn" id="hfInstall">Install speech recognition model (41.2 MB)</button>' : '') +
         (st.state === "FAILED" || st.state === "UNSUPPORTED" ? '<button class="btn" id="hfRetry">Retry initialization</button>' : '') +
         (/CHECKING|INSTALLING|REQUESTING_PERMISSION|INITIALIZING|VERIFYING|DOWNLOADING/.test(st.state) ? '<button class="btn" id="hfCancel">Cancel</button>' : '') +
-      '</div><div class="sini-test">Microphone-based wake detection within supported SEVT pages. Off by default. On-device recognition only. Tap to Talk stays available.</div></div>' +
+      '</div><div class="sini-test">Off by default. Tap to Talk stays available.</div></details>' +
       '<div class="field"><label>Continuous conversation</label><div style="display:flex;gap:10px"><button class="btn' + (p.continuous ? " primary" : "") + '" id="hfContOn">On</button><button class="btn' + (p.continuous ? "" : " primary") + '" id="hfContOff">Off</button></div></div>' +
       '<div class="field"><label>Conversation inactivity timeout</label><select class="input" id="hfTimeout">' + opts + '</select></div>' +
       '<div class="field"><label>Device capability</label><div class="input" style="display:flex;align-items:center">' + esc(st.label + (st.detail ? " — " + st.detail : "")) + '</div>' +
@@ -3312,7 +3442,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=38", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=39", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5157,6 +5287,16 @@
         HS.restorePersona(); siniApplyPersonaUI(); saveSettings(); renderSettingsContent(); toast("Reset to " + siniName() + " (default)");
       });
       if ($("#uvrsSource")) $("#uvrsSource").addEventListener("change", function () { uvrsSelectSource(this.value); renderSettingsContent(); });
+      if ($("#uvrsMode")) $("#uvrsMode").addEventListener("change", function () {
+        var mode = this.value;
+        try { localStorage.setItem("sevt.voiceMode", mode); } catch (e) {}
+        if (mode === "companion") { if (HS) HS.setUserEnabled(false); uvrsSelectSource("mobile"); }
+        else if (mode === "browser") { uvrsSelectSource("vehicle"); if (HS) HS.setUserEnabled(true); }
+        else if (mode === "disabled") { if (HS) HS.setUserEnabled(false); uvrsSelectSource("auto"); }
+        else { uvrsSelectSource("auto"); }
+        renderSettingsContent();
+        toast(mode === "browser" ? "Browser microphone selected" : mode === "companion" ? "Android Voice Companion selected" : mode === "disabled" ? "Wake-word listening disabled" : "Automatic source selected");
+      });
       if ($("#uvrsPair")) $("#uvrsPair").addEventListener("click", function () {
         var code = uvrsPairingCode(); uvrsRefreshSettings(); renderSettingsContent(); toast("Pairing code " + code + " generated");
       });
@@ -5165,7 +5305,11 @@
       });
       if ($("#uvrsRefresh")) $("#uvrsRefresh").addEventListener("click", function () { uvrsRefreshSettings(); toast("UVRS diagnostics refreshed"); });
       if ($("#uvrsCopy")) $("#uvrsCopy").addEventListener("click", uvrsCopyDiagnostics);
-      if ($("#itdmRefreshBtn")) $("#itdmRefreshBtn").addEventListener("click", function () { itdmRefreshList().then(function () { toast("Devices refreshed"); }); });
+      if ($("#itdmRefreshBtn")) $("#itdmRefreshBtn").addEventListener("click", function () {
+        itdmRefreshList().then(function (rows) {
+          toast(Array.isArray(rows) ? "Devices refreshed" : "Could not refresh devices — check the connection");
+        });
+      });
       if ($("#itdmSave")) $("#itdmSave").addEventListener("click", function () {
         var nm = ($("#itdmName").value || "").trim();
         var ty = ($("#itdmType").value || "other");
@@ -5174,8 +5318,13 @@
         try { localStorage.setItem("sevt.deviceName", nm); localStorage.setItem("sevt.deviceType", ty); } catch (e) {}
         itdmRpc("itdm_register_device", { p_key: ITDM.key, p_name: nm, p_type: ty, p_platform: String(navigator.platform || "").slice(0, 120), p_secret: ITDM.secret }).then(function (rows) {
           var d = Array.isArray(rows) ? rows[0] : rows;
-          if (d && d.id) { ITDM.id = d.id; ITDM.ready = true; }
-          toast("Device saved"); itdmRefreshList(); itdmFillForm();
+          if (d && d.id) {
+            ITDM.id = d.id;
+            ITDM.revoked = !!d.revoked;
+            ITDM.ready = !ITDM.revoked;
+            toast(ITDM.revoked ? "This device is revoked — reauthorize it with a new code" : "Device saved");
+          } else { toast("Could not save the device"); }
+          itdmRefreshList(); itdmFillForm();
         });
       });
       if ($("#itdmCode")) $("#itdmCode").addEventListener("click", function () {

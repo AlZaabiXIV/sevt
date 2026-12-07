@@ -193,6 +193,7 @@ select.input option{background:var(--bg2);color:var(--text)}
 .offline-banner button{background:transparent;border:1px solid #8a6a2a;border-radius:6px;color:#f0c66a;padding:4px 10px;cursor:pointer}
 .restricted{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
 .restricted.uss-native{display:none!important}
+select.uss-native{display:none!important}
 .uss-wrap{display:block;width:100%;margin:4px 0 2px}
 .uss-seg{display:flex;gap:6px;flex-wrap:wrap}
 .uss-opt{flex:1 1 auto;min-width:78px;min-height:42px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:#171b20;color:var(--text);font-weight:600;font-size:.86rem;cursor:pointer}
@@ -676,6 +677,77 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .maa-reset{background:none;border:0;color:#8b96a5;font-size:1rem;line-height:1;cursor:pointer;padding:2px 4px;border-radius:6px}
 .maa-reset:hover,.maa-reset:focus-visible{color:var(--accent);outline:none}
 @media(max-width:600px){.sini-plex{left:10px;bottom:10px}.sini-plex-panel{width:calc(100vw - 20px)}}
+
+/* Stage 03.4-R2 — PUX: poster overlays, MMS, clean sidebar, playlists */
+.poster-img{position:relative}
+.poster-hover{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,0) 36%,rgba(0,0,0,.58));opacity:0;transition:opacity .18s;pointer-events:none;z-index:1}
+.poster:hover .poster-hover,.poster:focus-within .poster-hover{opacity:1}
+.poster-sel{position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.42);color:#111;font-weight:900;font-size:.85rem;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:4;opacity:0;transition:opacity .15s,background .15s}
+.poster:hover .poster-sel,.poster:focus-within .poster-sel,.poster-sel.on{opacity:1}
+.poster-sel.on{background:var(--accent);border-color:var(--accent);color:#111}
+.poster-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.88);width:54px;height:54px;border-radius:50%;border:0;background:rgba(15,18,22,.84);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .16s,background .16s,color .16s,transform .16s;z-index:4;cursor:pointer}
+.poster:hover .poster-play,.poster:focus-within .poster-play{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.poster-play:hover,.poster-play:focus-visible{background:var(--accent);color:#111;outline:none}
+.poster-play svg{width:24px;height:24px;fill:currentColor;margin-left:3px}
+.poster.selected .poster-img{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+@media(hover:none){.poster-sel{opacity:1}.poster-play{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.bulkbar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:56;display:flex;align-items:center;gap:12px;
+  background:rgba(14,18,24,.96);border:1px solid rgba(240,168,32,.45);border-radius:12px;padding:8px 12px;
+  box-shadow:0 14px 40px rgba(0,0,0,.5);max-width:calc(100vw - 24px);flex-wrap:wrap}
+.bulkbar .bulk-count{font-size:.82rem;color:var(--muted);white-space:nowrap}
+.bulkbar .bulk-count b{color:var(--accent)}
+.bulk-actions{display:flex;gap:6px;flex-wrap:wrap}
+.bulk-actions .btn{padding:7px 10px;font-size:.78rem}
+@media(max-width:760px){.bulkbar{top:58px;left:8px;right:8px;transform:none;max-width:none}.bulk-actions{width:100%}}
+.lib-row{display:flex;align-items:center;gap:2px;background:transparent;border:1px solid transparent;border-radius:8px;padding:2px 4px;cursor:pointer}
+.lib-row:hover{background:rgba(255,255,255,.05)}
+.lib-item{display:flex;align-items:center;gap:9px;flex:1;min-width:0;background:transparent;border:0;color:var(--muted);padding:8px;border-radius:7px;text-align:left;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-item:hover{background:transparent;color:var(--text)}
+.lib-item.pinned{box-shadow:none;color:var(--text)}
+.lib-item .lib-ico{flex:none;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lib-row .lib-more{opacity:0;transition:opacity .15s}
+.lib-row:hover .lib-more,.lib-row:focus-within .lib-more,.lib-more:focus{opacity:1}
+@media(hover:none){.lib-row .lib-more{opacity:1}}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.pl-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;cursor:pointer;transition:border-color .15s,transform .15s}
+.pl-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.pl-art{display:grid;grid-template-columns:1fr 1fr;gap:2px;aspect-ratio:1/1;background:#0b0d10;border-radius:8px;overflow:hidden;margin-bottom:8px}
+.pl-art img{width:100%;height:100%;object-fit:cover;display:block}
+.pl-art .ph{background:#14181e;display:block}
+.pl-name{font-weight:700;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-count{color:var(--muted);font-size:.76rem}
+.pl-choose{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;margin-bottom:12px}
+.pl-choose-row{display:flex;justify-content:space-between;gap:10px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;cursor:pointer;text-align:left}
+.pl-choose-row:hover{border-color:var(--accent)}
+.pl-choose-row .c{color:var(--muted)}
+
+/* Stage 03.4-R2 — categorized settings shell */
+.settings-modal{padding:12px}
+.settings-shell{width:min(1040px,96vw);height:min(86vh,760px);display:flex;flex-direction:column;
+  background:var(--bg2);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 26px 80px rgba(0,0,0,.62)}
+.settings-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);flex:none}
+.settings-head h3{margin:0;font-size:1.15rem}
+.settings-kicker{font-size:.62rem;letter-spacing:.18em;color:var(--accent);font-weight:800;margin-bottom:2px}
+.settings-x{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);font-size:1.1rem;cursor:pointer}
+.settings-x:hover{border-color:var(--accent);color:var(--accent)}
+.settings-body{flex:1;min-height:0;display:grid;grid-template-columns:190px 1fr}
+.settings-nav{display:flex;flex-direction:column;gap:3px;padding:12px 10px;border-right:1px solid var(--border);overflow:auto}
+.settings-nav button{text-align:left;background:transparent;border:1px solid transparent;color:var(--muted);padding:10px 12px;border-radius:9px;cursor:pointer;font-size:.86rem}
+.settings-nav button:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.settings-nav button.on{color:var(--accent);border-color:rgba(240,168,32,.35);background:rgba(240,168,32,.08);font-weight:700}
+.settings-panes{overflow:auto;padding:18px 22px 24px;scrollbar-width:thin;min-height:0}
+.settings-pane{display:none}
+.settings-pane.on{display:block}
+.settings-pane h4{margin:0 0 12px;font-size:1rem;color:var(--text)}
+.settings-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;border-top:1px solid var(--border);flex:none}
+.settings-foot .btn{min-width:110px}
+@media(max-width:760px){
+  .settings-shell{width:100%;height:92vh;border-radius:14px}
+  .settings-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .settings-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:8px}
+  .settings-nav button{white-space:nowrap}
+}
+body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.001ms!important}
 </style>
 </head>
 <body>
@@ -696,6 +768,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
     <button class="nav-item" data-nav="watchlist">
       <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Watchlist
     </button>
+    <button class="nav-item" data-nav="playlists">
+      <svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="m17 14 4 2.5-4 2.5z"/></svg>Playlists
+    </button>
     <div class="side-head">Your Media</div>
     <div id="libNav"></div>
     <div class="side-foot">
@@ -708,7 +783,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   <div class="main">
     <header class="topbar">
       <img class="topbar-brand" src="../assets/branding/plexla/plexla-icon-64.png" alt="Plexla">
-      <a class="back-sevt" id="backSevt" href="https://alzaabixiv.github.io/sevt/#media" title="Back to SEVT" aria-label="Back to SEVT">
+      <a class="back-sevt" id="backSevt" href="https://alzaabixiv.github.io/sevt/" title="Back to SEVT" aria-label="Back to SEVT">
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back to SEVT</span>
       </a>
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu">☰</button>
@@ -800,40 +875,98 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
   <video id="video" controls autoplay playsinline></video>
 </div>
 
-<div class="modal" id="settingsModal" hidden>
-  <div class="modal-card">
-    <h3>Plexla Settings</h3>
-    <div class="field">
-      <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">Cinematic Trailer Experience</label>
-      <div class="motion-row"><span class="lbl">Enable official trailers</span><select class="input" id="cteEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Start trailers muted</span><select class="input" id="cteMuted"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu.</div>
-      <div class="motion-note">Official studio trailers are resolved by your PLEXLA connector (Plex extras, or TMDB when a key is configured). Playback quality is chosen automatically by the trailer provider. Trailers never change your Plex watch history or Resume position.</div>
-      <div class="motion-note" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted)">
-        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.04em;color:#01b4e4">
-          <svg width="34" height="16" viewBox="0 0 273 35" aria-hidden="true"><rect width="273" height="35" rx="4" fill="#01b4e4"/><text x="136" y="25" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" fill="#0d253f" text-anchor="middle">TMDB</text></svg>
-        </span>
-        <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+<div class="modal settings-modal" id="settingsModal" hidden>
+  <div class="settings-shell" role="dialog" aria-modal="true" aria-label="Plexla settings">
+    <header class="settings-head">
+      <div>
+        <div class="settings-kicker">PLEXLA</div>
+        <h3>Settings</h3>
+      </div>
+      <button class="settings-x" id="settingsClose" aria-label="Close settings" title="Close">✕</button>
+    </header>
+    <div class="settings-body">
+      <nav class="settings-nav" id="settingsCats" aria-label="Settings categories">
+        <button type="button" data-cat="general" class="on">General</button>
+        <button type="button" data-cat="playback">Playback</button>
+        <button type="button" data-cat="trailers">Cinematic Trailers</button>
+        <button type="button" data-cat="discovery">Smart Discovery</button>
+        <button type="button" data-cat="assistant">AI Assistant</button>
+        <button type="button" data-cat="server">Library &amp; Server</button>
+        <button type="button" data-cat="about">About</button>
+      </nav>
+      <div class="settings-panes" id="settingsPane">
+        <section class="settings-pane on" data-pane="general">
+          <h4>General</h4>
+          <div class="motion-row"><span class="lbl">Reduce interface animation</span><select class="input" id="setReduceMotion"><option value="off">Off</option><option value="on">On</option></select></div>
+          <div class="motion-note">Uses fewer transitions on slower browsers such as the Tesla screen.</div>
+          <div class="motion-row"><span class="lbl">Floating AI Assistant</span><button type="button" class="btn" id="setResetAssistant">Reset position</button></div>
+          <div class="motion-note">Restores the assistant to its default placement on this device only. Hold the mouse wheel (or hold for one second on a touchscreen) to move it freely.</div>
+        </section>
+        <section class="settings-pane" data-pane="playback">
+          <h4>Playback</h4>
+          <div class="motion-row"><span class="lbl">Autoplay the next episode</span><select class="input" id="setAutoplayNext"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Default library view</span><select class="input" id="setLibView"><option value="grid">Poster grid</option><option value="list">Compact list</option></select></div>
+          <div class="motion-note">Playback progress and Resume positions stay with your SEVT account and Plex Home profile.</div>
+        </section>
+        <section class="settings-pane" data-pane="trailers">
+          <h4>Cinematic Trailers</h4>
+          <div class="motion-row"><span class="lbl">Enable official trailers</span><select class="input" id="cteEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Start trailers muted</span><select class="input" id="cteMuted"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-note" id="cteTouchInfo">Touchscreen: hold a poster 3 seconds for the official trailer, 5 seconds for the options menu.</div>
+          <div class="motion-note">Official studio trailers are resolved by your PLEXLA connector (Plex extras, or TMDB when a key is configured). Trailers never change your Plex watch history or Resume position.</div>
+          <div class="motion-note" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted)">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.04em;color:#01b4e4">
+              <svg width="34" height="16" viewBox="0 0 273 35" aria-hidden="true"><rect width="273" height="35" rx="4" fill="#01b4e4"/><text x="136" y="25" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" fill="#0d253f" text-anchor="middle">TMDB</text></svg>
+            </span>
+            <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+          </div>
+        </section>
+        <section class="settings-pane" data-pane="discovery">
+          <h4>Smart Discovery</h4>
+          <div class="motion-row"><span class="lbl">Enable Smart Discovery</span><select class="input" id="discEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Because You Watched</span><select class="input" id="discBecause"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Recommended for You</span><select class="input" id="discRecommended"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Hidden Gems</span><select class="input" id="discHidden"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">More Like This</span><select class="input" id="discMoreLike"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Include watched titles</span><select class="input" id="discIncludeWatched"><option value="off">Off</option><option value="on">On</option></select></div>
+          <div class="motion-row"><span class="lbl">Prefer unwatched</span><select class="input" id="discUnwatched"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Include movies</span><select class="input" id="discMovies"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Include TV series</span><select class="input" id="discTV"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div class="motion-row"><span class="lbl">Surprise Me scope</span><select class="input" id="discSurprise"><option value="all">All eligible</option><option value="movie">Movies</option><option value="show">TV series</option><option value="unwatched">Unwatched only</option></select></div>
+          <div class="motion-note">Recommendations use genres, cast, directors, ratings and viewing history from the authorized libraries currently loaded on the homepage.</div>
+        </section>
+        <section class="settings-pane" data-pane="assistant">
+          <h4>AI Assistant</h4>
+          <div class="motion-note">The floating assistant is the same SEVT assistant, with the same configured name. Voice recognition is configured in SEVT → Settings → AI Assistant.</div>
+          <div class="motion-row"><span class="lbl">Assistant position</span><button type="button" class="btn" id="setResetAssistant2">Reset position</button></div>
+          <div class="motion-note">Hold the mouse wheel and drag to move. On a touchscreen, press and hold for one second, then drag.</div>
+        </section>
+        <section class="settings-pane" data-pane="server">
+          <h4>Library &amp; Server</h4>
+          <div class="mp-facts" style="grid-template-columns:1fr 1fr">
+            <div class="mp-fact"><div class="k">Connector</div><div class="v" id="setConnectorInfo">—</div></div>
+            <div class="mp-fact"><div class="k">Connection</div><div class="v" id="setConnState">—</div></div>
+            <div class="mp-fact"><div class="k">Media profile</div><div class="v" id="setProfileInfo">—</div></div>
+            <div class="mp-fact"><div class="k">Account</div><div class="v" id="setAccountInfo">—</div></div>
+          </div>
+          <div class="motion-note">Connector address and credentials are managed in SEVT Settings → AI Assistant → Plexla connector. Private API keys stay on the Media PC.</div>
+        </section>
+        <section class="settings-pane" data-pane="about">
+          <h4>About</h4>
+          <div class="mp-facts" style="grid-template-columns:1fr 1fr">
+            <div class="mp-fact"><div class="k">Plexla</div><div class="v">SEVT media application</div></div>
+            <div class="mp-fact"><div class="k">Connector</div><div class="v" id="setAboutConnector">—</div></div>
+            <div class="mp-fact"><div class="k">Frontend</div><div class="v" id="setAboutVersion">—</div></div>
+            <div class="mp-fact"><div class="k">Support</div><div class="v">Personal, non-commercial</div></div>
+          </div>
+          <div class="motion-note">This product uses the TMDB API but is not endorsed or certified by TMDB. Plexla is not affiliated with Plex.</div>
+        </section>
       </div>
     </div>
-    <div class="field">
-      <label style="font-size:.95rem;color:var(--accent);letter-spacing:.08em">PLEXLA Smart Discovery</label>
-      <div class="motion-row"><span class="lbl">Enable Smart Discovery</span><select class="input" id="discEnabled"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Because You Watched</span><select class="input" id="discBecause"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Recommended for You</span><select class="input" id="discRecommended"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Hidden Gems</span><select class="input" id="discHidden"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">More Like This</span><select class="input" id="discMoreLike"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Include watched titles</span><select class="input" id="discIncludeWatched"><option value="off">Off</option><option value="on">On</option></select></div>
-      <div class="motion-row"><span class="lbl">Prefer unwatched</span><select class="input" id="discUnwatched"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Include movies</span><select class="input" id="discMovies"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Include TV series</span><select class="input" id="discTV"><option value="on">On</option><option value="off">Off</option></select></div>
-      <div class="motion-row"><span class="lbl">Surprise Me scope</span><select class="input" id="discSurprise"><option value="all">All eligible</option><option value="movie">Movies</option><option value="show">TV series</option><option value="unwatched">Unwatched only</option></select></div>
-      <div class="motion-note">Recommendations use genres, cast, directors, ratings and viewing history from the authorized libraries currently loaded on the homepage (a bounded sample, not the entire library).</div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn" id="settingsClose">Cancel</button>
-      <button class="btn primary" id="settingsSave">Save</button>
-    </div>
+    <footer class="settings-foot">
+      <span class="sini-test" id="settingsSyncState">Changes sync to your SEVT account.</span>
+      <button class="btn primary" id="settingsSave">Done</button>
+    </footer>
   </div>
 </div>
 
@@ -1013,6 +1146,17 @@ function artFail(job) {
     el.removeAttribute("data-art-retry");
   });
   ART.pending.delete(job.url);
+  scheduleArtRecovery();
+}
+var ART_RECOVERY_ROUND = 0;
+function scheduleArtRecovery() {
+  if (ART_RECOVERY_ROUND >= 5) return;
+  var delay = [1500, 3000, 6000, 12000, 20000][ART_RECOVERY_ROUND] || 20000;
+  ART_RECOVERY_ROUND++;
+  setTimeout(function () {
+    if (!document.querySelector("img.art-missing")) return;
+    retryFailedArtwork();
+  }, delay);
 }
 function artRequeue(job, delay) {
   job.attempts = (job.attempts || 0) + 1;
@@ -1115,6 +1259,9 @@ function artify(root) {
     if (el.complete && el.naturalWidth > 0 && !el.classList.contains("art-missing")) return;
     el.setAttribute("data-art-bound", "1");
     artMark(el, src);
+    // Never let the browser issue an unauthenticated artwork request: the
+    // authenticated loader owns every Plex image from this point on.
+    if (!ART.cache.get(src) && (el.getAttribute("src") || "").indexOf("data:") !== 0) el.src = ART_PLACEHOLDER;
     if (el.loading === "lazy" && ART_IO) ART_IO.observe(el);
     else loadArtwork(src, el);
   });
@@ -1300,8 +1447,14 @@ function clearArtCache() {
     var title = item.title || item.grandparentTitle || "Untitled";
     var year = item.year ? " \u00b7 " + item.year : "";
     var imgSrc = img(item.thumb || item.grandparentThumb);
+    rememberItem(item);
+    var canPlay = (item.type === "movie" || item.type === "episode" || item.type === "track") && !!firstPart(item);
+    var selOn = SEL.keys.has(String(item.ratingKey));
     var inner = '<div class="poster-img' + (square ? ' sq' : '') + '">' +
       (imgSrc ? '<img loading="lazy" src="' + esc(imgSrc) + '" alt="">' : '<div class="ph">' + esc(title.charAt(0)) + '</div>') +
+      '<div class="poster-hover"></div>' +
+      '<button type="button" class="poster-sel' + (selOn ? ' on' : '') + '" data-sel="' + esc(item.ratingKey) + '" aria-label="Select ' + esc(title) + '" aria-checked="' + (selOn ? 'true' : 'false') + '">' + (selOn ? '✓' : '') + '</button>' +
+      (canPlay ? '<button type="button" class="poster-play" data-play="' + esc(item.ratingKey) + '" aria-label="Play ' + esc(title) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' : '') +
       watchedTick(item) +
       (item.type === "episode" ? '<span class="badge">EP</span>' : "") +
       '<button class="more" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" aria-label="More">⋯</button>' +
@@ -1713,6 +1866,123 @@ function clearArtCache() {
     });
   }
 
+  // ---- Stage 03.4-R2: Plexla playlists and playback queue ----
+  // Stored with the SEVT account (AutoSync) and clearly labelled as Plexla
+  // playlists. They are not presented as server-side Plex playlists.
+  function playlistSnap(it) {
+    return {
+      ratingKey: String(it.ratingKey || ""), title: it.title || it.grandparentTitle || "Untitled",
+      type: it.type || "movie", year: it.year || "", thumb: it.thumb || it.grandparentThumb || "",
+      viewOffset: it.viewOffset || 0, duration: it.duration || 0, grandparentTitle: it.grandparentTitle || "",
+      grandparentRatingKey: it.grandparentRatingKey || "", parentRatingKey: it.parentRatingKey || "",
+      parentIndex: it.parentIndex || 0, index: it.index || 0
+    };
+  }
+  function playlists() { prefs.playlists = Array.isArray(prefs.playlists) ? prefs.playlists : []; return prefs.playlists; }
+  function playlistById(id) { return playlists().filter(function (p) { return p.id === id; })[0] || null; }
+  function playlistCreate(name) {
+    var id = "pl-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    playlists().push({ id: id, name: String(name || "New playlist").slice(0, 60), items: [] });
+    savePrefs();
+    return id;
+  }
+  function playlistAdd(plId, items) {
+    var pl = playlistById(plId); if (!pl) return 0;
+    var added = 0;
+    (Array.isArray(items) ? items : [items]).forEach(function (it) {
+      if (!it || !it.ratingKey) return;
+      if (pl.items.some(function (x) { return String(x.ratingKey) === String(it.ratingKey); })) return;
+      pl.items.push(playlistSnap(it)); added++;
+    });
+    if (added) savePrefs();
+    return added;
+  }
+  function playlistRemove(plId, key) {
+    var pl = playlistById(plId); if (!pl) return;
+    pl.items = pl.items.filter(function (x) { return String(x.ratingKey) !== String(key); });
+    savePrefs(); renderPlaylistView(plId);
+  }
+  function playlistDelete(plId) {
+    prefs.playlists = playlists().filter(function (p) { return p.id !== plId; });
+    savePrefs(); go("playlists");
+  }
+  function playPlaylist(pl, shuffle) {
+    if (!pl || !pl.items.length) return;
+    var items = pl.items.slice();
+    if (shuffle) items.sort(function () { return Math.random() - 0.5; });
+    prefs.queue = items.slice(1).map(function (x) { return x; });
+    savePrefs();
+    playResolved(items[0], { mode: "play" });
+  }
+  function queueItem(it, next) {
+    if (!it || !it.ratingKey) return;
+    prefs.queue = Array.isArray(prefs.queue) ? prefs.queue : [];
+    var snap = playlistSnap(it);
+    prefs.queue = prefs.queue.filter(function (x) { return String(x.ratingKey) !== snap.ratingKey; });
+    if (next) prefs.queue.unshift(snap); else prefs.queue.push(snap);
+    savePrefs();
+  }
+  function shiftQueue() {
+    prefs.queue = Array.isArray(prefs.queue) ? prefs.queue : [];
+    var next = prefs.queue.shift();
+    savePrefs();
+    return next || null;
+  }
+
+  function renderPlaylists() {
+    state.curLib = null; cancelPreview();
+    var mySeq = ++reqSeq;
+    var c = $("#content");
+    var pls = playlists();
+    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
+      '<div class="page-title" style="margin:0">Playlists</div>' +
+      '<button class="btn primary" id="plNew">New playlist</button></div>' +
+      '<div class="motion-note" style="margin-bottom:12px">Plexla playlists are saved with your SEVT account. They are not written back to the Plex server.</div>' +
+      (pls.length ? '<div class="pl-grid" id="plGrid">' + pls.map(function (p) {
+        var thumbs = p.items.slice(0, 4).map(function (x) { return x.thumb ? '<img src="' + esc(img(x.thumb)) + '" alt="">' : '<span class="ph"></span>'; }).join("");
+        return '<div class="pl-card" data-pl="' + esc(p.id) + '"><div class="pl-art">' + thumbs + '</div>' +
+          '<div class="pl-name">' + esc(p.name) + '</div><div class="pl-count">' + p.items.length + ' item' + (p.items.length === 1 ? '' : 's') + '</div></div>';
+      }).join("") + '</div>' : '<div class="state">No playlists yet. Select posters or use New playlist.</div>');
+    if ($("#plNew")) $("#plNew").addEventListener("click", function () {
+      var name = prompt("Playlist name", "New playlist");
+      if (!name) return;
+      var id = playlistCreate(name);
+      renderPlaylistView(id);
+    });
+    Array.prototype.forEach.call(c.querySelectorAll("[data-pl]"), function (el) {
+      el.addEventListener("click", function () { renderPlaylistView(el.getAttribute("data-pl")); });
+    });
+    if (mySeq !== reqSeq) return;
+    // refresh thumbnails/metadata for playlist entries
+    Promise.all(pls.slice(0, 20).map(function (p) {
+      return Promise.all(p.items.slice(0, 20).map(function (x) { return mdm(x.ratingKey).then(function (r) { return r.status === "ok" ? r.item : null; }); }));
+    })).then(function () { /* thumbnails already resolved through img() cache */ });
+  }
+
+  function renderPlaylistView(id) {
+    var pl = playlistById(id);
+    if (!pl) { go("playlists"); return; }
+    state.view = "playlist"; state.param = id; state.curLib = null;
+    cancelPreview();
+    var c = $("#content");
+    c.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
+      '<button class="btn" id="plBack">\u2039 Playlists</button>' +
+      '<div class="page-title" style="margin:0;flex:1;min-width:150px">' + esc(pl.name) + '</div>' +
+      '<button class="btn" id="plPlay">\u25b6 Play all</button>' +
+      '<button class="btn" id="plShuffle">Shuffle</button>' +
+      '<button class="btn" id="plDelete">Delete</button></div>' +
+      '<div class="motion-note" style="margin-bottom:12px">Plexla playlist · ' + pl.items.length + ' item' + (pl.items.length === 1 ? '' : 's') + ' · stored with your SEVT account</div>' +
+      (pl.items.length ? '<div class="poster-grid">' + pl.items.map(function (x) { return posterTile(x, false); }).join("") + '</div>' : '<div class="state">This playlist is empty. Use a poster menu → Add to Playlist.</div>');
+    $("#plBack").addEventListener("click", function () { go("playlists"); });
+    $("#plPlay").addEventListener("click", function () { playPlaylist(pl, false); });
+    $("#plShuffle").addEventListener("click", function () { playPlaylist(pl, true); });
+    $("#plDelete").addEventListener("click", function () {
+      confirmAction("Delete the Plexla playlist \u201c" + pl.name + "\u201d? The media files are not affected.", function () {
+        playlistDelete(pl.id);
+      }, function () {});
+    });
+  }
+
   function renderHome() {
     state.curLib = null;
     cancelPreview();
@@ -1946,6 +2216,9 @@ function clearArtCache() {
     var lib = state.libs.find(function (l) { return String(l.key) === String(key); });
     if (!lib) return;
     state.curLib = key;
+    state.view = "library"; state.param = key;
+    $$(".nav-item[data-nav]").forEach(function (n) { n.classList.remove("active"); });
+    renderSidebar();
     renderLibraryView({ type: lib.type, title: lib.title, keys: [String(key)] });
   }
   function renderLibraryView(lib) {
@@ -2945,12 +3218,24 @@ function clearArtCache() {
   }
   function onPause() { if (current) reportProgress("stopped"); siniHeartbeat(); }
   function onEnded() {
-    if (current) {
-      var it = current.item;
-      saveMediaState(it, 0, true, false);
-      queueNextEpisode(it);
-      current = null;
+    if (!current) return;
+    var it = current.item;
+    saveMediaState(it, 0, true, false);
+    current = null;
+    var q = shiftQueue();
+    if (q && q.ratingKey) { playResolved(q, { mode: "play" }); return; }
+    var auto = !!(prefs.playback && prefs.playback.autoplayNext);
+    if (auto && it.type === "episode" && it.parentRatingKey) {
+      mdmChildren(it.parentRatingKey).then(function (res) {
+        var eps = (res.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
+        var idx = eps.findIndex(function (x) { return String(x.ratingKey) === String(it.ratingKey); });
+        var next = idx >= 0 ? eps[idx + 1] : null;
+        if (next) openPlayer(next, { mode: "play" });
+        else queueNextEpisode(it);
+      });
+      return;
     }
+    queueNextEpisode(it);
   }
   $("#playerBack").addEventListener("click", closePlayer);
   $("#player").addEventListener("click", function (e) {
@@ -2974,7 +3259,36 @@ function clearArtCache() {
     $("#discMovies").value = d.movies === false ? "off" : "on";
     $("#discTV").value = d.tv === false ? "off" : "on";
     $("#discSurprise").value = d.surprise || "all";
+    var ui = prefs.ui || {};
+    $("#setReduceMotion").value = ui.reduceMotion ? "on" : "off";
+    var pb = prefs.playback || {};
+    $("#setAutoplayNext").value = pb.autoplayNext ? "on" : "off";
+    $("#setLibView").value = prefs.libView === "list" ? "list" : "grid";
+    $("#setConnectorInfo").textContent = BRIDGE ? (hostOf(BRIDGE) + " · v" + CONNECTOR_VERSION) : "Not configured";
+    $("#setConnState").textContent = $("#connInd").textContent;
+    $("#setProfileInfo").textContent = MEDIA.active ? MEDIA.active.name : "None selected";
+    $("#setAccountInfo").textContent = MEDIA.sevtUser ? (MEDIA.sevtUser.email || "Signed in") : "Guest";
+    $("#setAboutConnector").textContent = "v" + CONNECTOR_VERSION;
+    $("#setAboutVersion").textContent = "Plexla v39 · " + (location.host || "local");
     $("#settingsModal").hidden = false;
+    setSettingsCat("general");
+  }
+  function setSettingsCat(cat) {
+    Array.prototype.forEach.call(document.querySelectorAll("#settingsCats button"), function (b) {
+      b.classList.toggle("on", b.getAttribute("data-cat") === cat);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".settings-pane"), function (p) {
+      p.classList.toggle("on", p.getAttribute("data-pane") === cat);
+    });
+    var pane = document.querySelector('.settings-pane[data-pane="' + cat + '"] .settings-nav');
+    try { document.getElementById("settingsPane").scrollTop = 0; } catch (e) {}
+  }
+  function saveUiSettings() {
+    prefs.ui = Object.assign({}, prefs.ui, { reduceMotion: $("#setReduceMotion").value === "on" });
+    prefs.playback = Object.assign({}, prefs.playback, { autoplayNext: $("#setAutoplayNext").value === "on" });
+    prefs.libView = $("#setLibView").value === "list" ? "list" : "grid";
+    document.body.classList.toggle("reduce-motion", !!prefs.ui.reduceMotion);
+    savePrefs();
   }
   function saveDiscoverySettings() {
     prefs.discovery = {
@@ -3020,7 +3334,18 @@ function clearArtCache() {
   $("#settingsSave").addEventListener("click", function () {
     saveMotionSettings();
     saveDiscoverySettings();
+    saveUiSettings();
     closeSettings();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#settingsCats button"), function (b) {
+    b.addEventListener("click", function () { setSettingsCat(b.getAttribute("data-cat")); });
+  });
+  ["setResetAssistant", "setResetAssistant2"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("click", function () {
+      try { if (window.SEVT_MAA) window.SEVT_MAA.reset("plexla"); } catch (e) {}
+      showToast("Assistant position reset", "ok");
+    });
   });
   var _cteEnabledSel = document.getElementById("cteEnabled");
   if (_cteEnabledSel) _cteEnabledSel.addEventListener("change", updateCteTouchInfo);
@@ -3824,7 +4149,8 @@ function clearArtCache() {
   // activation of another poster ends it.
   var HOVER_OPEN_MS = 3000, HOVER_CLOSE_MS = 5000;
   $("#content").addEventListener("pointerover", function (e) {
-    if (CTE.fs) return;
+    if (CTE.fs || SEL.active) return;
+    if (e.target.closest && e.target.closest(".poster-sel, .poster-play, .more, .lib-more, .poster-hover")) return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
     if (e.pointerType && e.pointerType !== "mouse") return;
@@ -3878,7 +4204,7 @@ function clearArtCache() {
 
   // ---- Touchscreen: 3 s trailer, 5 s submenu (3 s submenu when disabled) ----
   $("#content").addEventListener("pointerdown", function (e) {
-    if (CTE.fs) return;
+    if (CTE.fs || SEL.active) return;
     if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
@@ -4140,10 +4466,13 @@ function clearArtCache() {
     state.view = view; state.param = param;
     $("#sidebar").classList.remove("open");
     $$(".nav-item[data-nav]").forEach(function (n) { n.classList.toggle("active", n.getAttribute("data-nav") === view); });
+    try { renderSidebar(); } catch (e) {}
     if (view === "home") renderHome();
     else if (view === "movies") renderMovies();
     else if (view === "shows") renderShows();
     else if (view === "watchlist") renderWatchlist();
+    else if (view === "playlists") renderPlaylists();
+    else if (view === "playlist") renderPlaylistView(param);
   }
   $$(".nav-item[data-nav]").forEach(function (n) {
     n.addEventListener("click", function () { go(n.getAttribute("data-nav")); });
@@ -4206,6 +4535,7 @@ function clearArtCache() {
     if (state.view === "movies") { renderMovies(); return; }
     if (state.view === "shows") { renderShows(); return; }
     if (state.view === "watchlist") { renderWatchlist(); return; }
+    if (state.view === "playlist") { renderPlaylistView(state.param); return; }
   }
   function ctxLabel(it, a) { try { return typeof a.label === "function" ? a.label(it) : a.label; } catch (e) { return a.id; } }
   var CTX_ACTIONS = [
@@ -4221,6 +4551,11 @@ function clearArtCache() {
     { id: "cast", group: 4, types: ["movie", "show", "episode"], icon: "\u263a", silent: true, label: "Browse cast", avail: function (it) { return peopleOf(it, "Role").length > 0; }, run: function (it) { var p = peopleOf(it, "Role")[0]; openPerson(p.name, p.role, p.thumb); } },
     { id: "director", group: 4, types: ["movie", "show", "episode"], icon: "\u25ce", silent: true, label: "More from director", avail: function (it) { return peopleOf(it, "Director").length > 0; }, run: function (it) { var p = peopleOf(it, "Director")[0]; openPerson(p.name, "Director", p.thumb); } },
     { id: "watchlist", group: 3, types: ["movie", "show"], icon: "+", label: function (it) { return inWatchlist(it) ? "Remove from Watchlist" : "Add to Watchlist"; }, run: function (it) { return toggleWatchlist(it); } },
+    { id: "queue", group: 1, types: ["movie", "episode", "track"], icon: "≡", label: "Add to Queue", run: function (it) { queueItem(it, false); return Promise.resolve({ status: "ok" }); } },
+    { id: "playnext", group: 1, types: ["movie", "episode", "track"], icon: "↪", label: "Play Next", run: function (it) { queueItem(it, true); return Promise.resolve({ status: "ok" }); } },
+    { id: "pladd", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "☰", label: "Add to Playlist", run: function (it) { return new Promise(function (res) { choosePlaylist(function (id) { playlistAdd(id, [it]); res({ status: "ok" }); }); }); } },
+    { id: "plnew", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "+", label: "Create Playlist from This", run: function (it) { var nm = prompt("Playlist name", it.title || "New playlist"); if (!nm) return Promise.resolve({ status: "cancelled" }); var id = playlistCreate(nm); playlistAdd(id, [it]); return Promise.resolve({ status: "ok" }); } },
+    { id: "plremove", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "−", avail: function () { return state.view === "playlist"; }, label: "Remove from Playlist", run: function (it) { playlistRemove(state.param, it.ratingKey); return Promise.resolve({ status: "ok" }); } },
     { id: "morelike", group: 4, types: ["movie", "show"], icon: "~", silent: true, label: "More Like This", avail: function () { return discoveryOn() && discoveryCfg().moreLike; }, run: function (it) { openMoreLikeThis(it); } },
     { id: "edit", group: 5, types: ["movie", "show"], icon: "\u270e", silent: true, label: "Edit metadata\u2026", run: function (it) { openEditModal(it); } }
   ];
@@ -4335,8 +4670,197 @@ function clearArtCache() {
     var p = t.parentNode;
     if (p && !p.querySelector(".ph")) { var d = document.createElement("div"); d.className = "ph"; d.textContent = "□"; p.appendChild(d); }
   }, true);
+  // ---- Stage 03.4-R2: Media Multi-Selection System (MMS) ----
+  var SEL = { active: false, keys: new Set(), items: new Map(), seq: 0 };
+  var ITEM_MEMORY = {};
+  function rememberItem(it) { if (it && it.ratingKey) ITEM_MEMORY[String(it.ratingKey)] = it; return it; }
+  function itemByKey(key) {
+    key = String(key || "");
+    if (!key) return null;
+    if (ITEM_MEMORY[key]) return ITEM_MEMORY[key];
+    if (deckItems && deckItems[key]) return deckItems[key];
+    var pools = [state.homePool || []];
+    for (var i = 0; i < pools.length; i++) {
+      var hit = (pools[i] || []).filter(function (x) { return String(x.ratingKey) === key; })[0];
+      if (hit) return hit;
+    }
+    var wl = (prefs.watchlist || []).filter(function (x) { return String(x.ratingKey) === key; })[0];
+    if (wl) return wl;
+    for (var j = 0; j < playlists().length; j++) {
+      var pl = playlists()[j].items.filter(function (x) { return String(x.ratingKey) === key; })[0];
+      if (pl) return pl;
+    }
+    return null;
+  }
+  function selItems() { return Array.from(SEL.items.values()); }
+  function selRefreshUi() {
+    Array.prototype.forEach.call(document.querySelectorAll(".poster[data-key]"), function (el) {
+      var on = SEL.keys.has(String(el.getAttribute("data-key")));
+      var b = el.querySelector(".poster-sel");
+      el.classList.toggle("selected", on);
+      if (b) { b.classList.toggle("on", on); b.textContent = on ? "\u2713" : ""; b.setAttribute("aria-checked", on ? "true" : "false"); }
+    });
+    renderBulkBar();
+  }
+  function selToggle(it, el) {
+    if (!it) return;
+    var k = String(it.ratingKey);
+    if (SEL.keys.has(k)) { SEL.keys.delete(k); SEL.items.delete(k); }
+    else { SEL.keys.add(k); SEL.items.set(k, it); }
+    if (!SEL.keys.size) SEL.active = false; else SEL.active = true;
+    selRefreshUi();
+    if (el) el.classList.toggle("selected", SEL.keys.has(k));
+  }
+  function selClear() {
+    SEL.active = false; SEL.keys.clear(); SEL.items.clear();
+    selRefreshUi();
+  }
+  function bulkBarEl() {
+    var b = document.getElementById("bulkBar");
+    if (b) return b;
+    b = document.createElement("div");
+    b.id = "bulkBar"; b.className = "bulkbar"; b.hidden = true;
+    b.innerHTML = '<span class="bulk-count"><b id="bulkCount">0</b> selected</span>' +
+      '<div class="bulk-actions">' +
+      '<button class="btn" data-bulk="play">\u25b6 Play</button>' +
+      '<button class="btn" data-bulk="queue">Add to Queue</button>' +
+      '<button class="btn" data-bulk="watchlist">Watchlist</button>' +
+      '<button class="btn" data-bulk="playlist">Add to Playlist</button>' +
+      '<button class="btn" data-bulk="newpl">New Playlist</button>' +
+      '<button class="btn" data-bulk="watched">Mark Watched</button>' +
+      '<button class="btn" data-bulk="unwatched">Mark Unwatched</button>' +
+      '<button class="btn primary" data-bulk="clear">Deselect All</button>' +
+      '</div>';
+    document.body.appendChild(b);
+    b.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-bulk]"); if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      bulkAction(btn.getAttribute("data-bulk"));
+    });
+    return b;
+  }
+  function renderBulkBar() {
+    var b = bulkBarEl();
+    b.hidden = !SEL.active;
+    if (!SEL.active) return;
+    document.getElementById("bulkCount").textContent = String(SEL.keys.size);
+  }
+  function bulkReport(done, failed, noun) {
+    if (failed) showToast(done + " " + noun + " processed, " + failed + " could not be processed", "err");
+    else showToast(done + " " + noun + " processed", "ok");
+  }
+  function bulkAction(action) {
+    var items = selItems();
+    if (!items.length) { selClear(); return; }
+    if (action === "clear") { selClear(); return; }
+    if (action === "play") {
+      var playable = items.filter(function (it) { return it.type === "movie" || it.type === "episode"; });
+      if (!playable.length) { showToast("Selected titles do not have a playable file", "err"); return; }
+      prefs.queue = playable.slice(1).map(playlistSnap);
+      savePrefs();
+      playResolved(playable[0], { mode: "play" });
+      selClear();
+      return;
+    }
+    if (action === "queue") {
+      items.forEach(function (it) { queueItem(it, false); });
+      showToast(items.length + " added to the queue", "ok");
+      selClear();
+      return;
+    }
+    if (action === "watchlist") {
+      var add = items.some(function (it) { return !inWatchlist(it); });
+      var okN = 0, failN = 0;
+      items.forEach(function (it) {
+        var inW = inWatchlist(it);
+        if (add && !inW) { toggleWatchlist(it, true); okN++; }
+        else if (!add && inW) { toggleWatchlist(it, true); okN++; }
+        else failN++;
+      });
+      bulkReport(okN, 0, "watchlist changes");
+      selClear();
+      return;
+    }
+    if (action === "playlist" || action === "newpl") {
+      if (action === "newpl") {
+        var nm = prompt("Playlist name", "New playlist");
+        if (!nm) return;
+        var id = playlistCreate(nm);
+        var n = playlistAdd(id, items);
+        showToast(n + " added to \u201c" + nm + "\u201d", "ok");
+        selClear();
+        return;
+      }
+      choosePlaylist(function (plId) {
+        var n = playlistAdd(plId, items);
+        showToast(n + " added to the playlist", "ok");
+        selClear();
+      });
+      return;
+    }
+    if (action === "watched" || action === "unwatched") {
+      var watched = action === "watched";
+      var okc = 0, bad = 0;
+      items.forEach(function (it) {
+        try { saveMediaState(it, watched ? (it.duration || 0) : 0, watched, false); okc++; } catch (e) { bad++; }
+      });
+      setTimeout(function () { refreshAfterChange(); }, 120);
+      bulkReport(okc, bad, "items");
+      selClear();
+    }
+  }
+  function choosePlaylist(cb) {
+    var pls = playlists();
+    var w = document.createElement("div");
+    w.className = "modal";
+    w.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true"><h3>Add to playlist</h3>' +
+      '<div class="pl-choose">' + (pls.length ? pls.map(function (p) {
+        return '<button class="pl-choose-row" data-pl-id="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><span class="c">' + p.items.length + '</span></button>';
+      }).join("") : '<div class="state">No playlists yet.</div>') + '</div>' +
+      '<div class="modal-actions"><button class="btn" data-act="new">New playlist\u2026</button><button class="btn" data-act="cancel">Cancel</button></div></div>';
+    document.body.appendChild(w);
+    function close() { if (w.parentNode) w.parentNode.removeChild(w); }
+    w.addEventListener("click", function (e) { if (e.target === w) close(); });
+    w.querySelector('[data-act="cancel"]').addEventListener("click", close);
+    w.querySelector('[data-act="new"]').addEventListener("click", function () {
+      var nm = prompt("Playlist name", "New playlist");
+      if (!nm) return;
+      var id = playlistCreate(nm); close(); cb(id);
+    });
+    Array.prototype.forEach.call(w.querySelectorAll("[data-pl-id]"), function (b) {
+      b.addEventListener("click", function () { close(); cb(b.getAttribute("data-pl-id")); });
+    });
+  }
+  function playResolved(it, opts) {
+    if (!it) return;
+    if (it.Media && it.Media.length) { openPlayer(it, opts || {}); return; }
+    mdm(it.ratingKey).then(function (r) {
+      if (r.status === "ok" && r.item) openPlayer(r.item, opts || {});
+      else showToast("Could not load this title from Plex", "err");
+    });
+  }
+  function playByKey(key) {
+    var it = itemByKey(key);
+    if (!it) return;
+    if (it.type === "show" || it.type === "season") { openDetail(it.ratingKey, it.type); return; }
+    playResolved(it, { mode: it.viewOffset > 0 ? "resume" : "play" });
+  }
+
   // ---- Poster interactions (click / right-click / keyboard / more) ----
   $("#content").addEventListener("click", function (e) {
+    var selBtn = e.target.closest ? e.target.closest(".poster-sel") : null;
+    if (selBtn) {
+      e.preventDefault(); e.stopPropagation();
+      var selCard = selBtn.closest(".poster");
+      selToggle(itemByKey(selBtn.getAttribute("data-sel")), selCard);
+      return;
+    }
+    var playBtn = e.target.closest ? e.target.closest(".poster-play") : null;
+    if (playBtn) {
+      e.preventDefault(); e.stopPropagation();
+      playByKey(playBtn.getAttribute("data-play"));
+      return;
+    }
     var more = e.target.closest ? e.target.closest(".more") : null;
     if (more) {
       e.stopPropagation();
@@ -4346,6 +4870,11 @@ function clearArtCache() {
     }
     var b = e.target.closest ? e.target.closest(".poster, .deck-card, .lib-row, .ep-card, .season-card, .epi") : null;
     if (!b) return;
+    if (SEL.active) {
+      e.preventDefault(); e.stopPropagation();
+      selToggle(itemByKey(b.getAttribute("data-key")), b);
+      return;
+    }
     openDetail(b.getAttribute("data-key"), b.getAttribute("data-type"));
   });
   $("#content").addEventListener("contextmenu", function (e) {
@@ -4562,6 +5091,8 @@ function clearArtCache() {
       MEDIA.sevtUser.expiresAt = Number(out.expires_at || 0) || 0;
     }
     WEB_ASM.generation++;
+    try { setTimeout(function () { retryFailedArtwork(); }, 120); } catch (e) {}
+    try { artify(document); } catch (e) {}
   }
   function authEndpoint() {
     try { return (localStorage.getItem("plexla.auth.endpoint") || SUPABASE_URL).replace(/\/+$/, ""); } catch (e) { return SUPABASE_URL; }
@@ -5328,6 +5859,8 @@ function clearArtCache() {
   });
   window.addEventListener("online", function () { if (MEDIA.sevtUser) healthCheck(true); });
   window.addEventListener("offline", function () { setConn("warn", "Reconnecting…"); offlineBanner(true); });
+  window.addEventListener("online", function () { try { ART_RECOVERY_ROUND = 0; retryFailedArtwork(); } catch (e) {} });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { try { retryFailedArtwork(); } catch (e) {} } });
 
   function renderSidebar() {
     var nav = $("#libNav");
@@ -5341,7 +5874,12 @@ function clearArtCache() {
       wrap.className = "lib-row";
       var b = document.createElement("button");
       b.className = "lib-item" + (isPinned ? " pinned" : "");
-      b.textContent = l.title;
+      var ico = l.type === "show" ? '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14"/>'
+        : l.type === "artist" ? '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'
+        : l.type === "photo" ? '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 19"/>'
+        : '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/>';
+      b.innerHTML = '<svg class="lib-ico" viewBox="0 0 24 24" aria-hidden="true">' + ico + '</svg><span>' + esc(l.title) + '</span>';
+      b.title = l.title;
       b.setAttribute("data-key", l.key);
       b.setAttribute("data-pinned", isPinned ? "1" : "0");
       b.draggable = isPinned;
@@ -5361,6 +5899,7 @@ function clearArtCache() {
       more.setAttribute("data-key", l.key);
       more.setAttribute("aria-label", "Library options for " + l.title);
       more.addEventListener("click", function (e) { e.stopPropagation(); libMenu(l, more); });
+      if (state.view === "library" && String(state.curLib) === String(l.key)) b.classList.add("active");
       wrap.appendChild(b); wrap.appendChild(more);
       nav.appendChild(wrap);
     });
@@ -6091,6 +6630,7 @@ function clearArtCache() {
   }
 
   function boot() {
+    try { document.body.classList.toggle("reduce-motion", !!(prefs.ui && prefs.ui.reduceMotion)); } catch (e) {}
     MEDIA.sevtUser = readSevtSession();
     if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
     if (!consumeLaunch()) { showRestricted("launch"); return; }
