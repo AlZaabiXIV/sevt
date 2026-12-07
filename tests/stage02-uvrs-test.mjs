@@ -267,10 +267,18 @@ const ackStatuses = async () => {
   await sleep(1800);
   log('IVSA-01 Cross-source duplicate suppressed via dedup-suppressed', (await ackStatuses()).indexOf('dedup-suppressed') !== -1, JSON.stringify((await ackStatuses()).slice(-6)));
 
-  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-browser-ptt', command:'Show media.', norm:'show media', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  // Push-to-Talk alone (no browser execution) must execute exactly once.
+  const beforePtt = (await ackStatuses()).filter(function (x) { return x === 'executed'; }).length;
   await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-ptt', command: 'Show media.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Push-to-Talk', ts: Date.now() }) });
-  await sleep(1500);
-  log('IVSA-02 Mobile Push-to-Talk executes without dedup suppression', (await ackStatuses()).indexOf('executed') !== -1, JSON.stringify((await ackStatuses()).slice(-4)));
+  await sleep(1600);
+  const afterPtt = (await ackStatuses()).filter(function (x) { return x === 'executed'; }).length;
+  log('IVSA-02 Push-to-Talk alone executes once', afterPtt >= beforePtt + 1, 'executed ' + beforePtt + ' -> ' + afterPtt);
+
+  // Push-to-Talk must NOT duplicate a request the browser already executed.
+  await V.ev(`(function(){ window.IVSA.recentInteractions.push({ id:'exec-browser-ptt', command:'Play the movie.', norm:'play the movie', source:'vehicle', at:Date.now(), targetId:localStorage.getItem('sevt.voiceTargetId'), status:'executed' }); })()`);
+  await navInsert({ kind: 'voice', label: JSON.stringify({ v: 1, id: 'cmd-ivsa-ptt-dup', command: 'Play the movie.', deviceId: 'samsung-test-device', targetId: targetId, code: code, source: 'Push-to-Talk', ts: Date.now() }) });
+  await sleep(1600);
+  log('IVSA-02b Push-to-Talk does not duplicate a browser execution', (await ackStatuses()).indexOf('dedup-suppressed') !== -1, JSON.stringify((await ackStatuses()).slice(-4)));
 
   const ivsaDiag = JSON.parse(await V.ev(`document.getElementById('uvrsDiag').textContent`));
   log('IVSA-03 Diagnostics expose IVSA state & interaction count', !!(ivsaDiag && ivsaDiag.ivsa && ivsaDiag.ivsa.activeSource), JSON.stringify(ivsaDiag.ivsa));

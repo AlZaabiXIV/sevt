@@ -105,5 +105,37 @@ t("CTE-U15 empty results are handled without throwing", () => {
   assert.strictEqual(TM.pickTmdbVideo(null, null), null);
 });
 
+
+// --- Direct YouTube Data API scoring -------------------------------------
+t("CTE-U16 official trailer on an official channel scores high", () => {
+  const sc = TM.ytScore({ title: "Dune: Part Two | Official Trailer", channel: "Warner Bros. Pictures", durationSec: 180 }, "Dune: Part Two", 2024, false, null);
+  assert.ok(sc >= 90, "score " + sc);
+});
+
+t("CTE-U17 reaction/clip titles are rejected", () => {
+  assert.strictEqual(TM.ytScore({ title: "Dune Part Two Trailer Reaction", channel: "FanGuy", durationSec: 600 }, "Dune: Part Two", 2024, false, null), 0);
+  assert.strictEqual(TM.ytScore({ title: "Dune Part Two Movie Clip", channel: "Movies", durationSec: 120 }, "Dune: Part Two", 2024, false, null), 0);
+});
+
+t("CTE-U18 unrelated title sharing a word is rejected", () => {
+  assert.strictEqual(TM.ytScore({ title: "Dune Drifter Official Trailer", channel: "Indie Films", durationSec: 120 }, "Dune: Part Two", 2024, false, null), 0);
+});
+
+t("CTE-U19 very short videos are rejected", () => {
+  assert.strictEqual(TM.ytScore({ title: "Dune Part Two Official Trailer", channel: "Warner Bros.", durationSec: 12 }, "Dune: Part Two", 2024, false, null), 0);
+});
+
+t("CTE-U20 season match adds weight for television", () => {
+  const s1 = TM.ytScore({ title: "Severance Season 2 Official Trailer", channel: "Apple TV", durationSec: 150 }, "Severance", 2025, true, 2);
+  const s2 = TM.ytScore({ title: "Severance Season 1 Official Trailer", channel: "Apple TV", durationSec: 150 }, "Severance", 2025, true, 2);
+  assert.ok(s1 > s2, s1 + " vs " + s2);
+});
+
+t("CTE-U21 ISO-8601 durations parse correctly", () => {
+  assert.strictEqual(TM.isoDurationSec("PT2M30S"), 150);
+  assert.strictEqual(TM.isoDurationSec("PT1H2M3S"), 3723);
+  assert.strictEqual(TM.isoDurationSec("junk"), 0);
+});
+
 console.log("SUMMARY " + (pass + fail) + " checks, " + fail + " FAIL");
 process.exit(fail ? 1 : 0);

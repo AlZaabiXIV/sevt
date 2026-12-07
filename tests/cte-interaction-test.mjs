@@ -38,7 +38,10 @@ const server = http.createServer((req, res) => {
   if (p === '/plex/trailer') {
     const q = new URL(req.url, 'http://x').searchParams;
     const key = q.get('key');
-    if (key === '101' || key === '103' || key === '105') {
+    if (key === '105') {
+      return json(res, { status: 'ok', kind: 'youtube', videoId: 'aqz-KE-bpKQ', title: 'Official Trailer', year: 2021, source: 'youtube', mediaTitle: 'Third Film' });
+    }
+    if (key === '101' || key === '103') {
       return json(res, { status: 'ok', kind: 'plex-mp4', url: '/plex/stream/tok-' + key, title: 'Official Trailer', year: 2021, source: 'plex-extras' });
     }
     return json(res, { status: 'none', reason: 'no-official-trailer' });
@@ -322,6 +325,34 @@ async function main() {
     if (w === 1920 && h === 1140) await shot('s03-cte-ads-1920x1140');
   }
   await ev(`window.__cte.dismiss()`);
+
+  // ---- YouTube-hosted trailer path ----
+  await ev(`window.__cte.dismiss()`); await sleep(300);
+  await ev(`(function(){var c=document.querySelectorAll('${cardSel}')[4]; window.__cte.activate(c);})()`);
+  await sleep(7200);
+  const yt = await ev(`(function(){
+    var host=document.getElementById('cteYtHost');
+    var frame=document.getElementById('cteFrame');
+    return { host: !!host,
+             hostIsIframe: !!(host && host.tagName === 'IFRAME'),
+             hostHasIframe: !!(host && host.querySelector && host.querySelector('iframe')),
+             frameVisible: !!(frame && !frame.hidden),
+             frameSrc: frame ? (frame.getAttribute('src')||'') : '',
+             state: window.__cte.state() };
+  })()`);
+  const ytOk = yt && ((yt.hostIsIframe || yt.hostHasIframe || (yt.host && yt.state && yt.state.ytReady)) || (yt.frameVisible && /youtube/.test(yt.frameSrc)));
+  log('CTE-24 YouTube trailer mounts a player or fallback embed', !!ytOk, JSON.stringify(yt).slice(0, 220));
+  const closedHover = await ev(`(function(){var b=document.getElementById('cteBubble');var c=document.getElementById('cteClose');return {mode:b.getAttribute('data-mode'),close:getComputedStyle(c).display};})()`);
+  log('CTE-25 desktop hover hides the redundant Close control', closedHover.mode === 'hover' && closedHover.close === 'none', JSON.stringify(closedHover));
+  await ev(`window.__cte.dismiss()`); await sleep(300);
+
+  // touch mode must expose the independent Close control
+  await touchDown(0);
+  await sleep(3600);
+  const closedTouch = await ev(`(function(){var b=document.getElementById('cteBubble');var c=document.getElementById('cteClose');return {mode:b.getAttribute('data-mode'),close:getComputedStyle(c).display};})()`);
+  log('CTE-26 touchscreen exposes an independent Close control', closedTouch.mode === 'touch' && closedTouch.close !== 'none', JSON.stringify(closedTouch));
+  await touchUp();
+  await ev(`window.__cte.dismiss()`); await sleep(300);
 
   chrome.kill(); server.close();
   console.log('SUMMARY ' + (pass + fail) + ' checks, ' + fail + ' FAIL');
