@@ -391,6 +391,17 @@ class VoiceService : Service() {
             .put("target", CompanionPrefs.targetName(this)).put("status", "Sending")
         CompanionPrefs.addActivity(this, entry)
         Thread {
+            // An interactive command must not be queued for an unavailable
+            // target. Check readiness first; if it is not ready, do not submit.
+            if (!SupabaseClient.itdmTargetReady(accessToken, targetDev)) {
+                lastAck = "target unavailable"
+                status = "Selected Target Unavailable"
+                visualState = "error"
+                DiagLog.add("BRIDGE", "Target not ready; command not submitted", "WARN")
+                updateActivity(commandId, "Target unavailable")
+                updateNotification()
+                return@Thread
+            }
             var result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
             if (result.isFailure) { if (refreshSession()) result = SupabaseClient.sendVoice(accessToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId) }
             result.onSuccess {
@@ -413,6 +424,8 @@ class VoiceService : Service() {
                     }
                 }, 900)
             }.onFailure { e ->
+                // Never leave an addressed command pending for a late reconnect.
+                try { SupabaseClient.itdmCancel(accessToken, commandId) } catch (ex: Exception) {}
                 error = e.message ?: "Delivery failed"
                 status = "Command not delivered"
                 visualState = "error"

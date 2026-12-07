@@ -151,7 +151,7 @@ object SupabaseClient {
             extra["interaction_id"] = interactionId
             extra["expires_at"] = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
                 .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-                .format(java.util.Date(System.currentTimeMillis() + 90_000))
+                .format(java.util.Date(System.currentTimeMillis() + 30_000))
         }
         return insertRow(access, userId, "voice", label, extra)
     }
@@ -191,6 +191,16 @@ object SupabaseClient {
 
     fun itdmRevoke(access: String, id: String): Boolean = try {
         val (code, text) = rpc(access, "itdm_revoke_device", JSONObject().put("p_id", id))
+        code in 200..299 && text.trim() == "true"
+    } catch (e: Exception) { false }
+
+    fun itdmTargetReady(access: String, deviceId: String): Boolean = try {
+        val (code, text) = rpc(access, "itdm_target_ready", JSONObject().put("p_device_id", deviceId))
+        code in 200..299 && text.trim() == "true"
+    } catch (e: Exception) { false }
+
+    fun itdmCancel(access: String, id: String): Boolean = try {
+        val (code, text) = rpc(access, "itdm_cancel_command", JSONObject().put("p_id", id))
         code in 200..299 && text.trim() == "true"
     } catch (e: Exception) { false }
 
