@@ -73,6 +73,7 @@ function rateLimited(fp: string): boolean {
 serve(async (req) => {
   const origin = req.headers.get("origin") || "";
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+
   if (req.method !== "POST") return json(405, { error: "method not allowed" }, origin);
   if (!SUPABASE_URL || !ANON || !SERVICE) return json(503, { error: "authentication service unavailable" }, origin);
 

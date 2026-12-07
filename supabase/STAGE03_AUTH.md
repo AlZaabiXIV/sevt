@@ -35,25 +35,35 @@ retrievable directly from the REST endpoint.
      legacy RPC when the function is not deployed (so nobody is locked out).
    - Android: `SupabaseClient.signInWithIdentifier()` does the same.
 
-## Required deployment order (owner action)
+## Deployment status (Stage 03.1)
 
-Run these **on the Supabase project** (`hambdrilihbarknynxic`) from the Main PC:
+**Deployed and verified on project `hambdrilihbarknynxic`.**
 
-1. Deploy the function:
-   ```
-   supabase functions deploy auth-identifier --no-verify-jwt
-   ```
-   (`--no-verify-jwt` is required because the caller has no session yet.)
-2. Deploy the updated website so clients prefer the function.
-3. Apply the migration:
-   ```
-   supabase db push
-   ```
-   or paste `0005_auth_identifier_hardening.sql` into the SQL editor.
-4. Verify:
-   - Sign in with a username still works.
-   - `curl -X POST .../rest/v1/rpc/email_for_username` with only the anon key
-     returns `permission denied for function`.
+1. `auth-identifier` deployed with `--no-verify-jwt` on 2026-12-07.
+2. Migrations applied in order: `0005`, `0006`, `0007`, `0008`, `0009`.
+3. Live verification (`tests/auth-deployed-backend-test.mjs`, 8/8):
+   - Endpoint reachable; unknown email and username both return an identical
+     generic 401; malformed requests return a generic 400.
+   - CORS preflight allows `https://alzaabixiv.github.io` only.
+   - Rate limiting engages at 10 attempts / 5 minutes.
+   - `email_for_username`, `username_for_email` and `username_available` return
+     `42501 permission denied` for the anon role.
+
+### Two findings corrected during deployment
+
+- **`revoke ... from anon` was insufficient.** PostgreSQL grants `EXECUTE` to
+  `PUBLIC` by default, so the anon role inherited it. Migration `0006` revokes
+  the `PUBLIC` grant. Without this the legacy functions remained callable
+  (verified live: HTTP 200).
+- **New `sb_secret_` API keys.** This project issues the new key format, and the
+  backend role had no `SELECT` on `public.profiles`, so username resolution
+  failed with `42501 permission denied for table profiles` while email login
+  worked. Migration `0008` grants `SELECT` on `profiles` to `service_role` only.
+
+### Still required from the owner
+
+*None for authentication.* The controlled verification account created for
+end-to-end testing was removed by migration `0009`.
 
 ## Rollback
 
