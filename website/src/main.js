@@ -298,12 +298,14 @@
     VOICE_MOBILE.at = Date.now();
     VOICE_MOBILE.deviceId = String(p.deviceId);
 
-    // IVSA: check if this utterance was already executed by the direct vehicle/browser microphone
+    // IVSA: Push-to-Talk is a deliberate user action, but if the paired browser
+    // already executed the same request moments ago it must not run twice.
+    // Same-source repeats (mobile wake → mobile PTT) are never suppressed.
     var isPtt = p.source === "Push-to-Talk";
-    var dup = isPtt ? null : ivsaCheckDuplicate(command, "mobile", VOICE_TARGET_ID);
+    var dup = ivsaCheckDuplicate(command, isPtt ? "mobile-ptt" : "mobile", VOICE_TARGET_ID);
     if (dup) {
       console.log("[IVSA] Suppressing duplicate mobile command:", command, "already executed by:", dup.source);
-      ivsaLog("command-duplicate-suppressed", { source: "mobile", command: command, owner: dup.source });
+      ivsaLog("command-duplicate-suppressed", { source: isPtt ? "mobile-ptt" : "mobile", command: command, owner: dup.source });
       uvrsAck(cid, "dedup-suppressed", p.deviceId);
       uvrsRefreshSettings();
       return;
@@ -1576,13 +1578,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=36";
+    location.href = url || "apps/plexla.html?v=37";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=36", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=37", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2088,7 +2090,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=36&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=37&sini=1"; }, 260);
     return true;
   }
 
@@ -2202,13 +2204,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.0 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.1 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.0_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.1_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -2714,7 +2716,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=36", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=37", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
