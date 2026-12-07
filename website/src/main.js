@@ -5518,7 +5518,12 @@
     var c1 = $("#authCancel"); if (c1) c1.addEventListener("click", closeAuth);
     var c2 = $("#authCancel2"); if (c2) c2.addEventListener("click", closeAuth);
     var c3 = $("#authCancel3"); if (c3) c3.addEventListener("click", closeAuth);
-    var si = $("#authSignin"); if (si) si.addEventListener("submit", function (e) { e.preventDefault(); doSignin(); });
+    var si = $("#authSignin");
+    if (si) si.addEventListener("submit", function (e) {
+      e.preventDefault();
+      try { doSignin(); }
+      catch (err) { try { setAuthError("#authErr", "Unable to sign in right now. Please try again."); authUiSetBusy(false); AUTH_STATE.busy = false; } catch (err2) {} }
+    });
     var su = $("#authSignup"); if (su) su.addEventListener("submit", function (e) { e.preventDefault(); doSignup(); });
     var ts = $("#toSignup"); if (ts) ts.addEventListener("click", function (e) { e.preventDefault(); openAuth("signup"); });
     var ti = $("#toSignin"); if (ti) ti.addEventListener("click", function (e) { e.preventDefault(); openAuth("signin"); });
@@ -5573,65 +5578,102 @@
   function setAuthError(sel, msg) { var e = $(sel); if (e) e.textContent = msg; }
   // Secure identifier sign-in. Prefers the auth-identifier Edge Function, which
   // resolves a username to an email inside Supabase and never returns the
-  // address. If that function is not deployed yet, it falls back to the legacy
-  // RPC so the owner is never locked out during the rolling deployment.
+  // address. Falls back to the legacy flow only when the function is
+  // unavailable, so no user is locked out during a rolling deployment.
+  var AUTH_STATE = { busy: false };
+
+  function authUiSetBusy(on) {
+    var f = document.getElementById("siIdent"), p = document.getElementById("siPass"), b = document.getElementById("siGo");
+    if (f) f.disabled = !!on;
+    if (p) p.disabled = !!on;
+    if (b) { b.disabled = !!on; b.textContent = on ? "Signing in…" : "Sign in"; }
+  }
+
   function sevtSecureSignin(ident, pass) {
-    var base = (cloudEndpoint() || "").replace(/\/+$/, "");
-    if (!base || !/^https:\/\//.test(base)) return Promise.resolve({ ok: false, reason: "unavailable" });
+    var base = String(SUPABASE_URL || "").replace(/\/+$/, "");
+    if (!base || !/^https?:\/\//.test(base)) return Promise.resolve({ ok: false, reason: "unavailable" });
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 12000);
     return fetch(base + "/functions/v1/auth-identifier", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "apikey": cloudKey(), "Authorization": "Bearer " + cloudKey() },
-      body: JSON.stringify({ identifier: ident, password: pass })
+      headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON, "Authorization": "Bearer " + SUPABASE_ANON },
+      body: JSON.stringify({ identifier: ident, password: pass }),
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
+      clearTimeout(timer);
       if (r.status === 404 || r.status === 501) return { ok: false, reason: "not-deployed" };
       if (r.status === 429) return { ok: false, reason: "rate-limited" };
       if (r.status === 401 || r.status === 400) return { ok: false, reason: "invalid" };
       if (!r.ok) return { ok: false, reason: "unavailable" };
-      return r.json().then(function (j) { return { ok: true, session: j }; });
-    }).catch(function () { return { ok: false, reason: "unavailable" }; });
+      return r.json().then(function (j) {
+        if (!j || !j.access_token) return { ok: false, reason: "unavailable" };
+        return { ok: true, session: j };
+      }, function () { return { ok: false, reason: "unavailable" }; });
+    }).catch(function (e) {
+      clearTimeout(timer);
+      return { ok: false, reason: (ctrl && e && e.name === "AbortError") ? "timeout" : "unavailable" };
+    });
   }
+
+  // Apply a session through supabase-js so its own persistence and refresh
+  // handling are used instead of hand-writing storage keys.
   function sevtApplySession(sess) {
     try {
-      var payload = {
-        access_token: sess.access_token,
-        refresh_token: sess.refresh_token,
-        token_type: sess.token_type || "bearer",
-        expires_in: sess.expires_in,
-        expires_at: Math.floor(Date.now() / 1000) + (Number(sess.expires_in) || 3600),
-        user: sess.user
-      };
-      localStorage.setItem(SB_SESSION_KEY, JSON.stringify(payload));
-      return true;
-    } catch (e) { return false; }
+      if (!sb || !sb.auth || typeof sb.auth.setSession !== "function") return Promise.resolve(false);
+      return sb.auth.setSession({ access_token: sess.access_token, refresh_token: sess.refresh_token })
+        .then(function (r) { return !(r && r.error); })
+        .catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
   }
+
   function doSignin() {
-    var ident = $("#siIdent").value.trim();
-    var pass = $("#siPass").value;
+    if (AUTH_STATE.busy) return;
+    var identEl = document.getElementById("siIdent"), passEl = document.getElementById("siPass");
+    var ident = (identEl && identEl.value ? identEl.value : "").trim();
+    var pass = passEl && passEl.value ? passEl.value : "";
     if (!ident || !pass) { setAuthError("#authErr", "Enter your email/username and password."); return; }
     if (!sb) { setAuthError("#authErr", "Accounts unavailable."); return; }
+
+    AUTH_STATE.busy = true;
+    setAuthError("#authErr", "");
+    authUiSetBusy(true);
+
+    function done() { AUTH_STATE.busy = false; authUiSetBusy(false); }
+    function ok() {
+      done();
+      closeAuth();
+      toast("Signed in");
+      setTimeout(function () { location.reload(); }, 350);
+    }
+    function fail(msg) { done(); setAuthError("#authErr", msg); }
+
+    // Email identifiers can always use Supabase Auth directly. Username
+    // identifiers require the secure backend; the legacy lookup RPC is revoked
+    // by migration 0006, so a username attempt without the function must report
+    // an honest "service unavailable" rather than "wrong password".
+    function legacy() {
+      if (ident.indexOf("@") === -1) {
+        fail("Authentication service unavailable. Please try again in a moment.");
+        return Promise.resolve();
+      }
+      return sb.auth.signInWithPassword({ email: ident, password: pass }).then(function (r) {
+        if (r.error) { fail("Invalid username or password. Please try again."); return; }
+        ok();
+      }).catch(function () { fail("Unable to sign in right now. Please try again."); });
+    }
+
     sevtSecureSignin(ident, pass).then(function (res) {
       if (res.ok) {
-        sevtApplySession(res.session);
-        closeAuth();
-        toast("Signed in");
-        setTimeout(function () { location.reload(); }, 400);
-        return;
-      }
-      if (res.reason === "invalid") { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
-      if (res.reason === "rate-limited") { setAuthError("#authErr", "Too many attempts. Please wait and try again."); return; }
-      // Legacy fallback (pre-deployment). Behaviour is unchanged for now.
-      var p;
-      if (ident.indexOf("@") !== -1) p = Promise.resolve(ident);
-      else p = sb.rpc("email_for_username", { uname: ident }).then(function (r) { return r.data; });
-      p.then(function (email) {
-        if (!email) { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
-        return sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
-          if (r.error) { setAuthError("#authErr", "Invalid username or password. Please try again."); return; }
-          closeAuth();
-          toast("Signed in");
+        return sevtApplySession(res.session).then(function (applied) {
+          if (!applied) return legacy();
+          ok();
         });
-      }).catch(function (e) { setAuthError("#authErr", (e && e.message) || "Sign in failed."); });
-    });
+      }
+      if (res.reason === "invalid") { fail("Invalid username or password. Please try again."); return; }
+      if (res.reason === "rate-limited") { fail("Too many attempts. Please wait a minute and try again."); return; }
+      if (res.reason === "timeout") { fail("Authentication timed out. Check your connection and try again."); return; }
+      return legacy();
+    }).catch(function () { return legacy(); });
   }
   function doSignup() {
     var email = $("#suEmail").value.trim();
