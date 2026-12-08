@@ -12,8 +12,8 @@
   "apkFile": "SEVT_AI_Voice_Companion_1.3.7_release.apk",
   "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.7_release.apk",
   "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
-  "apkBytes": 38725890,
-  "apkSize": 38725890,
+  "apkBytes": 38725894,
+  "apkSize": 38725894,
   "sha256": "4320c80addfb679ae1dc0648dfd992330ac8ff88f0bc6c2c62dcb1143d9e5b26",
   "upgradeNote": "In place over 1.3.6 with the same signing certificate. Verified on an Android 17 emulator: versionCode 10 → 11 without uninstalling and without data loss.",
   "releaseNotes": [
