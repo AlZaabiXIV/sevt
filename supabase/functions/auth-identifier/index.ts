@@ -25,11 +25,24 @@ const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SEVT_ORIGIN = (Deno.env.get("SEVT_ORIGIN") || "https://alzaabixiv.github.io").replace(/\/+$/, "");
 
-// Bounded in-memory rate limiting per client fingerprint. This is a first line
-// of defence; the database also records attempts so limits survive restarts.
+// Rate limiting per client fingerprint. Attempts are counted atomically in the
+// database (public.auth_rate_hit) because module memory does not survive isolate
+// recycling; the in-memory map is only a fallback when that RPC is unreachable.
 const RATE_WINDOW_MS = 5 * 60 * 1000;
 const RATE_MAX = 10;
 const attempts = new Map<string, { at: number; n: number }>();
+let admin: any = null;
+
+async function rateLimitedDurable(fp: string): Promise<boolean> {
+  try {
+    if (!admin) admin = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await admin.rpc("auth_rate_hit", { p_fp: fp, p_window_ms: RATE_WINDOW_MS, p_max: RATE_MAX });
+    if (error) throw new Error(error.message);
+    return data === true;
+  } catch {
+    return rateLimited(fp);
+  }
+}
 
 function cors(origin: string): Record<string, string> {
   const ok = origin === SEVT_ORIGIN || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
@@ -78,7 +91,7 @@ serve(async (req) => {
   if (!SUPABASE_URL || !ANON || !SERVICE) return json(503, { error: "authentication service unavailable" }, origin);
 
   const fp = fingerprint(req);
-  if (rateLimited(fp)) return json(429, { error: "Too many attempts. Please wait and try again." }, origin);
+  if (await rateLimitedDurable(fp)) return json(429, { error: "Too many attempts. Please wait and try again." }, origin);
 
   let body: { identifier?: string; password?: string } = {};
   try {

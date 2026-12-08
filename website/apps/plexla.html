@@ -146,11 +146,11 @@ body.sidebar-collapsed .topbar-brand{display:block}
 .ep .dur{color:var(--muted);font-size:.82rem;margin-left:auto;flex:none}
 
 /* Player */
-.player{position:fixed;inset:0;background:#000;z-index:60;display:flex;flex-direction:column}
+.player{position:fixed;inset:0;background:#000;z-index:120;display:flex;flex-direction:column}
+.player[hidden]{display:none}
 .player-top{display:flex;align-items:center;gap:14px;padding:12px 18px;background:linear-gradient(180deg,rgba(0,0,0,.9),transparent)}
 .player-top .back-btn{position:static}
 .player-top .ptitle{font-weight:600;font-size:1rem}
-.player{position:relative}
 .pl-spacer{flex:1}
 .pl-seek{flex:none;min-width:52px;min-height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.28);
   background:rgba(10,12,15,.72);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer;
@@ -3556,6 +3556,11 @@ function clearArtCache() {
 
   function clearLoading() { var st = $("#cteStatus"); if (st) { st.hidden = true; } }
   function cteShowLoading(card) {
+    // The window is owned from the first frame of discovery. Callers bump
+    // CTE.seq before opening, which already invalidates any dismissal that is
+    // still animating out.
+    CTE.open = true;
+    CTE.key = card && card.getAttribute ? card.getAttribute("data-key") : CTE.key;
     clearLoading();
     cteApplyPlacement(card);
     var st = $("#cteStatus");
@@ -3580,6 +3585,7 @@ function clearArtCache() {
     opts = opts || {};
     if (CTE.fs) { try { cteRestore(); } catch (e) {} }
     CTE.seq++;
+    var dismissSeq = CTE.seq;
     umssCancelAll(); pssReset();
     clearTimeout(CTE.hoverTimer); CTE.hoverTimer = null;
     clearTimeout(CTE.hoverDismissTimer); CTE.hoverDismissTimer = null;
@@ -3598,6 +3604,8 @@ function clearArtCache() {
     CTE.open = false;
     cteDestroyYt();
     var finish = function () {
+      // A newer open (or another dismissal) supersedes this one entirely.
+      if (dismissSeq !== CTE.seq) return;
       try { v.pause(); v.removeAttribute("src"); v.load(); v.hidden = true; } catch (e) {}
       try { f.removeAttribute("src"); f.hidden = true; } catch (e) {}
       var bubble = $("#cteBubble"); if (bubble) bubble.classList.remove("open");

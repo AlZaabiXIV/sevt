@@ -69,3 +69,7 @@ android-companion/signing.properties
 
 # Headless browser profiles used by regression suites
 .vs*/
+
+# Local regression artifacts
+tests/.rgps-last.json
+.v171p/

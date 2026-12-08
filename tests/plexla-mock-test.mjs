@@ -14,7 +14,7 @@ const movies={MediaContainer:{Metadata:[movie(101,'Movie One',2021,{viewOffset:6
 const shows={MediaContainer:{Metadata:[show(201,'Series Alpha',2020),show(202,'Series Beta With A Long Name',2022)]}};
 const episodes={MediaContainer:{Metadata:[{ratingKey:601,type:'episode',title:'Episode One',index:1,parentIndex:1,grandparentTitle:'Series Alpha',grandparentThumb:'',duration:2700000,summary:'',thumb:'',viewOffset:0,addedAt:Date.now()-10,librarySectionID:2,Media:[{videoResolution:'1080'}]},{ratingKey:602,type:'episode',title:'Episode Two',index:2,parentIndex:1,grandparentTitle:'Series Alpha',grandparentThumb:'',duration:2700000,summary:'',thumb:'',viewOffset:0,addedAt:Date.now()-20,librarySectionID:2,Media:[{videoResolution:'1080'}]}]}};
 const server=http.createServer((req,res)=>{res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Content-Type','application/json');const p=req.url.split('?')[0];const q=req.url.split('?')[1]||'';let b=null;
-  if(p==='/plex/library/sections')b=sections; else if(p==='/plex/library/onDeck')b=onDeck;
+  if(p==='/health')b={ok:true,upstream:'online',version:'2.2.4'}; else if(p==='/plex/library/sections')b=sections; else if(p==='/plex/library/onDeck')b=onDeck;
   else if(p==='/plex/library/sections/1/all'||p==='/plex/library/sections/3/all'||p==='/plex/library/sections/4/all')b=movies;
   else if(p==='/plex/library/sections/2/all')b=(q.indexOf('type=4')>-1?episodes:shows);
   else if(p==='/plex/hubs/search')b={MediaContainer:{Hub:[{type:'movie',Metadata:[movie(101,'Movie One',2021),movie(103,'Another Film',2023)]}]}};
@@ -43,8 +43,10 @@ async function main(){
 
   async function fresh(bridge, prefs){
     await nav(PLEX); await sleep(800);
-    await ev(`localStorage.clear(); localStorage.setItem('plexla.bridge','${bridge}'); ${prefs||''}`);
-    await nav(PLEX); await sleep(2200);
+    await ev(`localStorage.clear(); localStorage.setItem('plexla.bridge','${bridge}'); localStorage.setItem('plexla.connector.dev','${bridge}');
+      localStorage.setItem('sb-hambdrilihbarknynxic-auth-token', JSON.stringify({access_token:'mock',refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'mock-user',email:'mock@example.invalid'}}));
+      sessionStorage.setItem('plexla.session', JSON.stringify({uid:'mock-user',at:Date.now()})); ${prefs||''}`);
+    await nav(PLEX); await sleep(6000);
   }
 
   // success

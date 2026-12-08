@@ -1,7 +1,7 @@
 {
   "project": "SEVT / Plexla",
   "generated": "2026-12-08",
-  "baseline": "stage03.5-complete (287848a)",
+  "baseline": "stage03.7-baseline (10bc21f)",
   "requirements": [
     {
       "id": "SEVT-AUTH-001",
@@ -465,21 +465,21 @@
     },
     {
       "id": "AND-IAUS-001",
-      "stage": "03.4-R2",
+      "stage": "03.7",
       "requirement": "Global update check, APK reuse, results",
       "ownerApproved": true,
-      "status": "Implemented, physical pending",
-      "evidence": "IAUS 25/25",
-      "blocker": "Samsung install",
+      "status": "Implemented; physical pending",
+      "evidence": "Unattended flag restored; emulator 1.3.6→1.3.7",
+      "blocker": "Samsung silent-update behaviour",
       "priority": "Critical"
     },
     {
       "id": "AND-REL-001",
-      "stage": "03.6",
-      "requirement": "v1.3.6 contains UDCS and Android UAIH",
+      "stage": "03.7",
+      "requirement": "Android release contains UDCS, UAIH, DPS and updater corrections",
       "ownerApproved": true,
-      "status": "Built and signed; physical installation pending",
-      "evidence": "versionCode 10; SHA-256 bd98be3d…; cert 3d853599…",
+      "status": "Built, signed, upgraded on emulator; physical pending",
+      "evidence": "v1.3.7 code 11; SHA-256 4320c80a…; cert 3d853599…",
       "blocker": "Samsung in-place install and microphone test",
       "priority": "High"
     },
@@ -631,6 +631,126 @@
       "status": "In progress",
       "evidence": "R6 ZIP + APK 1.3.6",
       "blocker": "Full regression + PDF",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-AVRC-001",
+      "stage": "03.7",
+      "requirement": "Behavioural AVRC harness with controlled Plex and real media",
+      "ownerApproved": true,
+      "status": "Implemented and in use",
+      "evidence": "HLS fixture + stub connector; 29 behavioural checks",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-MPS-001",
+      "stage": "03.7",
+      "requirement": "Visible movie playback with controls and teardown",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "19/19: fixed overlay in viewport, frames decoded, pause/stop, no orphan audio",
+      "blocker": "Owner acceptance on Tesla",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-MPS-002",
+      "stage": "03.7",
+      "requirement": "TV episode playback through the same player",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "MPS-19 episode at 1440x900 and 480x270 video",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-CTE-004",
+      "stage": "03.7",
+      "requirement": "No trailer opening flicker",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "10/10 temporal sampling, fast and slow provider",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "AND-DPS-001",
+      "stage": "03.7",
+      "requirement": "Presence timestamps parsed as UTC on Android",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "DPS-06 measured 14401 s mis-age before fix",
+      "blocker": "Physical Samsung confirmation",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-DPS-002",
+      "stage": "03.7",
+      "requirement": "Automatic device presence refresh without manual action",
+      "ownerApproved": true,
+      "status": "Implemented",
+      "evidence": "15 s foreground ticker + onResume",
+      "blocker": "Physical confirmation",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-DPS-003",
+      "stage": "03.7",
+      "requirement": "Genuine command acknowledgements only",
+      "ownerApproved": true,
+      "status": "Implemented",
+      "evidence": "Sent → ack → executed/target-offline; no insert-based Delivered",
+      "blocker": "Physical confirmation",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-DPS-001",
+      "stage": "03.7",
+      "requirement": "Live presence integration including real expiry window",
+      "ownerApproved": true,
+      "status": "Demonstrated",
+      "evidence": "12/12 live RPC with 95 s expiry observation",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-IAUS-002",
+      "stage": "03.7",
+      "requirement": "Restore unattended self-update where Android permits",
+      "ownerApproved": true,
+      "status": "Implemented; platform-dependent",
+      "evidence": "USER_ACTION_NOT_REQUIRED restored; regression traced to v1.3.5 rewrite",
+      "blocker": "OEM policy may still require confirmation",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-PMRS-001",
+      "stage": "03.7",
+      "requirement": "Plex migration and restoration system",
+      "ownerApproved": true,
+      "status": "Blocked",
+      "evidence": "Historical import audit only",
+      "blocker": "No Plex account or Media PC access",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-MAS-002",
+      "stage": "03.7",
+      "requirement": "MAS storage monitoring, recovery and availability filters",
+      "ownerApproved": true,
+      "status": "Partially implemented",
+      "evidence": "R6 async version-aware availability",
+      "blocker": "No storage to monitor; no library index for filters",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-REL-037",
+      "stage": "03.7",
+      "requirement": "Stage 03.7 release artifacts and report",
+      "ownerApproved": true,
+      "status": "In progress",
+      "evidence": "APK 1.3.7, website v79, Plexla v43",
+      "blocker": "Full regression and PDF",
       "priority": "Critical"
     }
   ]

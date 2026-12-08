@@ -413,17 +413,42 @@ class VoiceService : Service() {
             var result = SupabaseClient.sendVoice(liveToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
             if (result.isFailure && refreshSession()) result = SupabaseClient.sendVoice(authToken(), userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
             result.onSuccess {
-                status = "Command delivered"
-                lastAck = "delivered"
+                // A successful insert is submission, not delivery. The target
+                // reports what actually happened; until then the state stays
+                // honest and no execution is claimed.
+                status = "Sent to target — awaiting confirmation"
+                lastAck = "sent"
                 visualState = "success"
-                DiagLog.add("BRIDGE", "Command delivered to target")
-                updateActivity(commandId, "Delivered")
-                Thread.sleep(1200)
-                val ack = SupabaseClient.latestAck(authToken(), userId, commandId)
+                DiagLog.add("BRIDGE", "Command submitted; awaiting target acknowledgement")
+                updateActivity(commandId, "Sent")
+                updateNotification()
+                var ack: String? = null
+                val deadline = System.currentTimeMillis() + 12000
+                var targetLost = false
+                while (ack == null && System.currentTimeMillis() < deadline && !targetLost) {
+                    Thread.sleep(1000)
+                    ack = SupabaseClient.latestAck(authToken(), userId, commandId)
+                    if (ack == null) {
+                        val stillReady = try { SupabaseClient.itdmTargetReady(authToken(), targetDev) } catch (ex: Exception) { true }
+                        if (!stillReady) targetLost = true
+                    }
+                }
                 if (ack != null) {
-                    lastAck = ack; status = "Command $ack"
-                    updateActivity(commandId, ack.replaceFirstChar { it.titlecase(Locale.US) })
+                    lastAck = ack
+                    status = "Command " + ack
+                    updateActivity(commandId, ack.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() })
                     DiagLog.add("ACK", "Target acknowledgement: $ack")
+                } else if (targetLost) {
+                    status = "Target went offline — not executed"
+                    lastAck = "target-offline"
+                    visualState = "error"
+                    updateActivity(commandId, "Target offline")
+                    DiagLog.add("ACK", "No acknowledgement; target left the ready state", "WARN")
+                } else {
+                    status = "Awaiting target confirmation"
+                    lastAck = "awaiting"
+                    updateActivity(commandId, "Awaiting target")
+                    DiagLog.add("ACK", "No acknowledgement within 12 s", "WARN")
                 }
                 if (continuous && !pttActive) main.postDelayed({
                     if (running && continuous && !pttActive) {

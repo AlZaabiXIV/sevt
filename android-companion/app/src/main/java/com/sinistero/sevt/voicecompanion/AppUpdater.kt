@@ -330,6 +330,19 @@ object AppUpdater {
             } catch (e: Exception) {}
 
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            // Restored with evidence: Stage 02.2 requested an unattended
+            // self-update here. The v1.3.5 updater rewrite dropped this flag,
+            // which is why Android began asking "Update this app?" again.
+            // Android still enforces its own policy: if the device, the OEM or
+            // the unknown-sources setting forbids a silent replacement, the
+            // session reports STATUS_PENDING_USER_ACTION and the owner sees the
+            // legitimate system confirmation.
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED) } catch (e: Exception) {
+                    DiagLog.add("UPDATE", "Unattended install flag refused: ${e.message}", "WARN")
+                }
+            }
+            try { params.setAppPackageName(ctx.packageName) } catch (e: Exception) {}
             val sessionId = pi.createSession(params)
             val session = pi.openSession(sessionId)
             val out = session.openWrite("sevt_update", 0, apkFile.length())

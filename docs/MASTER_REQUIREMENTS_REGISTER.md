@@ -1,6 +1,6 @@
 # Master Requirements Register
 
-Generated 2026-12-08. Baseline `stage03.5-complete (287848a)`; Stage 03.6 work is local until deployed.
+Generated 2026-12-08. Baseline `stage03.7-baseline (10bc21f)`; Stage 03.7 work is local until deployed.
 
 | ID | Stage | Requirement | Status | Evidence / Blocker |
 |---|---|---|---|---|
@@ -50,8 +50,8 @@ Generated 2026-12-08. Baseline `stage03.5-complete (287848a)`; Stage 03.6 work i
 | PLEX-MU-001 | 03.5 | Multi-user / My Plex personal server | Deferred foundation | Architecture only |
 | PLEX-BAK-001 | 03.5 | Backup and Restore versioned schema | Deferred foundation | Design only |
 | PLEX-MS-001 | 03.5 | Multi-server identity foundation | Deferred foundation | Design only |
-| AND-IAUS-001 | 03.4-R2 | Global update check, APK reuse, results | Implemented, physical pending | IAUS 25/25 / Blocker: Samsung install |
-| AND-REL-001 | 03.6 | v1.3.6 contains UDCS and Android UAIH | Built and signed; physical installation pending | versionCode 10; SHA-256 bd98be3d…; cert 3d853599… / Blocker: Samsung in-place install and microphone test |
+| AND-IAUS-001 | 03.7 | Global update check, APK reuse, results | Implemented; physical pending | Unattended flag restored; emulator 1.3.6→1.3.7 / Blocker: Samsung silent-update behaviour |
+| AND-REL-001 | 03.7 | Android release contains UDCS, UAIH, DPS and updater corrections | Built, signed, upgraded on emulator; physical pending | v1.3.7 code 11; SHA-256 4320c80a…; cert 3d853599… / Blocker: Samsung in-place install and microphone test |
 | CON-R4-001 | 03.4-R2 | R4 install, rollback, PowerShell | Implemented and verified | R4 12/12 |
 | CON-R5-001 | 03.5 | R5 availability endpoint | Implemented and verified | R5 12/12 / Blocker: Media PC deploy |
 | AND-UDCS-001 | 03.6 | Microphone no longer blocked by legacy pairing code | Implemented; physical pending | UDCS source gate 19/19; compileReleaseKotlin clean / Blocker: Physical Samsung verification |
@@ -67,10 +67,22 @@ Generated 2026-12-08. Baseline `stage03.5-complete (287848a)`; Stage 03.6 work i
 | CON-R6-001 | 03.6 | Connector R6 asynchronous, version-grouped MAS | Built and package-tested | R6 18/18; MAS 16/16; SHA-256 a4568f08… / Blocker: Media PC deployment |
 | CON-R6-002 | 03.6 | Permission/timeout classification and no path disclosure | Implemented and verified | PKG-R6-13/14; MAS permission cases |
 | SEVT-REL-036 | 03.6 | Stage 03.6 release artifacts and report | In progress | R6 ZIP + APK 1.3.6 / Blocker: Full regression + PDF |
+| SEVT-AVRC-001 | 03.7 | Behavioural AVRC harness with controlled Plex and real media | Implemented and in use | HLS fixture + stub connector; 29 behavioural checks |
+| SEVT-MPS-001 | 03.7 | Visible movie playback with controls and teardown | Implemented and demonstrated | 19/19: fixed overlay in viewport, frames decoded, pause/stop, no orphan audio / Blocker: Owner acceptance on Tesla |
+| SEVT-MPS-002 | 03.7 | TV episode playback through the same player | Implemented and demonstrated | MPS-19 episode at 1440x900 and 480x270 video |
+| SEVT-CTE-004 | 03.7 | No trailer opening flicker | Implemented and demonstrated | 10/10 temporal sampling, fast and slow provider |
+| AND-DPS-001 | 03.7 | Presence timestamps parsed as UTC on Android | Implemented and demonstrated | DPS-06 measured 14401 s mis-age before fix / Blocker: Physical Samsung confirmation |
+| AND-DPS-002 | 03.7 | Automatic device presence refresh without manual action | Implemented | 15 s foreground ticker + onResume / Blocker: Physical confirmation |
+| AND-DPS-003 | 03.7 | Genuine command acknowledgements only | Implemented | Sent → ack → executed/target-offline; no insert-based Delivered / Blocker: Physical confirmation |
+| SEVT-DPS-001 | 03.7 | Live presence integration including real expiry window | Demonstrated | 12/12 live RPC with 95 s expiry observation |
+| AND-IAUS-002 | 03.7 | Restore unattended self-update where Android permits | Implemented; platform-dependent | USER_ACTION_NOT_REQUIRED restored; regression traced to v1.3.5 rewrite / Blocker: OEM policy may still require confirmation |
+| PLEX-PMRS-001 | 03.7 | Plex migration and restoration system | Blocked | Historical import audit only / Blocker: No Plex account or Media PC access |
+| PLEX-MAS-002 | 03.7 | MAS storage monitoring, recovery and availability filters | Partially implemented | R6 async version-aware availability / Blocker: No storage to monitor; no library index for filters |
+| SEVT-REL-037 | 03.7 | Stage 03.7 release artifacts and report | In progress | APK 1.3.7, website v79, Plexla v43 / Blocker: Full regression and PDF |
 
 ## Supersessions
 - `PLEX-CTE-001` automatic trailer activation is superseded by `PLEX-CTE-002` manual Watch Trailer.
-- Historical regression gates pinned to v1.3.5/versionCode 9 are updated to v1.3.6/versionCode 10 because the owner requires the UDCS and UAIH corrections in the installed app.
+- Regression gates pinned to previous release numbers are updated when a release changes them, with the reason recorded here.
 
 ## Cancelled (do not revive)
 - Tesla telemetry, CAN bus, S3XY Commander integration and vehicle control.

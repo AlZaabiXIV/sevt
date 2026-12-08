@@ -63,6 +63,16 @@ class MainActivity : Activity() {
     private lateinit var headerListen: TextView
 
     private var tab = "home"
+    private var resumed = false
+    private var devicesSig = ""
+    private val presenceTicker = object : Runnable {
+        override fun run() {
+            if (resumed && SessionManager.hasSession(this@MainActivity) && CompanionPrefs.userId(this@MainActivity).isNotBlank()) {
+                itdmRefreshQuiet()
+            }
+            handler.postDelayed(this, 15000)
+        }
+    }
     private var authBusy = false
     private var pairBusy = false
     private var updateBusy = false
@@ -787,13 +797,7 @@ class MainActivity : Activity() {
         "mobile" -> "Mobile"; "tablet" -> "Tablet"; else -> "Other browser"
     }
 
-    private fun itdmOnline(lastSeen: String): Boolean {
-        return try {
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-            val d = fmt.parse(lastSeen.take(19)) ?: return false
-            System.currentTimeMillis() - d.time < 90_000
-        } catch (e: Exception) { false }
-    }
+    private fun itdmOnline(lastSeen: String): Boolean = Udcs.isRecent(lastSeen)
 
     private fun itdmDevices(): List<org.json.JSONObject> {
         return try {
@@ -818,6 +822,58 @@ class MainActivity : Activity() {
                 }
             runOnUiThread { done() }
         }.start()
+    }
+
+    private fun itdmRefreshQuiet() {
+        val uid = CompanionPrefs.userId(this)
+        if (uid.isBlank()) return
+        Thread {
+            val key = CompanionPrefs.controllerKey(this)
+            val res = SessionManager.run(this) { t ->
+                SupabaseClient.itdmList(t, key)?.let { Result.success(it) }
+                    ?: Result.failure(Exception("Device list unavailable"))
+            }
+            res.onSuccess { arr ->
+                CompanionPrefs.setDevicesJson(this, arr.toString())
+                val sig = devicesSignature(arr)
+                val changed = sig != devicesSig
+                devicesSig = sig
+                DiagLog.add("TARGET", "Presence snapshot updated (" + arr.length() + " devices)")
+                runOnUiThread {
+                    updateHeader()
+                    if (changed && (tab == "devices" || tab == "home")) renderTab()
+                }
+            }
+        }.start()
+    }
+
+    /** Identity plus authorization plus online bucket, so re-rendering only
+     *  happens when something the owner can see actually changed. */
+    private fun devicesSignature(arr: JSONArray): String {
+        val sb = StringBuilder()
+        val now = System.currentTimeMillis()
+        for (i in 0 until arr.length()) {
+            val d = arr.optJSONObject(i) ?: continue
+            val seen = Udcs.seenMillis(d.optString("last_seen_at"))
+            val online = seen > 0 && now - seen < Udcs.ONLINE_WINDOW_MS
+            sb.append(d.optString("id")).append(':')
+                .append(d.optBoolean("revoked")).append(':')
+                .append(online).append(';')
+        }
+        return sb.toString()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        handler.post(presenceTicker)
+        if (SessionManager.hasSession(this)) itdmRefreshQuiet()
+    }
+
+    override fun onPause() {
+        resumed = false
+        handler.removeCallbacks(presenceTicker)
+        super.onPause()
     }
 
     private fun buildTargetCard(): LinearLayout {

@@ -38,7 +38,11 @@ const SUITES = [
   { file: 'stage035-aihub-test.mjs', gates: ['RG-88'] },
   // Stage 03.6
   { file: 'stage036-android-udcs-test.mjs', gates: ['RG-90', 'RG-91', 'RG-92'] },
-  { file: 'stage036-backup-test.mjs', gates: ['RG-95', 'RG-96'] }
+  { file: 'stage036-backup-test.mjs', gates: ['RG-95', 'RG-96'] },
+  // Stage 03.7 — AVRC behavioural suites
+  { file: 'avrc/playback-avrc.mjs', gates: ['RG-97', 'RG-98'] },
+  { file: 'avrc/trailer-flicker-avrc.mjs', gates: ['RG-99', 'RG-100'] },
+  { file: 'dps-live-test.mjs', gates: ['RG-101', 'RG-102'], live: true, mutating: true }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

@@ -84,8 +84,30 @@ log('RG-91-07 no plaintext credential is written to preferences',
   !/apiKey/i.test(prefs) && !/aiKey/i.test(prefs), 'prefs clean');
 
 // --- Release --------------------------------------------------------------
-log('RG-92-01 Android release is 1.3.6 build 10', /APP_VERSION = "1\.3\.6"/.test(config) && /APP_BUILD = "10"/.test(config), 'Config.kt');
-log('RG-92-02 Gradle version matches', /versionCode = 10/.test(gradle) && /versionName = "1\.3\.6"/.test(gradle), 'build.gradle.kts');
+log('RG-92-01 Android release is 1.3.7 build 11', /APP_VERSION = "1\.3\.7"/.test(config) && /APP_BUILD = "11"/.test(config), 'Config.kt');
+log('RG-92-02 Gradle version matches', /versionCode = 11/.test(gradle) && /versionName = "1\.3\.7"/.test(gradle), 'build.gradle.kts');
+
+// --- Stage 03.7: DPS presence and honest acknowledgements ---
+const udcs = fs.readFileSync(path.join(SRC, 'Udcs.kt'), 'utf8');
+const updater = fs.readFileSync(path.join(SRC, 'AppUpdater.kt'), 'utf8');
+log('RG-103-01 presence timestamps are parsed as UTC instants',
+  /OffsetDateTime\.parse/.test(udcs) && /Instant\.parse/.test(udcs), 'java.time');
+log('RG-103-02 the old local-time parser is gone',
+  !/SimpleDateFormat\("yyyy-MM-dd'T'HH:mm:ss"/.test(main) && !/SimpleDateFormat\("yyyy-MM-dd'T'HH:mm:ss"/.test(udcs), 'no local parse');
+log('RG-103-03 online classification uses the shared parser',
+  /private fun itdmOnline\(lastSeen: String\): Boolean = Udcs\.isRecent\(lastSeen\)/.test(main), 'delegated');
+log('RG-103-04 the device list refreshes automatically while foregrounded',
+  /presenceTicker/.test(main) && /handler\.postDelayed\(this, 15000\)/.test(main) && /override fun onResume\(\)/.test(main), '15 s ticker');
+log('RG-103-05 a submitted command is not reported as delivered',
+  !/status = "Command delivered"/.test(voice) && /awaiting target acknowledgement/.test(voice), 'honest states');
+log('RG-103-06 the target acknowledgement drives the final state',
+  /latestAck\(authToken\(\), userId, commandId\)/.test(voice) && /Command " \+ ack/.test(voice), 'ack loop');
+log('RG-103-07 the updater requests an unattended self-update where the platform allows it',
+  /USER_ACTION_NOT_REQUIRED/.test(updater), 'SessionParams');
+log('RG-103-08 the pending-user-action path still opens the legitimate system prompt',
+  /STATUS_PENDING_USER_ACTION/.test(fs.readFileSync(path.join(SRC, 'UpdateReceiver.kt'), 'utf8')), 'system confirmation');
+log('RG-103-09 the player overlay cannot be overridden into normal flow',
+  !/\.player\{position:relative\}/.test(fs.readFileSync(path.join(ROOT, 'website', 'apps', 'plexla.html'), 'utf8')), 'plexla CSS');
 
 console.log(`SUMMARY ${pass + fail} checks, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

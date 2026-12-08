@@ -50,12 +50,37 @@ object Udcs {
         return TargetInfo(id, name, type, authorized && !revoked, online, revoked)
     }
 
-    private fun recent(iso: String): Boolean {
-        return try {
-            val t = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).parse(iso.take(19))
-            t != null && System.currentTimeMillis() - t.time < 90_000
-        } catch (e: Exception) { false }
+    const val ONLINE_WINDOW_MS = 90_000L
+
+    /**
+     * Parses the authoritative server timestamp.
+     *
+     * The backend stores timestamptz, so last_seen_at arrives as UTC
+     * ("2026-12-08T18:30:00.123456+00:00"). Parsing that text with a default
+     * SimpleDateFormat treated it as local time; in UTC+4 every device looked
+     * four hours stale, which is why the Android target card reported the
+     * browser as offline while the website showed it online.
+     */
+    fun seenMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        var s = iso.trim().replace(' ', 'T')
+        s = s.replace(Regex("([+-]\\d{2})(\\d{2})$"), "$1:$2")
+        s = s.replace(Regex("([+-]\\d{2})$"), "$1:00")
+        try { return java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() } catch (e: Exception) {}
+        try { return java.time.Instant.parse(s).toEpochMilli() } catch (e: Exception) {}
+        try {
+            return java.time.LocalDateTime.parse(s.take(19)).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+        } catch (e: Exception) {}
+        return 0L
     }
+
+    fun isRecent(iso: String, windowMs: Long = ONLINE_WINDOW_MS): Boolean {
+        val t = seenMillis(iso)
+        return t > 0 && System.currentTimeMillis() - t < windowMs
+    }
+
+    /** Devices may report a heartbeat slightly early; this is the display window. */
+    private fun recent(iso: String): Boolean = isRecent(iso)
 
     /** Recognition may run with a valid account even when no target is online. */
     fun canStartRecognition(ctx: Context): Boolean = SessionManager.hasSession(ctx)
