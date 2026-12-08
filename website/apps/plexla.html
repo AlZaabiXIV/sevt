@@ -1458,6 +1458,17 @@ function clearArtCache() {
     return isFullyWatched(it) ? '<span class="wtick" title="Watched" aria-label="Watched">\u2713</span>' : '';
   }
   var AVAIL = {};
+  var AVAIL_REASON = {
+    "metadata-unavailable": "Plex server did not return metadata for this item",
+    "no-media-versions": "Plex reports no playable versions",
+    "no-media-parts": "Plex reports no media parts",
+    "all-versions-missing": "No version's files are present on the storage the Media PC can see",
+    "no-complete-version": "No version is complete; some parts are missing",
+    "storage-timeout": "Storage did not answer in time \u2014 external drive may be asleep or disconnected",
+    "storage-unverified": "Storage could not confirm the files (permissions or unreadable source)",
+    "available-alternative-version": "Another version is complete and playable",
+    "connector-error": "The connector could not complete the check"
+  };
   function checkAvailability(it, trigger) {
     if (!it || !it.ratingKey) return Promise.resolve();
     showToast("Checking media availability…");
@@ -1465,10 +1476,14 @@ function clearArtCache() {
       if (res.status !== "ok" || !res.data) { showToast("Availability check failed: " + (res.error || res.status), "err"); return; }
       var d = res.data;
       AVAIL[String(it.ratingKey)] = d.status || "unknown";
-      if (d.status === "unavailable") showToast("Media file is not available on the Media PC storage", "err");
-      else if (d.status === "partial") showToast("Partially available: another version can be played", "warn");
-      else if (d.status === "available") showToast("Media file is available", "ok");
-      else showToast("Availability unknown: " + (d.reason || "no file information"), "warn");
+      var why = AVAIL_REASON[d.reason] || d.reason || "";
+      var c = d.counts || {};
+      if (d.status === "unavailable") showToast("Unavailable: " + why, "err");
+      else if (d.status === "partial") showToast("Partially available: " + why, "warn");
+      else if (d.status === "available") {
+        var alt = (c.completeVersions != null && c.versions != null && c.completeVersions < c.versions);
+        showToast(alt ? "Available \u2014 " + c.completeVersions + " of " + c.versions + " versions complete" : "Available", "ok");
+      } else showToast("Availability unknown: " + why, "warn");
       refreshAfterChange();
     });
   }

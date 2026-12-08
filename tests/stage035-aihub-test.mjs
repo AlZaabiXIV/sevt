@@ -26,8 +26,12 @@ const log = (id, ok, e) => { if (ok) { pass++; console.log('[PASS] ' + id + ' ::
     window.SEVT_AI_HUB_BRIDGE={invoke:function(a,d){
       window.__calls.push({a:a,d:d});
       if(a==='list') return Promise.resolve({ok:true,data:{ok:true,configs:[]}});
+      if(a==='catalog') return Promise.resolve({ok:true,data:{ok:true,providers:[]}});
       if(a==='save') return Promise.resolve({ok:true,data:{ok:true,id:'c9'}});
-      if(a==='discover') return Promise.resolve({ok:true,data:{ok:true,models:[{id:'live-model-a'},{id:'live-model-b'}]}});
+      if(a==='discover_draft') return Promise.resolve({ok:true,data:{ok:true,models:[{id:'live-model-a'},{id:'live-model-b'}]}});
+      if(a==='test_draft') return window.__failDraft
+        ? Promise.resolve({ok:false,data:{ok:false,result:{ok:false,error:'Authentication failed'}}})
+        : Promise.resolve({ok:true,data:{ok:true,result:{ok:true,latencyMs:321},balance:{ok:false,reason:'Balance unavailable through this API'}}});
       if(a==='test') return Promise.resolve({ok:true,data:{ok:true,result:{latencyMs:321}}});
       if(a==='balance') return Promise.resolve({ok:true,data:{ok:false,reason:'Balance unavailable through this API'}});
       if(a==='activate') return Promise.resolve({ok:true,data:{ok:true}});
@@ -72,7 +76,15 @@ const log = (id, ok, e) => { if (ok) { pass++; console.log('[PASS] ' + id + ' ::
   await ev(`(function(){document.getElementById('aihKey').value='sk-test-123';document.getElementById('aihSave').click();})()`);
   await sleep(900);
   const saved = await ev(`(function(){return {status:document.getElementById('aihStatus').textContent,applied:window.__applied,calls:(window.__calls||[]).map(function(c){return c.a;})};})()`);
-  log('UAIH-08 Save validates and activates the selected provider/model', /active assistant configuration/i.test(saved.status) && saved.applied && saved.applied.provider === 'openrouter', JSON.stringify({ status: saved.status, applied: saved.applied && saved.applied.provider }));
+  log('UAIH-08 Save validates and activates the selected provider/model', /saved and active/i.test(saved.status) && saved.applied && saved.applied.provider === 'openrouter', JSON.stringify({ status: saved.status, applied: saved.applied && saved.applied.provider }));
+
+  // Transactional safety: a failed test must not save or activate anything.
+  await ev(`(function(){window.__failDraft=true;window.__applied=null;var before=window.__calls.length;window.__calls=[];document.getElementById('aihKey').value='sk-bad-key';document.getElementById('aihSave').click();window.__before=before;})()`);
+  await sleep(900);
+  const failedTest = await ev(`(function(){return {status:document.getElementById('aihStatus').textContent,actions:(window.__calls||[]).map(function(c){return c.a;}),applied:!!window.__applied};})()`);
+  log('UAIH-10 a failed connection test never saves or activates the candidate',
+    /failed/i.test(failedTest.status) && failedTest.actions.indexOf('save') === -1 && failedTest.actions.indexOf('activate') === -1 && failedTest.applied === false,
+    JSON.stringify(failedTest));
 
   const leaked = await ev(`JSON.stringify(localStorage).indexOf('sk-test-123') === -1`);
   log('UAIH-09 credentials never enter browser preferences', leaked === true, 'absent');

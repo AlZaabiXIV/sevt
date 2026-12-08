@@ -1249,7 +1249,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=41"); } catch (e) { window.location.href = "apps/plexla.html?v=41"; }
+    try { launchPlexla("apps/plexla.html?v=42"); } catch (e) { window.location.href = "apps/plexla.html?v=42"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2338,13 +2338,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=41";
+    location.href = url || "apps/plexla.html?v=42";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=41", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=42", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2850,7 +2850,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=41&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=42&sini=1"; }, 260);
     return true;
   }
 
@@ -3000,13 +3000,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.5 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.6 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.5_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.6_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -3514,7 +3514,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=41", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=42", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5088,6 +5088,7 @@
       settingsNavBtn("sites", "Custom sites") +
       settingsNavBtn("display", "Display & Layout") +
       settingsNavBtn("sync", "Account sync") +
+      settingsNavBtn("backup", "Backup & Restore") +
       settingsNavBtn("about", "About") +
       '</div>' +
       '<div class="settings-content" id="settingsContent"></div>' +
@@ -5112,6 +5113,7 @@
     else if (settingsTab === "sites") renderSitesTab(d);
     else if (settingsTab === "display") renderDisplayTab(d);
     else if (settingsTab === "sync") renderSyncTab(d);
+    else if (settingsTab === "backup") renderBackupTab(d);
     else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
   }
   function renderGeneralTab(d) {
@@ -5659,8 +5661,121 @@
     } else { prompt("Copy:", text); }
   }
 
-  function renderSyncTab(d) {
-    var sd = syncDiagnostics();
+  // ---- Backup & Restore (non-secret preferences only) ----
+  var BACKUP_SCHEMA = "sevt.backup/1";
+  var BACKUP_KEYS = [
+    ["sevt.theme", "Theme"], ["sevt.timeFormat", "Time format"],
+    ["sevt.avatarSize", "Avatar size"], ["sevt.avatarShape", "Avatar shape"],
+    ["sevt.bigBubble", "Assistant response bubble"], ["sevt.speedUnit", "Speed unit"],
+    ["sevt.tempUnit", "Temperature unit"], ["sevt.mapLayer", "Map layer"],
+    ["sevt.voiceMode", "Voice mode"], ["sevt.voiceSource", "Voice source"],
+    ["sevt.ads", "Adaptive display"], ["sevt.emblem", "Emblem"],
+    ["sevt.gadgets", "Dashboard gadgets"], ["sevt.hiddenDefaults", "Hidden gadgets"],
+    ["sevt.layouts", "Device layouts"], ["sevt.linkOrder", "Library/My Sites order"],
+    ["sevt.customSites", "My Sites"], ["sevt.aiGadgetMode", "AI gadget mode"],
+    ["plexla.launch", "Plexla launch behaviour"]
+  ];
+  function backupAiMeta() {
+    try {
+      var a = JSON.parse(localStorage.getItem(LS_AI) || "{}") || {};
+      return { provider: a.provider || "", model: a.model || "", baseUrl: a.baseUrl || "" };
+    } catch (e) { return null; }
+  }
+  function buildBackup() {
+    var sections = {};
+    BACKUP_KEYS.forEach(function (k) {
+      var v = localStorage.getItem(k[0]);
+      if (v != null) sections[k[0]] = v;
+    });
+    var ai = backupAiMeta();
+    if (ai) sections["sevt.ai.meta"] = JSON.stringify(ai);
+    return {
+      schema: BACKUP_SCHEMA,
+      application: "SEVT",
+      createdAt: new Date().toISOString(),
+      device: { name: (typeof deviceName !== "undefined" ? deviceName : ""), type: (typeof deviceType !== "undefined" ? deviceType : "") },
+      sections: sections
+    };
+  }
+  function downloadBackup() {
+    var data = buildBackup();
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "sevt-backup-" + data.createdAt.slice(0, 10) + ".json";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    toast("Backup downloaded — " + Object.keys(data.sections).length + " preference sections");
+  }
+  function readBackupFile(file, onData) {
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function () {
+      var obj;
+      try { obj = JSON.parse(String(r.result || "")); } catch (e) { toast("This file is not a valid backup", "error"); return; }
+      if (!obj || obj.schema !== BACKUP_SCHEMA) { toast("Unsupported backup version: " + ((obj && obj.schema) || "unknown"), "error"); return; }
+      if (!obj.sections || typeof obj.sections !== "object") { toast("Backup contains no sections", "error"); return; }
+      onData(obj);
+    };
+    r.readAsText(file);
+  }
+  function renderBackupTab(d) {    d.innerHTML = '<div class="panel">' + sh("Backup & Restore") +
+      '<p style="color:var(--muted);font-size:.86rem">Exports your non-secret preferences: theme, formats, dashboard layout, My Sites, library ordering, assistant preferences and AI provider/model metadata. Passwords, session tokens, API keys, device secrets and Plex history are never included.</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' +
+      '<button class="btn primary" id="bkExport">Download backup</button>' +
+      '<label class="btn" style="cursor:pointer">Preview a backup<input type="file" id="bkFile" accept="application/json,.json" hidden></label>' +
+      '</div><div id="bkPreview" style="margin-top:14px"></div></div>';
+    $("#bkExport").addEventListener("click", downloadBackup);
+    $("#bkFile").addEventListener("change", function () {
+      var f = this.files && this.files[0];
+      var self = this;
+      readBackupFile(f, function (obj) { showBackupPreview(obj); self.value = ""; });
+    });
+  }
+  function showBackupPreview(obj) {
+    var host = $("#bkPreview"); if (!host) return;
+    var rows = Object.keys(obj.sections).map(function (k) {
+      var label = k === "sevt.ai.meta" ? "AI provider • model • base URL" : (BACKUP_KEYS.filter(function (x) { return x[0] === k; })[0] || [k, k])[1];
+      var current = k === "sevt.ai.meta" ? JSON.stringify(backupAiMeta()) : localStorage.getItem(k);
+      var conflict = current != null && current !== obj.sections[k];
+      return '<label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:.84rem"><input type="checkbox" data-bk="' + esc(k) + '" checked><span style="flex:1">' + esc(label) + '</span><span style="color:var(--muted);font-size:.76rem">' + (current == null ? "new" : conflict ? "will replace" : "identical") + '</span></label>';
+    }).join("");
+    host.innerHTML = '<div class="panel" style="margin-top:8px"><div style="font-weight:600;margin-bottom:6px">Preview — created ' + esc(String(obj.createdAt || "").slice(0, 19).replace("T", " ")) + '</div>' +
+      '<div style="color:var(--muted);font-size:.8rem;margin-bottom:8px">From: ' + esc((obj.device && obj.device.name) || "unknown device") + '. Nothing is applied until you confirm.</div>' +
+      rows + '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" id="bkApply">Apply selected</button><button class="btn" id="bkCancel">Cancel</button></div></div>';
+    $("#bkCancel").addEventListener("click", function () { host.innerHTML = ""; });
+    $("#bkApply").addEventListener("click", function () {
+      var chosen = Array.prototype.map.call(host.querySelectorAll("[data-bk]:checked"), function (c) { return c.getAttribute("data-bk"); });
+      if (!chosen.length) { toast("No sections selected", "error"); return; }
+      applyBackup(obj, chosen);
+    });
+  }
+  function applyBackup(obj, keys, reload) {
+    var applied = 0;
+    keys.forEach(function (k) {
+      var v = obj.sections[k];
+      if (typeof v !== "string") return;
+      if (k === "sevt.ai.meta") {
+        try {
+          var meta = JSON.parse(v);
+          var cur = JSON.parse(localStorage.getItem(LS_AI) || "{}") || {};
+          if (meta.provider) cur.provider = meta.provider;
+          if (meta.model) cur.model = meta.model;
+          if (typeof meta.baseUrl === "string") cur.baseUrl = meta.baseUrl;
+          localStorage.setItem(LS_AI, JSON.stringify(cur));
+          applied++;
+        } catch (e) {}
+        return;
+      }
+      if (BACKUP_KEYS.some(function (x) { return x[0] === k; })) { localStorage.setItem(k, v); applied++; }
+    });
+    toast("Restored " + applied + " preference sections. Reloading…");
+    if (reload !== false) setTimeout(function () { location.reload(); }, 900);
+  }
+
+  window.SEVT_BACKUP = { build: buildBackup, apply: applyBackup, schema: BACKUP_SCHEMA, keys: BACKUP_KEYS };
+
+  function renderSyncTab(d) {    var sd = syncDiagnostics();
     var rows = [
       ["Account", sd.account], ["Status", sd.status], ["Realtime", sd.realtime],
       ["Hydrated", sd.hydrated ? "Yes" : "No"], ["Revision mode", sd.revMode], ["Revision", sd.rev],

@@ -237,6 +237,16 @@ object SupabaseClient {
         } catch (e: Exception) { null }
     }
 
+    /** Universal AI Integration Hub gateway. The same protected backend the
+     *  website uses, so Android never keeps a second AI architecture. */
+    fun hub(access: String, action: String, body: JSONObject = JSONObject()): Result<JSONObject> = try {
+        val payload = JSONObject(body.toString()).put("action", action).toString()
+        val (code, text) = request("POST", "/functions/v1/ai-hub", payload, access)
+        val o = try { JSONObject(text.ifBlank { "{}" }) } catch (e: Exception) { JSONObject().put("error", text.take(200)) }
+        if (code in 200..299) Result.success(o)
+        else Result.failure(IllegalStateException(o.optString("error").ifBlank { o.optString("result", "Request failed (HTTP $code)") }))
+    } catch (e: Exception) { Result.failure(e) }
+
     private fun errorMessage(text: String, fallback: String): String {
         return try {
             val o = JSONObject(text)

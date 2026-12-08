@@ -21,7 +21,7 @@ const gName = (gradle.match(/versionName = "([^"]+)"/) || [])[1];
 const gCode = Number((gradle.match(/versionCode = (\d+)/) || [])[1]);
 const cName = (config.match(/APP_VERSION = "([^"]+)"/) || [])[1];
 const cCode = Number((config.match(/APP_BUILD = "(\d+)"/) || [])[1]);
-log('IAUS-01 internal version constants match the Gradle release', gName === cName && gCode === cCode && gCode === 9, JSON.stringify({ gName, gCode, cName, cCode }));
+log('IAUS-01 internal version constants match the Gradle release', gName === cName && gCode === cCode && gCode >= 10, JSON.stringify({ gName, gCode, cName, cCode }));
 
 log('IAUS-02 installed version is read from PackageManager', /fun installedInfo\(ctx: Context\)/.test(updater) && /getPackageInfo\(/.test(updater) && /longVersionCode/.test(updater), 'PackageManager');
 log('IAUS-03 update discovery is not gated by the SEVT account', /fun checkForUpdate\(ctx: Context/.test(updater) && !/accessToken|Authorization/.test(updater.slice(updater.indexOf('fun checkForUpdate'), updater.indexOf('fun checkForUpdate') + 1800)), 'no auth in check');
@@ -41,18 +41,18 @@ log('IAUS-13 notifications are used for confirm/success/cancel/failure', /Update
 log('IAUS-14 the manual bootstrap fallback is explained in-app', /SEVT Downloads/.test(main) && /new updater takes effect/.test(main), 'bootstrap text');
 
 // ---- release artifact ----
-const APK = path.join(ROOT, 'website', 'downloads', 'SEVT_AI_Voice_Companion_1.3.5_release.apk');
-const SHA = 'f4c626d7a24a59a5cab8c85e1c77e4c855ffdfa3ee6f1f01f3ef59c754358c0f';
+const APK = path.join(ROOT, 'website', 'downloads', 'SEVT_AI_Voice_Companion_1.3.6_release.apk');
+const SHA = '3a8b00ff13e7203aa3d3026e96e3102d92d2036292a2a7fde792fee33f88bbae';
 log('IAUS-15 the published APK exists', fs.existsSync(APK), APK);
 let apkSha = '';
 if (fs.existsSync(APK)) apkSha = crypto.createHash('sha256').update(fs.readFileSync(APK)).digest('hex');
 log('IAUS-16 the APK SHA-256 matches the release manifest', apkSha === SHA, apkSha.slice(0, 16) + '…');
 const manifest = JSON.parse(read('website/downloads/android-release.json'));
-log('IAUS-17 the manifest advertises build 9 with a usable apkSize', manifest.versionCode === 9 && manifest.apkSize > 30000000 && manifest.sha256 === SHA, JSON.stringify({ v: manifest.versionCode, size: manifest.apkSize }));
+log('IAUS-17 the manifest advertises build 10 with a usable apkSize', manifest.versionCode === 10 && manifest.apkSize > 30000000 && manifest.sha256 === SHA, JSON.stringify({ v: manifest.versionCode, size: manifest.apkSize }));
 const aapt = 'C:/Users/Sinistero/AppData/Local/Android/Sdk/build-tools/35.0.0/aapt.exe';
 if (fs.existsSync(aapt)) {
   const d = spawnSync(aapt, ['dump', 'badging', APK], { encoding: 'utf8' });
-  log('IAUS-18 packaged APK reports versionCode 9 / 1.3.5', /versionCode='9'/.test(d.stdout || '') && /versionName='1\.3\.5'/.test(d.stdout || ''), (d.stdout || '').split('\n')[0].slice(0, 110));
+  log('IAUS-18 packaged APK reports versionCode 10 / 1.3.6', /versionCode='10'/.test(d.stdout || '') && /versionName='1\.3\.6'/.test(d.stdout || ''), (d.stdout || '').split('\n')[0].slice(0, 110));
 } else {
   log('IAUS-18 packaged APK metadata (aapt unavailable)', false, 'skipped');
 }

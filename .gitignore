@@ -66,3 +66,6 @@ android-companion/signing.properties
 
 # Stage 03.2 scratch
 .vs032-*/
+
+# Headless browser profiles used by regression suites
+.vs*/

@@ -98,6 +98,21 @@
     root.querySelector("#aihSave").addEventListener("click", function () { test(root, true); });
     setProvider(root, "openai", true);
     load(root);
+    if (!H.catalogSynced) {
+      H.catalogSynced = true;
+      call("catalog").then(function (r) {
+        var list = r && r.ok && r.data && r.data.providers;
+        if (!Array.isArray(list) || !list.length) return;
+        list.forEach(function (c) {
+          var e = prov(c.id);
+          if (!e) { P.splice(P.length - 1, 0, { id: c.id, name: c.name, models: (c.models || []).slice(), catalog: !!c.catalog }); return; }
+          if (c.name) e.name = c.name;
+          if (c.models && c.models.length) e.models = c.models.slice();
+          e.catalog = !!c.catalog;
+        });
+        setProvider(root, H.provider, true);
+      });
+    }
   }
 
   function setProvider(root, id, initial) {
@@ -195,15 +210,23 @@
     }
   }
 
+  function savedConfigFor(provider) {
+    var list = (H.configs || []).filter(function (c) { return c.provider === provider; });
+    var active = list.filter(function (c) { return c.active; })[0];
+    return active || list[0] || null;
+  }
+
+  /** Model discovery runs against a draft. Nothing is saved before it works. */
   function refreshModels(root) {
-    if (!root.querySelector("#aihKey").value.trim()) return;
+    var key = root.querySelector("#aihKey").value.trim();
     var d = collect(root);
-    setStatus(root, "Refreshing models for " + prov(H.provider).name + "…");
-    call("save", d).then(function (sr) {
-      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Could not save before discovery", "err"); return null; }
-      return call("discover", { id: sr.data.id });
+    var saved = savedConfigFor(H.provider);
+    if (!key && !saved) return;
+    setStatus(root, "Discovering models for " + prov(H.provider).name + "…");
+    call("discover_draft", {
+      provider: d.provider, protocol: d.protocol, baseUrl: d.baseUrl,
+      apiKey: key, id: saved ? saved.id : ""
     }).then(function (r) {
-      if (!r) return;
       if (!r.ok) { setStatus(root, "Models could not be discovered: " + ((r.data && (r.data.error || r.data.reason)) || "provider refused"), "err"); return; }
       var ids = ((r.data && r.data.models) || []).map(function (m) { return m.id; });
       if (ids.length) {
@@ -215,30 +238,43 @@
     });
   }
 
+  /** Test first, save only on success. A failed test never replaces the
+   *  working provider, credential or active selection. */
   function test(root, saveAfter) {
     var d = collect(root);
     if (!d.model) { setStatus(root, "Choose or enter a model first.", "err"); return; }
-    if (!d.apiKey && !root.querySelector("#aihKey").placeholder.match(/saved/i) && H.provider !== "ollama") {
-      // allow testing with an already saved key
-    }
-    setStatus(root, "Connecting…");
-    call("save", d).then(function (sr) {
-      if (!sr.ok) { setStatus(root, (sr.data && sr.data.error) || "Save failed", "err"); return null; }
-      var id = sr.data.id;
-      setStatus(root, "Authenticating and testing the selected model…");
-      return call("test", { id: id }).then(function (r) {
-        if (!r.ok) { setStatus(root, "Connection failed: " + ((r.data && (r.data.error || r.data.message)) || "no usable model response"), "err"); return null; }
-        var ms = (r.data && r.data.result && r.data.result.latencyMs) || "?";
-        setStatus(root, "Connected. The model returned a valid response in " + ms + " ms.", "ok");
-        root.querySelector("#aihKey").value = "";
-        return call("balance", { id: id }).then(function (b) {
-          if (b && b.ok) showBalance(root, b.data);
-          if (saveAfter) return call("activate", { id: id }).then(function (ar) {
-            if (ar.ok) {
-              var bb = bridge(); if (bb && bb.applied) bb.applied(d);
-              setStatus(root, "Connected and saved as the active assistant configuration.", "ok");
-            }
-          });
+    var saved = savedConfigFor(d.provider);
+    setStatus(root, "Testing the selected model…");
+    call("test_draft", {
+      provider: d.provider, protocol: d.protocol, baseUrl: d.baseUrl, model: d.model,
+      apiKey: d.apiKey, id: saved ? saved.id : ""
+    }).then(function (r) {
+      if (!r.ok) {
+        setStatus(root, "Connection failed: " + ((r.data && (r.data.result && r.data.result.error)) || (r.data && r.data.error) || "no usable model response") + ". Your saved configuration was not changed.", "err");
+        return null;
+      }
+      var ms = (r.data && r.data.result && r.data.result.latencyMs) || "?";
+      setStatus(root, "Connected. The model returned a valid response in " + ms + " ms.", "ok");
+      root.querySelector("#aihKey").value = "";
+      if (r.data && r.data.balance) showBalance(root, r.data.balance);
+      if (!saveAfter) {
+        var id = saved ? saved.id : "";
+        if (id) call("balance", { id: id }).then(function (b) { if (b && b.ok) showBalance(root, b.data); });
+        return null;
+      }
+      setStatus(root, "Saving the verified configuration…");
+      var payload = {
+        provider: d.provider, name: d.name, baseUrl: d.baseUrl,
+        protocol: d.protocol, model: d.model, apiKey: d.apiKey
+      };
+      if (saved) payload.id = saved.id;
+      return call("save", payload).then(function (sr) {
+        if (!sr.ok) { setStatus(root, "Save failed: " + ((sr.data && sr.data.error) || "unknown error"), "err"); return null; }
+        return call("activate", { id: sr.data.id }).then(function (ar) {
+          if (!ar.ok) { setStatus(root, "Saved, but activation failed.", "err"); return null; }
+          var bb = bridge(); if (bb && bb.applied) bb.applied(d);
+          setStatus(root, "Connected, saved and active.", "ok");
+          return call("balance", { id: sr.data.id }).then(function (b) { if (b && b.ok) showBalance(root, b.data); });
         });
       });
     }).then(function () { load(root, true); });

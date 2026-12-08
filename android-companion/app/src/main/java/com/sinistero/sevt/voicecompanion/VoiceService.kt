@@ -297,12 +297,12 @@ class VoiceService : Service() {
                 val bridge = data.optJSONObject("voiceBridge")
                 val serverCode = bridge?.optString("code") ?: ""
                 val serverTarget = bridge?.optString("targetId") ?: ""
-                if (serverCode.isBlank() || serverCode != pairCode) {
+                if (pairCode.isNotBlank() && (serverCode.isBlank() || serverCode != pairCode)) {
                     error = "Pairing revoked by SEVT"; status = "Pairing revoked"; paired = false
                     DiagLog.add("PAIR", error, "WARN")
                     main.post { stopEverything("Pairing revoked") }; return@onSuccess
                 }
-                if (serverTarget.isNotBlank() && serverTarget != targetId) {
+                if (pairCode.isNotBlank() && serverTarget.isNotBlank() && serverTarget != targetId) {
                     error = "Pairing target changed"; status = "Pairing revoked"; paired = false
                     DiagLog.add("PAIR", error, "WARN")
                     main.post { stopEverything("Pairing target changed") }; return@onSuccess

@@ -56,6 +56,62 @@ const PROVIDERS: Record<string, Provider> = {
   ollama: { base: "http://127.0.0.1:11434", proto: "ollama" },
 };
 
+// Shared provider directory consumed by the website and the Android
+// companion, so no device keeps a contradictory hardcoded list.
+// `models` are the documented defaults; authenticated discovery replaces them.
+const CATALOG = [
+  ["openai", "OpenAI", ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"]],
+  ["anthropic", "Anthropic", ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"]],
+  ["deepseek", "DeepSeek", ["deepseek-chat", "deepseek-reasoner"]],
+  ["gemini", "Google Gemini", ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"]],
+  ["openrouter", "OpenRouter", ["openai/gpt-4o", "anthropic/claude-sonnet-4", "deepseek/deepseek-chat"]],
+  ["together", "Together AI", ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "Qwen/Qwen2.5-72B-Instruct-Turbo"]],
+  ["fireworks", "Fireworks AI", ["accounts/fireworks/models/llama-v3p3-70b-instruct"]],
+  ["cerebras", "Cerebras", ["llama-3.3-70b", "llama3.1-8b"]],
+  ["xai", "xAI", ["grok-3", "grok-3-mini"]],
+  ["mistral", "Mistral AI", ["mistral-large-latest", "mistral-small-latest"]],
+  ["groq", "Groq", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"]],
+  ["deepinfra", "DeepInfra", ["meta-llama/Meta-Llama-3.1-70B-Instruct", "mistralai/Mixtral-8x7B-Instruct-v0.1"]],
+  ["sambanova", "SambaNova", ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct"]],
+  ["hyperbolic", "Hyperbolic", ["meta-llama/Meta-Llama-3.1-70B-Instruct"]],
+  ["novita", "Novita AI", ["meta-llama/llama-3.1-70b-instruct", "deepseek/deepseek-r1"]],
+  ["nebius", "Nebius AI", ["meta-llama/Meta-Llama-3.1-70B-Instruct"]],
+  ["venice", "Venice.ai", ["venice-uncensored", "llama-3.3-70b", "qwen-2.5-coder-32b"]],
+  ["abliteration", "Abliteration.ai", ["abliterated-model"]],
+  ["perplexity", "Perplexity", ["sonar", "sonar-pro", "sonar-reasoning"]],
+  ["ai21", "AI21 Labs", ["jamba-1.5-large", "jamba-1.5-mini"]],
+  ["reka", "Reka AI", ["reka-core", "reka-flash"]],
+  ["nvidia", "NVIDIA NIM", ["meta/llama-3.1-70b-instruct", "mistralai/mixtral-8x7b-instruct-v0.1"]],
+  ["qwen", "Alibaba Qwen", ["qwen-max", "qwen-plus", "qwen-turbo"]],
+  ["zhipu", "Z.ai / Zhipu", ["glm-4-plus", "glm-4-air", "glm-4-flash"]],
+  ["moonshot", "Moonshot AI", ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"]],
+  ["minimax", "MiniMax", ["abab6.5s-chat", "abab6.5-chat"]],
+  ["bytedance", "ByteDance", ["doubao-pro-32k", "doubao-lite-32k"]],
+  ["githubmodels", "GitHub Models", ["gpt-4o", "gpt-4o-mini", "Phi-3.5-MoE-instruct"]],
+  ["baseten", "Baseten", ["llama-3-70b"]],
+  ["friendliai", "FriendliAI", ["meta-llama-3.1-70b-instruct"]],
+  ["chutes", "Chutes", ["deepseek-ai/DeepSeek-V3"]],
+  ["featherless", "Featherless AI", ["meta-llama/Meta-Llama-3.1-8B-Instruct"]],
+  ["nanogpt", "NanoGPT", ["gpt-4o-mini"]],
+  ["huggingface", "Hugging Face", ["meta-llama/Llama-3.3-70B-Instruct"]],
+  ["ollama", "Ollama (this or another PC)", []],
+  ["lmstudio", "LM Studio (this or another PC)", []],
+  ["custom", "Custom Provider", []],
+].map((x) => ({ id: x[0] as string, name: x[1] as string, models: x[2] as string[], catalog: false }));
+
+const CATALOG_ONLY: [string, string][] = [
+  ["cohere", "Cohere"], ["ibm", "IBM watsonx"], ["azure", "Azure AI"], ["bedrock", "AWS Bedrock"],
+  ["vertex", "Google Vertex AI"], ["cloudflare", "Cloudflare Workers AI"], ["oracle", "Oracle Cloud"],
+  ["databricks", "Databricks"], ["clarifai", "Clarifai"], ["nlpcloud", "NLP Cloud"],
+  ["replicate", "Replicate"], ["portkey", "Portkey"], ["requesty", "Requesty"], ["eden", "Eden AI"],
+  ["vercel", "Vercel AI Gateway"], ["publicai", "PublicAI"], ["synthetic", "Synthetic"],
+  ["uncensoredllm", "UncensoredLLM.ai"], ["baidu", "Baidu"], ["tencent", "Tencent"],
+  ["sarvam", "Sarvam AI"], ["meta", "Meta"], ["microsoft", "Microsoft AI"], ["opencodezen", "OpenCode Zen"],
+  ["llamacpp", "llama.cpp"], ["vllm", "vLLM"], ["localai", "LocalAI"], ["jan", "Jan"],
+  ["koboldcpp", "KoboldCpp"], ["sglang", "SGLang"], ["textgenwebui", "text-generation-webui"],
+];
+CATALOG.splice(CATALOG.length - 1, 0, ...CATALOG_ONLY.map((x) => ({ id: x[0], name: x[1], models: [] as string[], catalog: true })));
+
 function cors(origin: string): Record<string, string> {
   const ok = origin === SEVT_ORIGIN || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   if (!ok) return { Vary: "Origin" };
@@ -132,6 +188,56 @@ function cfgProto(cfg: any): Proto {
   if (explicit === "openai" || explicit === "anthropic" || explicit === "gemini" || explicit === "ollama") return explicit;
   const p = PROVIDERS[String(cfg.provider || "")];
   return p ? p.proto : "none";
+}
+
+// ---- Outbound destination policy ------------------------------------------
+// The public gateway must never become an unrestricted proxy into the host's
+// network. Custom endpoints are restricted to public HTTPS destinations, and
+// redirects are refused (fetchJson uses redirect:"error").
+const BLOCKED_V4: [RegExp, string][] = [
+  [/^10\./, "private"], [/^127\./, "loopback"], [/^0\./, "reserved"],
+  [/^169\.254\./, "link-local or cloud metadata"], [/^192\.168\./, "private"],
+  [/^172\.(1[6-9]|2\d|3[01])\./, "private"], [/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, "carrier-grade NAT"],
+  [/^(22[4-9]|23\d|24\d|25[0-5])\./, "reserved"], [/^198\.1[89]\./, "benchmark"],
+  [/^192\.0\.2\./, "documentation"], [/^198\.51\.100\./, "documentation"], [/^203\.0\.113\./, "documentation"],
+];
+function blockedAddress(ip: string): string | null {
+  const v = ip.trim().toLowerCase();
+  if (!v) return "unresolved address";
+  if (v.includes(":")) {
+    if (v === "::" || v === "::1") return "loopback";
+    if (/^fe[89ab]/.test(v)) return "link-local";
+    if (/^f[cd]/.test(v)) return "private";
+    if (/^ff/.test(v)) return "multicast";
+    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return blockedAddress(mapped[1]);
+    return null;
+  }
+  for (const [re, why] of BLOCKED_V4) if (re.test(v)) return why;
+  return null;
+}
+async function validateOutbound(base: string): Promise<string | null> {
+  let u: URL;
+  try { u = new URL(base); } catch { return "Invalid base URL"; }
+  if (u.protocol !== "https:") return "Remote AI endpoints must use HTTPS";
+  if (u.username || u.password) return "Credentials are not allowed inside the URL";
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const literal = blockedAddress(host);
+  if (literal) return "Destination is not a public address (" + literal + ")";
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
+  try {
+    const a = await Deno.resolveDns(host, "A");
+    const aaaa = await Deno.resolveDns(host, "AAAA").catch(() => [] as string[]);
+    const all = [...a, ...aaaa];
+    if (!all.length) return "Destination could not be resolved";
+    for (const ip of all) {
+      const bad = blockedAddress(ip);
+      if (bad) return "Destination resolves to a non-public address (" + bad + ")";
+    }
+  } catch {
+    return "Destination could not be resolved";
+  }
+  return null;
 }
 
 function authHeaders(proto: Proto, key: string): Record<string, string> {
@@ -292,9 +398,9 @@ serve(async (req) => {
     if (!provider) return json(400, { error: "provider required" }, origin);
     if (!model) return json(400, { error: "model required" }, origin);
     if (apiKey && apiKey.length > 8192) return json(400, { error: "credential too long" }, origin);
-    if (baseUrl && !/^https?:\/\//i.test(baseUrl)) return json(400, { error: "base URL must be http(s)" }, origin);
-    if (baseUrl && /^http:\/\//i.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(baseUrl)) {
-      return json(400, { error: "remote endpoints must use HTTPS" }, origin);
+    if (baseUrl) {
+      const bad = await validateOutbound(baseUrl);
+      if (bad) return json(400, { error: bad }, origin);
     }
 
     let row: any = { user_id: user.id, name, provider, protocol: protocol || (cfgProto({ provider }) === "none" ? "openai" : cfgProto({ provider })), base_url: baseUrl, model, updated_at: new Date().toISOString() };
@@ -353,6 +459,51 @@ serve(async (req) => {
     try { key = cfg.ciphertext ? await decrypt(cfg.ciphertext, cfg.iv) : ""; } catch { return json(500, { error: "credential decrypt failed" }, origin); }
     const res = await discoverModels(cfg, key);
     return json(res.ok ? 200 : 502, res, origin);
+  }
+
+  if (action === "catalog") {
+    return json(200, { ok: true, providers: CATALOG }, origin);
+  }
+
+  // Transactional validation: never writes, never activates, and never
+  // replaces the currently working provider if the candidate fails.
+  if (action === "test_draft" || action === "discover_draft") {
+    const provider = String(body.provider || "").trim();
+    const protocol = String(body.protocol || "").trim();
+    const model = String(body.model || "").trim().slice(0, 160);
+    const custom = String(body.baseUrl || "").trim().replace(/\/+$/, "").slice(0, 300);
+    if (!provider && !custom) return json(400, { error: "provider required" }, origin);
+    if (action === "test_draft" && !model) return json(400, { error: "model required" }, origin);
+    let base = custom || (PROVIDERS[provider] ? PROVIDERS[provider].base : "");
+    if (!base) return json(400, { error: "No base URL for this provider" }, origin);
+    const proto = protocol === "openai" || protocol === "anthropic" || protocol === "gemini" || protocol === "ollama"
+      ? protocol as Proto
+      : cfgProto({ provider, protocol });
+    if (proto === "none") return json(400, { error: "This provider needs a documented adapter" }, origin);
+    if (custom) {
+      const bad = await validateOutbound(base);
+      if (bad) return json(400, { error: bad }, origin);
+    }
+    let key = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+    if (!key && body.id) {
+      if (!ENC_HEX) return json(503, { error: "credential backend not configured" }, origin);
+      const saved = await loadCfg(String(body.id));
+      if (!saved) return json(404, { error: "configuration not found" }, origin);
+      try { key = saved.ciphertext ? await decrypt(saved.ciphertext, saved.iv) : ""; } catch { return json(500, { error: "credential decrypt failed" }, origin); }
+    }
+    if (!key && proto !== "ollama") return json(400, { error: "API key required" }, origin);
+    const started = Date.now();
+    if (action === "discover_draft") {
+      const res = await discoverModels({ provider, protocol: proto, base_url: custom }, key);
+      return json(res.ok ? 200 : 502, { ...res, latencyMs: Date.now() - started }, origin);
+    }
+    const res = await callModel(proto, base, key, model, "Reply with the single word OK.");
+    const result = { ok: !!(res as any).ok, at: new Date().toISOString(), latencyMs: Date.now() - started, error: (res as any).error || "", sample: (res as any).ok ? String((res as any).text).slice(0, 40) : "" };
+    let balance: any = null;
+    if ((res as any).ok) {
+      try { balance = await readBalance({ provider, base_url: custom }, key); } catch { balance = { ok: false, reason: "Balance unavailable through this API" }; }
+    }
+    return json((res as any).ok ? 200 : 502, { ok: !!(res as any).ok, result, balance }, origin);
   }
 
   if (action === "test") {

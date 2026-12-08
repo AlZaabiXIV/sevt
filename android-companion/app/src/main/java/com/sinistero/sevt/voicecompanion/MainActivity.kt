@@ -31,6 +31,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -705,10 +706,14 @@ class MainActivity : Activity() {
             switchTab("settings")
             return false
         }
-        if (CompanionPrefs.pairCode(this).isBlank()) {
-            toast("Pair your device first.")
-            switchTab("devices")
+        if (!Udcs.canStartRecognition(this)) {
+            toast("Sign in first.")
+            switchTab("settings")
             return false
+        }
+        if (Udcs.target(this) == null) {
+            toast("No target selected — listening locally. Choose a target to execute commands.")
+            switchTab("devices")
         }
         if (!ModelManager.isInstalled(this)) {
             toast("Install the local recognition model first.")
@@ -821,15 +826,28 @@ class MainActivity : Activity() {
         val id = CompanionPrefs.targetDeviceId(this)
         val name = CompanionPrefs.targetName(this)
         val type = CompanionPrefs.targetDeviceType(this)
-        if (id.isBlank()) {
+        val target = Udcs.target(this)
+        if (id.isBlank() || target == null) {
             card.addView(label("No Active Target", 17, red, true))
-            card.addView(body("Choose an authorized device below. Commands are not sent without a target."))
+            card.addView(body("Choose an authorized device below. Voice recognition still runs locally, but commands are not delivered without a target."))
         } else {
-            val dev = itdmDevices().firstOrNull { it.optString("id") == id }
-            val online = dev != null && itdmOnline(dev.optString("last_seen_at"))
             card.addView(label(name.ifBlank { "Selected device" }, 18, textColor, true))
-            card.addView(body(itdmTypeLabel(type) + " \u00b7 " + if (online) "Online \u00b7 Ready" else "Offline \u00b7 will not execute"))
-            if (!online) card.addView(label("Selected target unavailable \u2014 choose another device.", 11, red, false))
+            val state = when {
+                target.revoked -> "Revoked \u00b7 will not execute"
+                !target.authorized -> "Authorization required"
+                target.online -> "Online \u00b7 Ready"
+                else -> "Offline \u00b7 will not execute"
+            }
+            card.addView(body(itdmTypeLabel(type) + " \u00b7 " + state))
+            if (!target.authorized) {
+                card.addView(label(
+                    if (target.revoked) "This target's authorization was revoked. Re-authorize it from the target's Device Management."
+                    else "Authorize this controller on the target before commands can execute.",
+                    11, red, false
+                ))
+            } else if (!target.online) {
+                card.addView(label("Target is offline \u2014 commands stay queued for it and are never redirected.", 11, gold, false))
+            }
         }
         card.addView(ghostButton("Change Target") { switchTab("devices") })
         return card
@@ -947,20 +965,41 @@ class MainActivity : Activity() {
 
     private fun buildPairCard(): LinearLayout {
         val card = card()
-        card.addView(cardTitle("TARGET PAIRING"))
+        card.addView(cardTitle("TARGET AUTHORIZATION"))
 
-        if (CompanionPrefs.pairCode(this).isNotBlank()) {
-            card.addView(label("● Paired", 15, green, true))
-            val targetName = CompanionPrefs.targetName(this)
-            val isDesktop = targetName.contains("PC", ignoreCase = true) || targetName.contains("Desktop", ignoreCase = true)
+        val target = Udcs.target(this)
+        if (target != null) {
+            val state = when {
+                target.revoked -> "● Revoked" to red
+                !target.authorized -> "● Authorization required" to gold
+                target.online -> "● Authorized · Online" to green
+                else -> "● Authorized · Offline" to gold
+            }
+            card.addView(label(state.first, 15, state.second, true))
+            val isDesktop = target.name.contains("PC", ignoreCase = true) || target.name.contains("Desktop", ignoreCase = true)
             val targetKind = if (isDesktop) "Desktop Session" else "Vehicle Session"
-            card.addView(label(targetName, 16, textColor, true))
+            card.addView(label(target.name.ifBlank { "Selected device" }, 16, textColor, true))
             card.addView(body("Target type: $targetKind"))
-            card.addView(button("Unpair") { unpair() })
+            if (!target.authorized) {
+                card.addView(body("Open Device Management on this target and authorize this controller to restore command delivery."))
+            } else {
+                card.addView(body("Commands execute only on this target. Other signed-in browsers ignore them."))
+            }
+            card.addView(button("Change Target") { switchTab("devices") })
+            card.addView(ghostButton("Clear Target Selection") { clearTarget() })
+            card.addView(ghostButton("Reauthorize from Target") { switchTab("devices") })
             return card
         }
 
-        card.addView(body("Generate a 6-digit pairing code in SEVT → Settings → AI Assistant → Voice Recognition Source."))
+        if (CompanionPrefs.pairCode(this).isNotBlank()) {
+            card.addView(label("● Legacy bridge paired", 15, green, true))
+            card.addView(label(CompanionPrefs.targetName(this), 16, textColor, true))
+            card.addView(body("No ITDM target selected. Choose one under Devices to enable routed execution."))
+            card.addView(ghostButton("Clear Legacy Pairing") { unpair() })
+            return card
+        }
+
+        card.addView(body("Pick an authorized device under Devices. A 6-digit code is only needed for the legacy browser bridge."))
 
         val (codeContainer, codeEt) = inputWithClear(
             hint = "6-digit pairing code",
@@ -1051,6 +1090,14 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun clearTarget() {
+        stopServiceAction()
+        CompanionPrefs.setTargetDevice(this, "", "", "")
+        DiagLog.add("TARGET", "Target selection cleared; recognition remains available")
+        renderTab()
+        toast("Target cleared — listening locally")
+    }
+
     private fun unpair() {
         stopServiceAction()
         CompanionPrefs.setPairCode(this, "")
@@ -1107,10 +1154,16 @@ class MainActivity : Activity() {
         // Pairing Shortcut
         val pairShortcut = card()
         pairShortcut.addView(cardTitle("PAIRING & DEVICES"))
-        val tName = CompanionPrefs.targetName(this)
-        pairShortcut.addView(body(if (CompanionPrefs.pairCode(this).isNotBlank()) "Paired to $tName" else "Not paired"))
+        pairShortcut.addView(body("Status: " + Udcs.statusLabel(this)))
         pairShortcut.addView(ghostButton("Manage Pairing") { switchTab("devices") })
         c.addView(pairShortcut)
+
+        // AI Integration Hub
+        val aiCard = card()
+        aiCard.addView(cardTitle("AI INTEGRATION HUB"))
+        aiCard.addView(body("Choose AI Provider, AI Model and API Key. The same encrypted account configuration is shared with SEVT on your PC and in the car."))
+        aiCard.addView(button("Open AI Integration Hub") { showAiHub() })
+        c.addView(aiCard)
 
         // Voice Recognition
         val voice = card()
@@ -1423,8 +1476,15 @@ class MainActivity : Activity() {
             SessionManager.run(this) { t -> SupabaseClient.fetchSettings(t, uid) }.onSuccess { data ->
                 CompanionPrefs.applySettings(this, data)
                 val b = data.optJSONObject("voiceBridge")
-                val pairedOk = b != null && b.optString("code") == CompanionPrefs.pairCode(this) && CompanionPrefs.pairCode(this).isNotBlank()
-                val msg = if (pairedOk) "Connected · Paired to ${CompanionPrefs.targetName(this)}" else "Connected · Not paired"
+                val bridgeOk = CompanionPrefs.pairCode(this).isBlank() ||
+                    (b != null && b.optString("code") == CompanionPrefs.pairCode(this))
+                val deliver = Udcs.canDeliver(this)
+                val msg = when {
+                    deliver && bridgeOk -> "Connected · Authorized to ${Udcs.target(this)?.name ?: CompanionPrefs.targetName(this)}"
+                    deliver -> "Connected · Target authorized"
+                    bridgeOk -> "Connected · No authorized target"
+                    else -> "Connected · Authorization required"
+                }
                 DiagLog.add("SYNC", msg)
                 runOnUiThread {
                     connectionStatusText?.text = "Connection: $msg"
@@ -1774,10 +1834,19 @@ class MainActivity : Activity() {
         headerUser.text = if (signed) "● $userShort" else "● Signed out"
         headerUser.setTextColor(if (signed) green else muted)
 
-        val paired = CompanionPrefs.pairCode(this).isNotBlank()
-        val targetShort = if (paired) CompanionPrefs.targetName(this).take(16) else "Unpaired"
-        headerPair.text = if (paired) "● $targetShort" else "● Unpaired"
-        headerPair.setTextColor(if (paired) green else muted)
+        val target = Udcs.target(this)
+        val bridge = CompanionPrefs.pairCode(this).isNotBlank()
+        headerPair.text = "● " + Udcs.statusLabel(this)
+        headerPair.setTextColor(
+            when {
+                !signed -> muted
+                target != null && target.authorized && target.online -> green
+                target != null && target.authorized -> gold
+                target == null && bridge -> green
+                target != null -> red
+                else -> muted
+            }
+        )
 
         headerListen.text = when {
             VoiceService.pttActive -> "● PTT"
@@ -1865,8 +1934,8 @@ class MainActivity : Activity() {
                 toast("Please sign in before continuing.")
                 return@button
             }
-            if (wizardStep == 2 && CompanionPrefs.pairCode(this).isBlank()) {
-                toast("Please pair your browser session before continuing.")
+            if (wizardStep == 2 && Udcs.target(this) == null && CompanionPrefs.pairCode(this).isBlank()) {
+                toast("Select an authorized target or enter a legacy pairing code.")
                 return@button
             }
             if (wizardStep == 3 && !ModelManager.isInstalled(this)) {
@@ -2047,6 +2116,406 @@ class MainActivity : Activity() {
     private fun maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 12)
+        }
+    }
+
+    // ---------------- AI Integration Hub (Android UAIH) ----------------
+    private data class AiProv(val id: String, val name: String, val models: List<String>, val catalog: Boolean)
+
+    private var aiProviders: List<AiProv> = listOf(
+        AiProv("openai", "OpenAI", listOf("gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"), false),
+        AiProv("anthropic", "Anthropic", listOf("claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"), false),
+        AiProv("deepseek", "DeepSeek", listOf("deepseek-chat", "deepseek-reasoner"), false),
+        AiProv("gemini", "Google Gemini", listOf("gemini-2.5-pro", "gemini-2.5-flash"), false),
+        AiProv("openrouter", "OpenRouter", listOf("openai/gpt-4o", "anthropic/claude-sonnet-4"), false),
+        AiProv("together", "Together AI", emptyList(), false),
+        AiProv("fireworks", "Fireworks AI", emptyList(), false),
+        AiProv("cerebras", "Cerebras", listOf("llama-3.3-70b"), false),
+        AiProv("venice", "Venice.ai", listOf("venice-uncensored"), false),
+        AiProv("abliteration", "Abliteration.ai", emptyList(), false),
+        AiProv("ollama", "Ollama (this or another PC)", emptyList(), false),
+        AiProv("lmstudio", "LM Studio (this or another PC)", emptyList(), false),
+        AiProv("custom", "Custom Provider", emptyList(), false)
+    )
+    private var aiProviderId = "openai"
+    private var aiModel = ""
+    private var aiModels: List<String> = emptyList()
+    private var aiConfigs: JSONArray = JSONArray()
+    private var aiOverlay: FrameLayout? = null
+    private var aiStatus: TextView? = null
+    private var aiBalanceText: TextView? = null
+    private var aiKeyField: EditText? = null
+    private var aiBaseField: EditText? = null
+    private var aiBaseWrap: LinearLayout? = null
+    private var aiProviderBtn: Button? = null
+    private var aiModelBtn: Button? = null
+    private var aiSavedHost: LinearLayout? = null
+    private var aiBusy = false
+
+    private fun aiProvEntry(id: String): AiProv? = aiProviders.firstOrNull { it.id == id }
+
+    private fun showAiHub() {
+        if (aiOverlay != null) return
+        val overlay = FrameLayout(this).apply { setBackgroundColor(dark) }
+        aiOverlay = overlay
+        val c = column()
+
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label("AI Integration Hub", 20, textColor, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val close = label("✕", 20, muted, false).apply {
+            setPadding(dp(12), dp(6), dp(2), dp(6))
+            setOnClickListener { closeAiHub() }
+        }
+        head.addView(close)
+        c.addView(head)
+        c.addView(body("Connect your preferred AI. The same encrypted account configuration is used on SEVT in the car and on your PC.").apply {
+            setPadding(0, dp(2), 0, dp(12))
+        })
+
+        c.addView(label("AI Provider", 12, muted, false))
+        aiProviderBtn = button("OpenAI") { openAiProviderPicker() }
+        c.addView(aiProviderBtn)
+
+        c.addView(label("AI Model", 12, muted, false).apply { setPadding(0, dp(10), 0, 0) })
+        aiModelBtn = button("Select a model") { openAiModelPicker() }
+        c.addView(aiModelBtn)
+
+        c.addView(label("API Key", 12, muted, false).apply { setPadding(0, dp(10), 0, 0) })
+        val (keyWrap, keyEt) = inputWithClear("Stored encrypted on your SEVT account", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, true)
+        aiKeyField = keyEt
+        keyEt.setOnFocusChangeListener { _, has -> if (!has && keyEt.text.toString().trim().isNotEmpty()) discoverAiModels() }
+        c.addView(keyWrap)
+
+        val baseWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        baseWrap.addView(label("Server address", 12, muted, false).apply { setPadding(0, dp(6), 0, 0) })
+        val (baseOuter, baseEt) = inputWithClear("https://ai-host.example.com", InputType.TYPE_TEXT_VARIATION_URI, false)
+        aiBaseField = baseEt
+        baseWrap.addView(baseOuter)
+        baseWrap.addView(body("Private servers must be reachable through an approved secure tunnel. Plain LAN addresses are refused by the gateway."))
+        aiBaseWrap = baseWrap
+        c.addView(baseWrap)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        actions.addView(button("Test Connection") { testAiHub(false) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        actions.addView(button("Save & Activate") { testAiHub(true) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(actions)
+
+        aiStatus = label("", 12, muted, false).apply { setPadding(0, dp(10), 0, 0) }
+        c.addView(aiStatus)
+        aiBalanceText = label("", 12, gold, false).apply { setPadding(0, dp(6), 0, 0) }
+        c.addView(aiBalanceText)
+
+        c.addView(label("SAVED ACCOUNTS", 11, gold, true).apply { setPadding(0, dp(16), 0, dp(4)) })
+        aiSavedHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(aiSavedHost)
+
+        c.addView(ghostButton("Close") { closeAiHub() }.apply { (layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = dp(14) })
+
+        overlay.addView(scroll(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val parent = root.parent as? ViewGroup
+        if (parent != null) parent.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        else root.addView(overlay)
+
+        applyAiProvider(aiProviderId)
+        loadAiHub()
+    }
+
+    private fun closeAiHub() {
+        val o = aiOverlay ?: return
+        (o.parent as? ViewGroup)?.removeView(o)
+        aiOverlay = null
+        aiKeyField = null
+        aiBaseField = null
+        aiStatus = null
+        aiBalanceText = null
+        aiSavedHost = null
+        renderTab()
+    }
+
+    private fun aiSetStatus(text: String, color: Int = muted) {
+        aiStatus?.text = text
+        aiStatus?.setTextColor(color)
+    }
+
+    private fun applyAiProvider(id: String, keepModel: Boolean = false) {
+        aiProviderId = id
+        val p = aiProvEntry(id) ?: return
+        aiProviderBtn?.text = p.name
+        aiModels = p.models
+        if (!keepModel) aiModel = p.models.firstOrNull() ?: ""
+        else if (aiModel.isNotBlank() && p.models.isNotEmpty() && !p.models.contains(aiModel)) aiModel = p.models.first()
+        aiModelBtn?.text = when {
+            aiModel.isNotBlank() -> aiModel
+            id == "ollama" || id == "lmstudio" -> "Discover from server"
+            else -> "Select a model"
+        }
+        aiBaseWrap?.visibility = if (id == "custom" || id == "ollama" || id == "lmstudio") View.VISIBLE else View.GONE
+    }
+
+    private fun openAiProviderPicker() {
+        val names = aiProviders.map { it.name }.toTypedArray()
+        val idx = aiProviders.indexOfFirst { it.id == aiProviderId }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("AI Provider")
+            .setSingleChoiceItems(names, idx) { d, which ->
+                applyAiProvider(aiProviders[which].id)
+                d.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openAiModelPicker() {
+        if (aiModels.isEmpty()) {
+            manualAiModel()
+            return
+        }
+        val items = (aiModels + "Enter model manually…").toTypedArray()
+        val idx = aiModels.indexOf(aiModel).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("AI Model")
+            .setSingleChoiceItems(items, idx) { d, which ->
+                d.dismiss()
+                if (which >= aiModels.size) { manualAiModel(); return@setSingleChoiceItems }
+                aiModel = aiModels[which]
+                aiModelBtn?.text = aiModel
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun manualAiModel() {
+        val input = EditText(this).apply {
+            hint = "Exact model ID"
+            setSingleLine(true)
+            setText(aiModel)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Model ID")
+            .setView(input)
+            .setPositiveButton("Use") { _, _ ->
+                val v = input.text.toString().trim()
+                if (v.isNotEmpty()) {
+                    aiModel = v
+                    aiModelBtn?.text = v
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun aiSavedIdFor(provider: String): String {
+        var fallback = ""
+        for (i in 0 until aiConfigs.length()) {
+            val o = aiConfigs.optJSONObject(i) ?: continue
+            if (o.optString("provider") != provider) continue
+            if (o.optBoolean("active", false)) return o.optString("id")
+            if (fallback.isEmpty()) fallback = o.optString("id")
+        }
+        return fallback
+    }
+
+    private fun aiRequest(action: String, extra: JSONObject = JSONObject()): Result<JSONObject> =
+        SessionManager.run(this) { t -> SupabaseClient.hub(t, action, extra) }
+
+    private fun loadAiHub() {
+        aiSetStatus("Loading your AI configuration…")
+        Thread {
+            val cat = aiRequest("catalog")
+            cat.onSuccess { o ->
+                val arr = o.optJSONArray("providers") ?: JSONArray()
+                val list = mutableListOf<AiProv>()
+                for (i in 0 until arr.length()) {
+                    val p = arr.optJSONObject(i) ?: continue
+                    val models = mutableListOf<String>()
+                    val m = p.optJSONArray("models") ?: JSONArray()
+                    for (j in 0 until m.length()) models.add(m.optString(j))
+                    list.add(AiProv(p.optString("id"), p.optString("name", p.optString("id")), models, p.optBoolean("catalog", false)))
+                }
+                if (list.isNotEmpty()) aiProviders = list
+            }
+            val res = aiRequest("list")
+            runOnUiThread {
+                applyAiProvider(aiProviderId, keepModel = true)
+                res.onSuccess { o ->
+                    aiConfigs = o.optJSONArray("configs") ?: JSONArray()
+                    var active: JSONObject? = null
+                    for (i in 0 until aiConfigs.length()) {
+                        val c = aiConfigs.optJSONObject(i) ?: continue
+                        if (c.optBoolean("active", false)) active = c
+                    }
+                    if (active != null) {
+                        applyAiProvider(active.optString("provider"), keepModel = true)
+                        aiModel = active.optString("model")
+                        aiModelBtn?.text = aiModel
+                        aiSetStatus("Active: " + active.optString("name") + " · " + aiModel, green)
+                    } else {
+                        aiSetStatus("No active configuration yet. Choose a provider and test it.", muted)
+                    }
+                    renderAiSaved()
+                }.onFailure { e ->
+                    aiSetStatus(SessionManager.friendly(e), red)
+                }
+            }
+        }.start()
+    }
+
+    private fun renderAiSaved() {
+        val host = aiSavedHost ?: return
+        host.removeAllViews()
+        if (aiConfigs.length() == 0) {
+            host.addView(body("No saved accounts yet."))
+            return
+        }
+        for (i in 0 until aiConfigs.length()) {
+            val c = aiConfigs.optJSONObject(i) ?: continue
+            val id = c.optString("id")
+            val name = c.optString("name", "AI configuration")
+            val model = c.optString("model")
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            row.addView(label(name + " · " + model + (if (c.optBoolean("active", false)) "  (active)" else ""), 12, textColor, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(ghostButton("Use") {
+                Thread {
+                    aiRequest("activate", JSONObject().put("id", id)).onSuccess {
+                        runOnUiThread {
+                            aiSetStatus("Activated: $name · $model", green)
+                            loadAiHub()
+                        }
+                    }.onFailure { e -> runOnUiThread { aiSetStatus(SessionManager.friendly(e), red) } }
+                }.start()
+            })
+            row.addView(ghostButton("Delete") {
+                AlertDialog.Builder(this).setTitle("Delete configuration?")
+                    .setMessage("Its encrypted key is deleted too.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        Thread {
+                            aiRequest("delete", JSONObject().put("id", id)).onSuccess { runOnUiThread { loadAiHub() } }
+                        }.start()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            })
+            host.addView(row)
+        }
+    }
+
+    private fun aiDraft(): JSONObject {
+        val b = JSONObject().put("provider", aiProviderId)
+        if (aiModel.isNotBlank()) b.put("model", aiModel)
+        aiKeyField?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { b.put("apiKey", it) }
+        aiBaseField?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { b.put("baseUrl", it) }
+        if (aiProviderId == "custom") b.put("protocol", "openai")
+        val saved = aiSavedIdFor(aiProviderId)
+        if (saved.isNotBlank()) b.put("id", saved)
+        return b
+    }
+
+    private fun discoverAiModels() {
+        if (aiBusy) return
+        aiBusy = true
+        aiSetStatus("Discovering models for this account…")
+        val draft = aiDraft()
+        Thread {
+            aiRequest("discover_draft", draft).onSuccess { o ->
+                val arr = o.optJSONArray("models") ?: JSONArray()
+                val ids = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val id = m.optString("id")
+                    if (id.isNotBlank()) ids.add(id)
+                }
+                runOnUiThread {
+                    aiBusy = false
+                    if (ids.isEmpty()) {
+                        aiSetStatus("No models were returned for this account.", red)
+                    } else {
+                        aiModels = ids
+                        if (aiModel.isBlank() || !ids.contains(aiModel)) aiModel = ids[0]
+                        aiModelBtn?.text = aiModel
+                        aiSetStatus(ids.size.toString() + " models available. Select one, then Test Connection.", green)
+                    }
+                }
+            }.onFailure { e ->
+                runOnUiThread {
+                    aiBusy = false
+                    aiSetStatus("Models could not be discovered: " + SessionManager.friendly(e), red)
+                }
+            }
+        }.start()
+    }
+
+    private fun testAiHub(saveAfter: Boolean) {
+        if (aiBusy) return
+        if (aiModel.isBlank()) { aiSetStatus("Choose or enter a model first.", red); return }
+        aiBusy = true
+        aiSetStatus("Testing the selected model…")
+        val keyNow = aiKeyField?.text?.toString()?.trim().orEmpty()
+        val baseNow = aiBaseField?.text?.toString()?.trim().orEmpty()
+        val draft = aiDraft()
+        Thread {
+            aiRequest("test_draft", draft).onSuccess { o ->
+                val res = o.optJSONObject("result")
+                val ms = res?.optLong("latencyMs", 0) ?: 0
+                runOnUiThread {
+                    aiSetStatus("Connected. The model returned a valid response in " + ms + " ms.", green)
+                    aiKeyField?.setText("")
+                    o.optJSONObject("balance")?.let { showAiBalance(JSONObject().put("balance", it)) }
+                }
+                val savedId = aiSavedIdFor(aiProviderId)
+                if (!saveAfter) {
+                    if (savedId.isNotBlank()) {
+                        aiRequest("balance", JSONObject().put("id", savedId)).onSuccess { b -> runOnUiThread { showAiBalance(b) } }
+                    }
+                    runOnUiThread { aiBusy = false }
+                    return@onSuccess
+                }
+                val payload = JSONObject().put("provider", aiProviderId)
+                    .put("name", aiProvEntry(aiProviderId)?.name ?: aiProviderId)
+                    .put("model", aiModel)
+                if (baseNow.isNotEmpty()) payload.put("baseUrl", baseNow)
+                if (aiProviderId == "custom") payload.put("protocol", "openai")
+                if (keyNow.isNotEmpty()) payload.put("apiKey", keyNow)
+                if (savedId.isNotBlank()) payload.put("id", savedId)
+                aiRequest("save", payload).onSuccess { sr ->
+                    val id = sr.optString("id")
+                    aiRequest("activate", JSONObject().put("id", id)).onSuccess {
+                        runOnUiThread {
+                            aiBusy = false
+                            aiSetStatus("Connected, saved and activated for every SEVT device.", green)
+                            loadAiHub()
+                        }
+                    }.onFailure { e ->
+                        runOnUiThread { aiBusy = false; aiSetStatus("Saved, but activation failed: " + SessionManager.friendly(e), red) }
+                    }
+                    aiRequest("balance", JSONObject().put("id", id)).onSuccess { b -> runOnUiThread { showAiBalance(b) } }
+                }.onFailure { e ->
+                    runOnUiThread { aiBusy = false; aiSetStatus("Save failed: " + SessionManager.friendly(e), red) }
+                }
+            }.onFailure { e ->
+                runOnUiThread {
+                    aiBusy = false
+                    aiSetStatus("Connection failed: " + SessionManager.friendly(e) + ". Your saved configuration was not changed.", red)
+                }
+            }
+        }.start()
+    }
+
+    private fun showAiBalance(o: JSONObject) {
+        val b = o.optJSONObject("balance")
+        val el = aiBalanceText ?: return
+        if (b != null) {
+            el.text = b.optString("amount") + " " + b.optString("currency") + " remaining · " + b.optString("source", "provider")
+            el.setTextColor(gold)
+        } else {
+            el.text = o.optString("reason", "Balance unavailable through this API")
+            el.setTextColor(muted)
         }
     }
 

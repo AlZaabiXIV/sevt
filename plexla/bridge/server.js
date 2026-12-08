@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.2.3";
+const VERSION = "2.2.4";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -534,33 +534,180 @@ async function resolveTrailer(ratingKey, typeHint) {
   return { status: "none", reason: reason };
 }
 
+// ---- Media Availability System (MAS) --------------------------------------
+// Availability is computed asynchronously with bounded concurrency and a
+// timeout, grouped by media version and part. A version is only "complete"
+// when every mandatory part is confirmed readable. Unknown stays unknown.
+var AVAIL_TTL_MS = 30000;
+var AVAIL_CACHE_MAX = 400;
+var AVAIL_CONCURRENCY = 4;
+var AVAIL_PART_TIMEOUT_MS = 4000;
+var availCache = new Map();
+var availInflight = new Map();
+
+function checkPathAsync(file) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return; settled = true; resolve("timeout");
+    }, AVAIL_PART_TIMEOUT_MS);
+    fs.promises.access(file, fs.constants.R_OK).then(function () {
+      if (settled) return; settled = true; clearTimeout(timer); resolve("available");
+    }, function (err) {
+      if (settled) return; settled = true; clearTimeout(timer);
+      var code = (err && err.code) || "";
+      if (code === "EACCES" || code === "EPERM") resolve("permission-denied");
+      else if (code === "ENOENT" || code === "ENOTDIR" || code === "EINVAL") resolve("missing");
+      else if (code === "ETIMEDOUT" || code === "EBUSY" || code === "EAGAIN" || code === "ENOTREADY") resolve("timeout");
+      else resolve("unknown");
+    });
+  });
+}
+
+function sourceLabel(file) {
+  var s = String(file || "");
+  var drive = s.match(/^([A-Za-z]:)[\\/]/);
+  if (drive) return drive[1].toUpperCase() + "\\";
+  var share = s.match(/^(\\\\[^\\]+\\[^\\]+)/);
+  if (share) return share[1];
+  if (s.charAt(0) === "/") return "/";
+  return "local";
+}
+
+async function mapLimited(items, limit, fn) {
+  var out = new Array(items.length);
+  var next = 0;
+  async function worker() {
+    while (true) {
+      var i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i], i);
+    }
+  }
+  var workers = [];
+  for (var w = 0; w < Math.min(limit, items.length); w++) workers.push(worker());
+  await Promise.all(workers);
+  return out;
+}
+
+function summarizeAvailability(versions) {
+  var allParts = [];
+  versions.forEach(function (v) { v.parts.forEach(function (p) { allParts.push(p); }); });
+  if (!versions.length) return { status: "unknown", reason: "no-media-parts" };
+  var complete = versions.filter(function (v) { return v.complete; });
+  var anyAvailablePart = allParts.some(function (p) { return p.state === "available"; });
+  var allDefinitelyMissing = allParts.length > 0 && allParts.every(function (p) { return p.state === "missing"; });
+  var allTimedOut = allParts.length > 0 && allParts.every(function (p) { return p.state === "timeout"; });
+  var status;
+  var reason = "";
+  if (complete.length > 0) {
+    status = "available";
+    if (complete.length < versions.length) reason = "available-alternative-version";
+  } else if (allDefinitelyMissing) {
+    status = "unavailable";
+    reason = "all-versions-missing";
+  } else if (anyAvailablePart) {
+    status = "partial";
+    reason = "no-complete-version";
+  } else if (allTimedOut) {
+    status = "unknown";
+    reason = "storage-timeout";
+  } else {
+    status = "unknown";
+    reason = "storage-unverified";
+  }
+  return {
+    status: status,
+    reason: reason,
+    counts: {
+      versions: versions.length,
+      completeVersions: complete.length,
+      parts: allParts.length,
+      availableParts: allParts.filter(function (p) { return p.state === "available"; }).length
+    }
+  };
+}
+
+async function computeAvailability(key) {
+  var itemRes = await plexJson("/library/metadata/" + encodeURIComponent(key));
+  var item = itemRes && itemRes.MediaContainer && itemRes.MediaContainer.Metadata && itemRes.MediaContainer.Metadata[0];
+  if (!item) return { status: "unknown", reason: "metadata-unavailable", checkedAt: new Date().toISOString() };
+  var media = item.Media || [];
+  if (!media.length) return { status: "unknown", reason: "no-media-versions", checkedAt: new Date().toISOString() };
+
+  var versions = [];
+  for (var mi = 0; mi < media.length; mi++) {
+    var m = media[mi] || {};
+    var rawParts = m.Part || [];
+    var parts = rawParts.map(function (p, pi) {
+      return { index: pi, file: String((p && p.file) || "") };
+    });
+    versions.push({
+      index: mi,
+      id: String(m.id || ""),
+      container: String(m.container || ""),
+      videoResolution: String(m.videoResolution || ""),
+      parts: parts,
+      source: sourceLabel(parts.length ? parts[0].file : ""),
+      complete: false,
+      state: "unknown"
+    });
+  }
+
+  var flat = [];
+  versions.forEach(function (v) { v.parts.forEach(function (p) { flat.push({ version: v, part: p }); }); });
+  await mapLimited(flat, AVAIL_CONCURRENCY, async function (entry) {
+    entry.part.state = entry.part.file ? await checkPathAsync(entry.part.file) : "unknown";
+    entry.part.file = undefined;
+    return true;
+  });
+
+  versions.forEach(function (v) {
+    var states = v.parts.map(function (p) { return p.state; });
+    v.complete = states.length > 0 && states.every(function (s) { return s === "available"; });
+    if (v.complete) v.state = "available";
+    else if (states.some(function (s) { return s === "available"; })) v.state = "partial";
+    else if (states.length && states.every(function (s) { return s === "missing"; })) v.state = "unavailable";
+    else v.state = "unknown";
+  });
+
+  var summary = summarizeAvailability(versions);
+  return {
+    status: summary.status,
+    reason: summary.reason,
+    versions: versions,
+    counts: summary.counts,
+    checkedAt: new Date().toISOString()
+  };
+}
+
 function availabilityHandler(req, res, origin, user) {
   if (!PLEX_TOKEN) return json(res, 503, { status: "unconfigured", reason: "plex-token-missing" }, origin);
   var u;
   try { u = new URL(req.url, "http://127.0.0.1"); } catch (e) { return json(res, 400, { error: "invalid request" }, origin); }
   var key = String(u.searchParams.get("key") || "");
   if (!/^\d{1,18}$/.test(key)) return json(res, 400, { error: "invalid key" }, origin);
-  plexJson("/library/metadata/" + encodeURIComponent(key)).then(function (itemRes) {
-    var item = itemRes && itemRes.MediaContainer && itemRes.MediaContainer.Metadata && itemRes.MediaContainer.Metadata[0];
-    if (!item) return json(res, 200, { status: "unknown", reason: "metadata-unavailable" }, origin);
-    var parts = [];
-    (item.Media || []).forEach(function (m, mi) {
-      (m.Part || []).forEach(function (p, pi) {
-        var file = String(p.file || "");
-        if (!file) { parts.push({ media: mi, part: pi, state: "unknown" }); return; }
-        var exists = false;
-        try { exists = fs.existsSync(file); } catch (e) { exists = false; }
-        parts.push({ media: mi, part: pi, state: exists ? "available" : "missing" });
-      });
+
+  var hit = availCache.get(key);
+  if (hit && Date.now() - hit.at < AVAIL_TTL_MS) {
+    return json(res, 200, Object.assign({}, hit.payload, { cached: true }), origin);
+  }
+  if (availInflight.has(key)) {
+    return availInflight.get(key).then(function (payload) {
+      json(res, 200, Object.assign({}, payload, { cached: false }), origin);
     });
-    if (!parts.length) return json(res, 200, { status: "unknown", reason: "no-media-parts" }, origin);
-    var available = parts.some(function (p) { return p.state === "available"; });
-    var missing = parts.every(function (p) { return p.state === "missing"; });
-    return json(res, 200, {
-      status: missing ? "unavailable" : (available ? (parts.some(function (p) { return p.state === "missing"; }) ? "partial" : "available") : "unknown"),
-      parts: parts,
-      checkedAt: new Date().toISOString()
-    }, origin);
+  }
+  var p = computeAvailability(key).catch(function () {
+    return { status: "unknown", reason: "connector-error", checkedAt: new Date().toISOString() };
+  }).then(function (payload) {
+    availCache.set(key, { at: Date.now(), payload: payload });
+    if (availCache.size > AVAIL_CACHE_MAX) availCache.delete(availCache.keys().next().value);
+    availInflight.delete(key);
+    return payload;
+  });
+  availInflight.set(key, p);
+  p.then(function (payload) {
+    json(res, 200, Object.assign({}, payload, { cached: false }), origin);
   });
 }
 

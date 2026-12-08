@@ -55,8 +55,8 @@ log('ASM-11 the voice service renews through the shared SessionManager',
 log('ASM-12 no unguarded raw-token command submission remains in the service',
   !/SupabaseClient\.sendVoice\(accessToken/.test(svc) && !/itdmTargetReady\(accessToken/.test(svc),
   'guarded');
-log('ASM-13 Android release is v1.3.5 with versionCode 9',
-  /versionName = "1\.3\.5"/.test(gradle) && /versionCode = 9/.test(gradle),
+log('ASM-13 Android release is v1.3.6 with versionCode 10',
+  /versionName = "1\.3\.6"/.test(gradle) && /versionCode = 10/.test(gradle),
   'version');
 log('ASM-14 the website keeps automatic token refresh enabled',
   /autoRefreshToken: true/.test(read('website/src/main.js')),

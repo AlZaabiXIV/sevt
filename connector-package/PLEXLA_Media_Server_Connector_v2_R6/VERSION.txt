@@ -1,0 +1,5 @@
+PLEXLA Media Server Connector v2 R6 (2.2.4)
+Build: 2026-12-08
+Runtime: Node.js 18 or newer
+Package: PLEXLA_Media_Server_Connector_v2_R6.zip
+Changes: completes the Media Availability System - asynchronous bounded part checks, media-version and multipart grouping, permission/timeout classification, bounded cache with request coalescing, and no filesystem paths in responses. Retains the R5 availability endpoint, R4 installation/update/rollback, BOM, provider and manifest corrections.

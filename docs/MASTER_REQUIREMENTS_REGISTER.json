@@ -1,7 +1,7 @@
 {
   "project": "SEVT / Plexla",
   "generated": "2026-12-08",
-  "baseline": "0c7f8f2",
+  "baseline": "stage03.5-complete (287848a)",
   "requirements": [
     {
       "id": "SEVT-AUTH-001",
@@ -365,13 +365,13 @@
     },
     {
       "id": "PLEX-CTE-003",
-      "stage": "03.5",
-      "requirement": "DMCP compact/fullscreen/restore",
+      "stage": "03.6",
+      "requirement": "Plexla availability messages use accurate connector reasons",
       "ownerApproved": true,
-      "status": "Implemented and verified",
-      "evidence": "DMCP 14/14",
-      "blocker": "",
-      "priority": "High"
+      "status": "Implemented",
+      "evidence": "Reason map in plexla.html v42",
+      "blocker": "Media PC deployment",
+      "priority": "Medium"
     },
     {
       "id": "PLEX-UMSS-001",
@@ -425,12 +425,12 @@
     },
     {
       "id": "PLEX-MAS-001",
-      "stage": "03.5",
+      "stage": "03.6",
       "requirement": "Full MAS state model, storage detection, filters, recovery",
       "ownerApproved": true,
-      "status": "Partially implemented foundation",
-      "evidence": "Availability endpoint + badge",
-      "blocker": "Full scope pending",
+      "status": "Implemented for version/part availability, filters pending",
+      "evidence": "MAS 16/16 + R6 package 18/18",
+      "blocker": "Storage-source auto-detection and availability filters pending",
       "priority": "Critical"
     },
     {
@@ -475,12 +475,12 @@
     },
     {
       "id": "AND-REL-001",
-      "stage": "03.5",
-      "requirement": "v1.3.5 contains the revoke fix",
+      "stage": "03.6",
+      "requirement": "v1.3.6 contains UDCS and Android UAIH",
       "ownerApproved": true,
-      "status": "Implemented and verified",
-      "evidence": "DEX contains p_device_id; versionCode 9",
-      "blocker": "",
+      "status": "Built and signed; physical installation pending",
+      "evidence": "versionCode 10; SHA-256 bd98be3d…; cert 3d853599…",
+      "blocker": "Samsung in-place install and microphone test",
       "priority": "High"
     },
     {
@@ -502,6 +502,136 @@
       "evidence": "R5 12/12",
       "blocker": "Media PC deploy",
       "priority": "High"
+    },
+    {
+      "id": "AND-UDCS-001",
+      "stage": "03.6",
+      "requirement": "Microphone no longer blocked by legacy pairing code",
+      "ownerApproved": true,
+      "status": "Implemented; physical pending",
+      "evidence": "UDCS source gate 19/19; compileReleaseKotlin clean",
+      "blocker": "Physical Samsung verification",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-UDCS-002",
+      "stage": "03.6",
+      "requirement": "Unified target state (authorized/offline/revoked) in header, card and wizard",
+      "ownerApproved": true,
+      "status": "Implemented; physical pending",
+      "evidence": "RG-90-05/06/07",
+      "blocker": "Physical Samsung verification",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-UDCS-003",
+      "stage": "03.6",
+      "requirement": "Exclusive target routing preserved; no auto-redirect when offline",
+      "ownerApproved": true,
+      "status": "Implemented and verified in source",
+      "evidence": "RG-90-10; targetId+commandId unchanged",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "AND-UAIH-001",
+      "stage": "03.6",
+      "requirement": "Android AI Integration Hub using shared gateway",
+      "ownerApproved": true,
+      "status": "Implemented; physical pending",
+      "evidence": "RG-91-01..07",
+      "blocker": "Physical Samsung verification",
+      "priority": "High"
+    },
+    {
+      "id": "AND-UAIH-002",
+      "stage": "03.6",
+      "requirement": "Three-field primary UI and automatic provider models",
+      "ownerApproved": true,
+      "status": "Implemented; physical pending",
+      "evidence": "Shared catalog action + fallback",
+      "blocker": "Needs an owner API key for live inference",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-UAIH-001",
+      "stage": "03.6",
+      "requirement": "Transactional Test Connection: failure never replaces working config",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "UAIH 11/11 including UAIH-10",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-UAIH-002",
+      "stage": "03.6",
+      "requirement": "Shared authoritative provider catalog for website and Android",
+      "ownerApproved": true,
+      "status": "Implemented",
+      "evidence": "ai-hub catalog action; website sync + Android fallback",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-UAIH-003",
+      "stage": "03.6",
+      "requirement": "Genuine selected-model inference and balance",
+      "ownerApproved": true,
+      "status": "Implemented; live credential test pending",
+      "evidence": "test_draft + balance in response",
+      "blocker": "No owner provider credential supplied",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AIH-004",
+      "stage": "03.6",
+      "requirement": "Custom endpoint SSRF policy: HTTPS, DNS resolution, private ranges blocked, no redirects",
+      "ownerApproved": true,
+      "status": "Implemented; residual rebinding risk documented",
+      "evidence": "17/17 address cases; redirect:error",
+      "blocker": "Deno fetch cannot pin the resolved IP",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-AIH-005",
+      "stage": "03.6",
+      "requirement": "Private AI (Ollama/LM Studio) must not proxy through the public gateway",
+      "ownerApproved": true,
+      "status": "Enforced; connector pending",
+      "evidence": "Public gateway rejects private destinations",
+      "blocker": "Requires a dedicated authenticated connector or Cloudflare Tunnel hostname",
+      "priority": "High"
+    },
+    {
+      "id": "CON-R6-001",
+      "stage": "03.6",
+      "requirement": "Connector R6 asynchronous, version-grouped MAS",
+      "ownerApproved": true,
+      "status": "Built and package-tested",
+      "evidence": "R6 18/18; MAS 16/16; SHA-256 a4568f08…",
+      "blocker": "Media PC deployment",
+      "priority": "Critical"
+    },
+    {
+      "id": "CON-R6-002",
+      "stage": "03.6",
+      "requirement": "Permission/timeout classification and no path disclosure",
+      "ownerApproved": true,
+      "status": "Implemented and verified",
+      "evidence": "PKG-R6-13/14; MAS permission cases",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-REL-036",
+      "stage": "03.6",
+      "requirement": "Stage 03.6 release artifacts and report",
+      "ownerApproved": true,
+      "status": "In progress",
+      "evidence": "R6 ZIP + APK 1.3.6",
+      "blocker": "Full regression + PDF",
+      "priority": "Critical"
     }
   ]
 }
