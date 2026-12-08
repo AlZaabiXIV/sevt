@@ -1,6 +1,6 @@
 # Master Requirements Register
 
-Generated 2026-12-09. Baseline `stage03.8-baseline (025d82e)`.
+Generated 2026-12-09. Baseline `stage03.8-r1-baseline (4430bb2)`.
 
 | ID | Stage | Requirement | Status | Evidence / Blocker |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Generated 2026-12-09. Baseline `stage03.8-baseline (025d82e)`.
 | PLEX-ART-001 | 03.4-R1 | Initial artwork without second Home click | Implemented, owner-library pending | ART 6/6 controlled / Blocker: Real library |
 | PLEX-AUTH-001 | 03.4-R1 | Session renewal and functional Retry | Implemented and verified | Plexla 22/22 |
 | PLEX-SET-001 | 03.4-R2 | Categorized bounded settings, one control | Implemented and verified | PUX 17/17 |
-| PLEX-LRS-001 | 03.5 | Reorder mode with grips, Done/Cancel | Implemented and verified | R3 15/15 |
+| PLEX-LRS-001 | 03.8-R1 | Visible, accessible sidebar library reordering | Implemented and demonstrated | menu reachable, move buttons, Done/Cancel/reload persisted |
 | PLEX-POST-001 | 03.4-R2 | Poster overlays, gold Play, selection | Implemented and verified | PUX 17/17 |
 | PLEX-MMS-001 | 03.4-R2 | Multi-selection and bulk toolbar | Implemented and verified | PUX 17/17 |
 | PLEX-PL-001 | 03.4-R2 | Plexla account playlists (labelled local) | Implemented and verified | PUX 17/17 |
@@ -79,21 +79,17 @@ Generated 2026-12-09. Baseline `stage03.8-baseline (025d82e)`.
 | PLEX-PMRS-001 | 03.7 | Plex migration and restoration system | Blocked | Historical import audit only / Blocker: No Plex account or Media PC access |
 | PLEX-MAS-002 | 03.7 | MAS storage monitoring, recovery and availability filters | Partially implemented | R6 async version-aware availability / Blocker: No storage to monitor; no library index for filters |
 | SEVT-REL-037 | 03.7 | Stage 03.7 release artifacts and report | In progress | APK 1.3.7, website v79, Plexla v43 / Blocker: Full regression and PDF |
-| SEVT-MPS-003 | 03.8 | Same-title replay after Escape/Back/Stop | Implemented and demonstrated | 10/10 cycles; refused transcode recovers; permanent failure shows Retry |
+| SEVT-MPS-003 | 03.8-R1 | Same-title replay after Escape/Back/Stop | Corrected; production confirmation pending | stateful upstream model: same-identifier restart; 10/10 cycles / Blocker: Owner confirmation on the real library |
 | SEVT-UACS-001 | 03.8 | Voice play requests execute real media | Implemented and demonstrated | 10/10 UACS checks; deterministic resolver before the model / Blocker: Physical microphone confirmation |
 | SEVT-CW-001 | 03.8 | Continue Watching central Play and direct resume | Implemented and demonstrated | deck Play added; resumed at 11.6 s without a prompt |
 | SEVT-CW-002 | 03.8 | Watch Trailer from Continue Watching | Implemented and demonstrated | trailer opened from CW context menu after the anchor fix / Blocker: Real trailer provider pending |
 | SEVT-PHMS-001 | 03.8 | 10 s Continue Watching / 20 s Recently Played thresholds | Implemented and demonstrated | exact boundaries plus 5 s and 12 s sessions; existing progress preserved |
-| SEVT-APIP-001 | 03.8 | PiP keeps the library usable with one session | Implemented and demonstrated | player stepped aside, chip, time advanced, restore kept position / Blocker: Physical Tesla PiP behaviour |
+| SEVT-APIP-001 | 03.8-R1 | PiP keeps the library usable with one session | Corrected and demonstrated | 10 native exit cycles restore; paused restore; explicit Stop / Blocker: Physical native Back to tab click |
 | SEVT-AKMS-001 | 03.8 | Selectors do not summon the car keyboard on open | Implemented and demonstrated | 8/8 AKMS checks on the real provider picker / Blocker: Physical Tesla keyboard confirmation |
 | PLEX-HLCS-001 | 03.8 | Library hiding, dedicated Home rows, Home reordering | Not implemented | Scope deferred within this revision / Blocker: Requires a real multi-library server to verify |
 | PLEX-AMES-001 | 03.8 | Plex-style metadata and artwork editor | Not implemented | No decorative editor shipped / Blocker: Writable test library and server-side metadata support |
 | PLEX-PMRS-002 | 03.8 | Operational migration preview and My Plex | Blocked | Audit only; no interface shipped / Blocker: Authorised Plex account and server access |
 | SEVT-REL-038 | 03.8 | Stage 03.8 release artifacts and report | In progress | Web v80/v4/v44 / Blocker: Final regression and PDF |
-
-## Supersessions
-- Automatic hover trailer activation is superseded by manual Watch Trailer.
-- Historical regression gates pinned to earlier release numbers are updated with each release and the reason recorded.
-
-## Cancelled (do not revive)
-- Tesla telemetry, CAN bus, S3XY Commander integration and vehicle control.
+| SEVT-MPS-004 | 03.8-R1 | Replay must not depend on another title being played | Corrected in client and connector | session identifier reuse + connector release; RPL-10/11 / Blocker: Owner production confirmation |
+| CON-R7-001 | 03.8-R1 | Connector releases the previous transcode session before a new start | Built and package-tested | R7 2.2.5, 19/19; stop before restart observed / Blocker: Media PC installation |
+| SEVT-REL-039 | 03.8-R1 | Stage 03.8-R1 release artifacts and report | In progress | Plexla v45, connector R7 / Blocker: Final regression and PDF |

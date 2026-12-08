@@ -165,6 +165,39 @@ const stateRow = () => ev(`(function(){try{
   log('PHMS-11 returning restores the same session and position',
     restored && restored.pip === false && restored.hidden === false && restored.chip === false && Math.abs(restored.t - t2) < 4,
     JSON.stringify(restored));
+  // Native exit (Back to tab) must restore, never dispose, and must survive repetition.
+  let restoreOk = 0; const restoreFails = [];
+  for (let i = 0; i < 10; i++) {
+    await ev(`(function(){var v=document.getElementById('video'); v.dispatchEvent(new Event('enterpictureinpicture'));})()`);
+    await sleep(250);
+    const entering = await ev(`document.getElementById('player').classList.contains('pip')`);
+    await ev(`(function(){var v=document.getElementById('video'); v.dispatchEvent(new Event('leavepictureinpicture'));})()`);
+    await sleep(350);
+    const after = await ev(`(function(){var p=document.getElementById('player'),v=document.getElementById('video');
+      return {pip:p.classList.contains('pip'),hidden:p.hidden,paused:v.paused,w:v.videoWidth};})()`);
+    if (entering === true && after && after.pip === false && after.hidden === false && after.w > 0) restoreOk++;
+    else restoreFails.push({ cycle: i + 1, entering, after });
+  }
+  log('PHMS-13 a native PiP exit restores the full player ten times without disposing playback',
+    restoreOk === 10, 'ok=' + restoreOk + '/10 ' + JSON.stringify(restoreFails.slice(0, 2)));
+
+  // Restoration while paused must stay paused.
+  await ev(`document.getElementById('video').pause()`); await sleep(300);
+  await ev(`(function(){var v=document.getElementById('video'); v.dispatchEvent(new Event('enterpictureinpicture'));})()`);
+  await sleep(300);
+  await ev(`(function(){var v=document.getElementById('video'); v.dispatchEvent(new Event('leavepictureinpicture'));})()`);
+  await sleep(400);
+  const pausedRestore = await ev(`(function(){var p=document.getElementById('player'),v=document.getElementById('video');
+    return {hidden:p.hidden,paused:v.paused,pip:p.classList.contains('pip')};})()`);
+  log('PHMS-14 restoring while paused stays paused', pausedRestore && pausedRestore.hidden === false && pausedRestore.paused === true && pausedRestore.pip === false, JSON.stringify(pausedRestore));
+
+  // Explicit Stop must end the session.
+  await ev(`(function(){document.getElementById('video').dispatchEvent(new Event('enterpictureinpicture'));})()`);
+  await sleep(250);
+  await ev(`(function(){document.getElementById('pipStop').click();})()`);
+  await sleep(600);
+  const stoppedPip = await ev(`(function(){var p=document.getElementById('player');return {hidden:p.hidden,pip:p.classList.contains('pip')};})()`);
+  log('PHMS-15 the explicit Stop control ends the session', stoppedPip && stoppedPip.hidden === true && stoppedPip.pip === false, JSON.stringify(stoppedPip));
   await closePlayer();
 
   log('PHMS-12 no uncaught runtime exceptions', errors.length === 0, JSON.stringify(errors.slice(0, 3)));

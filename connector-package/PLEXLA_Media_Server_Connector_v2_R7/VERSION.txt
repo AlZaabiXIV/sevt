@@ -1,0 +1,5 @@
+PLEXLA Media Server Connector v2 R7 (2.2.5)
+Build: 2026-12-09
+Runtime: Node.js 18 or newer
+Package: PLEXLA_Media_Server_Connector_v2_R7.zip
+Changes: transcode session ownership. The connector tracks the transcode session it last proxied per media path and releases it before a new start, so replaying the same title cannot be refused by a one-slot transcoder because of stale upstream state. Retains R6 availability, R4 installation/update/rollback and all prior corrections.

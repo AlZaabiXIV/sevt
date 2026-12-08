@@ -68,7 +68,12 @@ function log(id, ok, e) { if (ok) { pass++; console.log('[PASS] ' + id + ' :: ' 
 
   // ---------- Sidebar ----------
   const side = await ev(`(function(){var rows=document.querySelectorAll('#libNav .lib-row');var ico=0;var more=[];Array.prototype.forEach.call(rows,function(r){if(r.querySelector('.lib-ico'))ico++;var m=r.querySelector('.lib-more');if(m)more.push(getComputedStyle(m).opacity);});return {rows:rows.length,ico:ico,more:more.slice(0,3),navs:Array.prototype.map.call(document.querySelectorAll('.nav-item[data-nav]'),function(n){return n.textContent.trim();})};})()`);
-  log('PUX-04 sidebar uses compact icon rows and keeps contextual menus', side.rows >= 2 && side.ico === side.rows && side.more.every((o) => o === '0'), JSON.stringify(side));
+  // Superseded by Stage 03.8-R1: the owner could not find the library control, so
+  // it is now a permanent low-emphasis affordance instead of hover-only. The gate
+  // asserts the control exists on every row with a reduced, non-disappearing opacity.
+  log('PUX-04 sidebar uses compact icon rows with a visible contextual control',
+    side.rows >= 2 && side.ico === side.rows && side.more.length === side.rows && side.more.every((o) => Number(o) > 0 && Number(o) <= 0.5),
+    JSON.stringify(side));
 
   // ---------- Posters and MMS ----------
   const post = await ev(`(function(){var p=document.querySelector('#homeRows .poster');return p?{sel:!!p.querySelector('.poster-sel'),play:!!p.querySelector('.poster-play'),more:!!p.querySelector('.more')}:null;})()`);

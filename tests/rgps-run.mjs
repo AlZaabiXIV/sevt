@@ -47,7 +47,11 @@ const SUITES = [
   { file: 'avrc/replay-avrc.mjs', gates: ['RG-103', 'RG-104'] },
   { file: 'avrc/uacs-avrc.mjs', gates: ['RG-105', 'RG-106'] },
   { file: 'avrc/media-ux-avrc.mjs', gates: ['RG-107', 'RG-108'] },
-  { file: 'avrc/akms-avrc.mjs', gates: ['RG-109', 'RG-110'] }
+  { file: 'avrc/akms-avrc.mjs', gates: ['RG-109', 'RG-110'] },
+  // Stage 03.8-R1
+  { file: 'avrc/replay-stateful-avrc.mjs', gates: ['RG-111', 'RG-112'] },
+  { file: 'connector-r7-package-test.mjs', gates: ['RG-113', 'RG-114'] },
+  { file: 'avrc/lrs-avrc.mjs', gates: ['RG-115', 'RG-116'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

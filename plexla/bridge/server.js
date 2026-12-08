@@ -23,7 +23,7 @@ const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
 const ytOfficialChannel = TM.ytOfficialChannel, ytScore = TM.ytScore, isoDurationSec = TM.isoDurationSec;
 
-const VERSION = "2.2.4";
+const VERSION = "2.2.5";
 const STARTED = Date.now();
 
 function defaultDataDir() {
@@ -208,6 +208,49 @@ function safeLocation(loc) {
 }
 
 var FORWARD_HEADERS = ["accept", "range", "if-none-match", "if-modified-since", "user-agent"];
+// ---- Transcode session ownership -------------------------------------
+// A Plex server with a small transcode limit refuses a NEW session identifier
+// for a media whose previous session is still held. The connector tracks the
+// session it last proxied per media path and releases it before a new start,
+// so a replay does not depend on the client's teardown timing.
+var transcodeByPath = new Map();
+var TRANSCODE_TRACK_MAX = 200;
+
+function plexGet(pathOnly) {
+  return new Promise(function (resolve) {
+    var target;
+    try { target = new URL(pathOnly, PLEX_URL + "/"); } catch (e) { return resolve(false); }
+    var lib = target.protocol === "https:" ? https : http;
+    var r = lib.request(target, { method: "GET", headers: { host: target.host, "X-Plex-Token": PLEX_TOKEN, accept: "application/json" } }, function (up) {
+      up.resume();
+      up.on("end", function () { resolve(up.statusCode >= 200 && up.statusCode < 400); });
+    });
+    r.on("error", function () { resolve(false); });
+    r.setTimeout(4000, function () { r.destroy(); resolve(false); });
+    r.end();
+  });
+}
+
+function releaseTranscodeSession(sessionId) {
+  if (!sessionId) return Promise.resolve(false);
+  return plexGet("/video/:/transcode/universal/stop?session=" + encodeURIComponent(sessionId));
+}
+
+async function releaseStaleTranscode(pathOnly, query) {
+  var key = String(query.get("path") || "");
+  var sid = String(query.get("session") || "");
+  if (!key || !sid) return;
+  var prev = transcodeByPath.get(key);
+  if (prev && prev !== sid) {
+    console.log("[connector] releasing stale transcode", prev, "for", key);
+    await releaseTranscodeSession(prev);
+  }
+  transcodeByPath.set(key, sid);
+  if (transcodeByPath.size > TRANSCODE_TRACK_MAX) {
+    transcodeByPath.delete(transcodeByPath.keys().next().value);
+  }
+}
+
 function proxy(req, res, plexPath, origin) {
   var target;
   try { target = new URL(plexPath, PLEX_URL + "/"); } catch (e) { return json(res, 400, { error: "invalid request path" }, origin); }
@@ -844,6 +887,15 @@ var server = http.createServer(function (req, res) {
 
     if (!pathAllowed(pathOnly)) return json(res, 403, { error: "endpoint not permitted" }, origin);
     var upstreamPath = req.url.indexOf("/plex") === 0 ? req.url.slice(5) : req.url;
+
+    // A new transcode start releases the session this connector previously held
+    // for the same media, so replaying a title does not need a free slot first.
+    if (/^\/video\/:\/transcode\/universal\/start\.[A-Za-z0-9]+$/.test(pathOnly)) {
+      var tq2 = new URL(req.url, "http://x").searchParams;
+      return releaseStaleTranscode(pathOnly, tq2).then(function () {
+        proxy(req, res, upstreamPath, origin);
+      }).catch(function () { proxy(req, res, upstreamPath, origin); });
+    }
     return proxy(req, res, upstreamPath, origin);
   }).catch(function () {
     json(res, 401, { error: "authentication required" }, origin);

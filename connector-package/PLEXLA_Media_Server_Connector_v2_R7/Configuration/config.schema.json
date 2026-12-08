@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PLEXLA Media Server Connector configuration",
+  "type": "object",
+  "required": [
+    "plexUrl",
+    "plexTokenFile",
+    "supabaseUrl",
+    "supabaseAnon",
+    "sevtOrigin",
+    "port",
+    "bind",
+    "mediaAccess",
+    "managementKey"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "2.2.5"
+    },
+    "plexUrl": {
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "plexTokenFile": {
+      "type": "string"
+    },
+    "supabaseUrl": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "supabaseAnon": {
+      "type": "string",
+      "minLength": 20
+    },
+    "sevtOrigin": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "bind": {
+      "type": "string",
+      "const": "127.0.0.1"
+    },
+    "mediaAccess": {
+      "type": "string",
+      "description": "Comma-separated SEVT UUIDs, or all with explicit approval. Empty denies all."
+    },
+    "authCacheMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+    },
+    "managementKey": {
+      "type": "string",
+      "minLength": 32
+    },
+    "publicHostname": {
+      "type": "string"
+    },
+    "localOnly": {
+      "type": "boolean"
+    },
+    "tmdbApiKey": {
+      "type": "string",
+      "description": "Private TMDB API key for official trailer discovery. Never leave this host."
+    },
+    "youtubeApiKey": {
+      "type": "string",
+      "description": "Optional private YouTube Data API key. Not required for TMDB trailer playback."
+    }
+  },
+  "additionalProperties": false
+}

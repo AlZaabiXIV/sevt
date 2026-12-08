@@ -1,7 +1,7 @@
 {
   "project": "SEVT / Plexla",
   "generated": "2026-12-09",
-  "baseline": "stage03.8-baseline (025d82e)",
+  "baseline": "stage03.8-r1-baseline (4430bb2)",
   "requirements": [
     {
       "id": "SEVT-AUTH-001",
@@ -305,11 +305,11 @@
     },
     {
       "id": "PLEX-LRS-001",
-      "stage": "03.5",
-      "requirement": "Reorder mode with grips, Done/Cancel",
+      "stage": "03.8-R1",
+      "requirement": "Visible, accessible sidebar library reordering",
       "ownerApproved": true,
-      "status": "Implemented and verified",
-      "evidence": "R3 15/15",
+      "status": "Implemented and demonstrated",
+      "evidence": "menu reachable, move buttons, Done/Cancel/reload persisted",
       "blocker": "",
       "priority": "High"
     },
@@ -755,12 +755,12 @@
     },
     {
       "id": "SEVT-MPS-003",
-      "stage": "03.8",
+      "stage": "03.8-R1",
       "requirement": "Same-title replay after Escape/Back/Stop",
       "ownerApproved": true,
-      "status": "Implemented and demonstrated",
-      "evidence": "10/10 cycles; refused transcode recovers; permanent failure shows Retry",
-      "blocker": "",
+      "status": "Corrected; production confirmation pending",
+      "evidence": "stateful upstream model: same-identifier restart; 10/10 cycles",
+      "blocker": "Owner confirmation on the real library",
       "priority": "Critical"
     },
     {
@@ -805,12 +805,12 @@
     },
     {
       "id": "SEVT-APIP-001",
-      "stage": "03.8",
+      "stage": "03.8-R1",
       "requirement": "PiP keeps the library usable with one session",
       "ownerApproved": true,
-      "status": "Implemented and demonstrated",
-      "evidence": "player stepped aside, chip, time advanced, restore kept position",
-      "blocker": "Physical Tesla PiP behaviour",
+      "status": "Corrected and demonstrated",
+      "evidence": "10 native exit cycles restore; paused restore; explicit Stop",
+      "blocker": "Physical native Back to tab click",
       "priority": "High"
     },
     {
@@ -860,6 +860,36 @@
       "ownerApproved": true,
       "status": "In progress",
       "evidence": "Web v80/v4/v44",
+      "blocker": "Final regression and PDF",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-MPS-004",
+      "stage": "03.8-R1",
+      "requirement": "Replay must not depend on another title being played",
+      "ownerApproved": true,
+      "status": "Corrected in client and connector",
+      "evidence": "session identifier reuse + connector release; RPL-10/11",
+      "blocker": "Owner production confirmation",
+      "priority": "Critical"
+    },
+    {
+      "id": "CON-R7-001",
+      "stage": "03.8-R1",
+      "requirement": "Connector releases the previous transcode session before a new start",
+      "ownerApproved": true,
+      "status": "Built and package-tested",
+      "evidence": "R7 2.2.5, 19/19; stop before restart observed",
+      "blocker": "Media PC installation",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-REL-039",
+      "stage": "03.8-R1",
+      "requirement": "Stage 03.8-R1 release artifacts and report",
+      "ownerApproved": true,
+      "status": "In progress",
+      "evidence": "Plexla v45, connector R7",
       "blocker": "Final regression and PDF",
       "priority": "Critical"
     }
