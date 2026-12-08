@@ -413,6 +413,10 @@ textarea.input{resize:vertical;min-height:80px;font-family:inherit}
 .uss-item.on{background:rgba(240,168,32,.14);color:#fff}
 .uss-item-c{color:var(--accent,#f0a820);flex:none}
 .uss-search{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid #2a333d;background:#0d1218;color:#e6e9ee;font-size:.95rem;margin-bottom:8px}
+.uss-search-launch{display:flex;gap:8px;margin-bottom:8px}
+.uss-search-btn,.uss-search-done{min-height:46px;padding:10px 14px;border-radius:10px;border:1px solid #2a333d;background:#131a22;color:#e6e9ee;font-size:.92rem;cursor:pointer}
+.uss-search-btn{flex:1;text-align:left}
+.uss-search-btn:hover,.uss-search-done:hover{border-color:var(--accent);color:var(--accent)}
 .uss-empty{padding:18px;text-align:center;color:#8a94a0}
 .uss-results{max-height:52vh;overflow:auto}
 @media (max-width:600px){.uss-pop{width:100%;max-height:86vh}.uss-opt{min-height:48px;font-size:.95rem}}
@@ -819,6 +823,9 @@ body.ine-immersive .sini-panel{bottom:66px}
 .aih-x{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer}
 .aih-search-wrap{padding:10px 12px;border-bottom:1px solid var(--border);flex:none}
 .aih-search-wrap .input{height:40px;width:100%}
+.aih-search-launch,.aih-search-done{height:40px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:0 14px;font-size:.92rem;cursor:pointer}
+.aih-search-launch{width:100%;text-align:left}
+.aih-search-launch:hover,.aih-search-done:hover{border-color:var(--accent);color:var(--accent)}
 .aih-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px}
 .aih-result{width:100%;display:flex;justify-content:space-between;gap:10px;background:transparent;border:1px solid transparent;border-radius:8px;color:var(--text);padding:11px 12px;font-size:.88rem;text-align:left;cursor:pointer}
 .aih-result:hover,.aih-result:focus-visible{background:rgba(255,255,255,.05);border-color:var(--border);outline:none}
@@ -986,7 +993,7 @@ body.aih-modal-open{overflow:hidden}
 <script src="src/assistant-config.js?v=1"></script>
 <script src="src/sini-handsfree.js?v=6"></script>
 <script src="src/maa.js?v=1"></script>
-<script src="src/ai-hub.js?v=3"></script>
-<script src="src/main.js?v=79"></script>
+<script src="src/ai-hub.js?v=4"></script>
+<script src="src/main.js?v=80"></script>
 </body>
 </html>

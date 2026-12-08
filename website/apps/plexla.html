@@ -160,6 +160,22 @@ body.sidebar-collapsed .topbar-brand{display:block}
   background:rgba(8,10,12,.86);border:1px solid rgba(255,255,255,.22);border-radius:12px;
   padding:7px 14px;color:#fff;font-weight:700;font-size:.95rem;pointer-events:none}
 .player video{flex:1;width:100%;max-height:calc(100vh - 58px);background:#000}
+.player-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,6,9,.82);z-index:6;padding:24px}
+.player-error[hidden]{display:none}
+.player-error .pe-card{max-width:440px;width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:22px;text-align:center}
+.player-error .pe-title{font-weight:700;font-size:1.05rem;margin-bottom:8px}
+.player-error .pe-msg{color:var(--muted);font-size:.9rem;line-height:1.45;margin-bottom:16px}
+.player-error .pe-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+/* Picture-in-Picture: the player leaves the screen but the session survives. */
+.player.pip{background:transparent;pointer-events:none;height:0;overflow:visible}
+.player.pip .player-top,.player.pip .player-error,.player.pip .umss-fb{display:none}
+.player.pip video{position:fixed;left:-4px;top:-4px;width:2px;height:2px;opacity:.01;pointer-events:none}
+.pip-restore{position:fixed;left:18px;bottom:18px;z-index:55;display:flex;align-items:center;gap:10px;
+  background:rgba(12,16,21,.92);border:1px solid var(--border);border-radius:12px;padding:10px 14px;
+  color:var(--text);font-size:.86rem;box-shadow:0 8px 26px rgba(0,0,0,.45)}
+.pip-restore[hidden]{display:none}
+.pip-restore button{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer}
+.pip-restore button:hover{border-color:var(--accent);color:var(--accent)}
 
 /* Modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -262,6 +278,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 /* Continue Watching: compact portrait 2:3 cards, complete artwork (object-fit:contain) */
 :root{--deck-w:160px}
 .deck-card{position:relative;width:var(--deck-w);flex:none;background:transparent;border:0;border-radius:10px;cursor:pointer}
+.deck-card .deck-img{position:relative}
+.deck-card .deck-play{opacity:0}
+.deck-card:hover .deck-play,.deck-card:focus-within .deck-play{opacity:1}
+@media(hover:none){.deck-card .deck-play{opacity:1}}
 .deck-img{position:relative;aspect-ratio:2/3;background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .deck-img img{width:100%;height:100%;object-fit:contain;display:block}
 .deck-img video.preview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block;z-index:2}
@@ -888,6 +908,21 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
   </div>
   <div class="umss-fb" id="plFb" hidden></div>
   <video id="video" controls autoplay playsinline></video>
+  <div class="pip-restore" id="pipRestore" hidden>
+    <span id="pipRestoreTitle">Playing in Picture-in-Picture</span>
+    <button type="button" id="pipReturn">Return to player</button>
+    <button type="button" id="pipStop">Stop</button>
+  </div>
+  <div class="player-error" id="plError" hidden role="alert">
+    <div class="pe-card">
+      <div class="pe-title">Playback could not start</div>
+      <div class="pe-msg" id="plErrorMsg"></div>
+      <div class="pe-actions">
+        <button class="btn primary" type="button" id="plRetry">Retry</button>
+        <button class="btn" type="button" id="plErrorClose">Close</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="modal settings-modal" id="settingsModal" hidden>
@@ -1633,6 +1668,7 @@ function clearArtCache() {
     var nextLabel = (item.type === "episode" && !(item.viewOffset > 0)) ? "Up next" : "";
     return '<div class="deck-card" data-key="' + esc(item.ratingKey) + '" data-type="' + esc(item.type) + '" role="button" tabindex="0">' +
       '<div class="deck-img">' + (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">' + esc(title.charAt(0)) + '</div>') +
+      (item.type !== "show" && item.type !== "season" ? '<button type="button" class="poster-play deck-play" data-play="' + esc(item.ratingKey) + '" aria-label="Resume ' + esc(title) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' : '') +
       watchedTick(item) +
       (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : '') + '</div>' +
       '<div class="deck-meta"><div class="t">' + esc(title) + '</div><div class="s">' + esc(se + (remaining ? " \u00b7 " + remaining + " left" : "") + (nextLabel ? " \u00b7 " + nextLabel : "")) + '</div></div>' +
@@ -3106,13 +3142,13 @@ function clearArtCache() {
     var ac = (media.audioCodec || "").toLowerCase();
     return c === "mp4" && vc === "h264" && (ac === "aac" || ac === "mp3");
   }
-  function buildTranscodeUrl(it) {
+  function buildTranscodeUrl(it, sessionOverride) {
     var prof = "append-transcode-target-codec%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%29%2Bappend-transcode-target-audio-codec%28type%3DaudioProfile%26context%3Dstreaming%26protocol%3Dhls%29";
     return BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" +
       "?hasMDE=1&path=" + it.key +
       "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&directStreamAudio=1" +
       "&subtitleSize=100&audioBoost=100&location=lan" +
-      "&session=" + uuid() +
+      "&session=" + (sessionOverride || uuid()) +
       "&X-Plex-Session-Identifier=" + uuid() +
       "&X-Plex-Client-Identifier=" + clientId() +
       "&X-Plex-Platform=Chrome&X-Plex-Platform-Version=120.0" +
@@ -3187,6 +3223,12 @@ function clearArtCache() {
 
   // ---- Player ----
   var current = null, progressTimer = null;
+  var SINI_LAST_ITEM = null;
+  // PHMS: genuine viewing time, excluding buffering, pause and seeking.
+  var PHMS_CW_MS = 10000;      // strictly greater than 10 s
+  var PHMS_PLAYED_MS = 20000;  // strictly greater than 20 s
+  function phmsCwEligible(ms) { return Number(ms) > PHMS_CW_MS; }
+  function phmsPlayedEligible(ms) { return Number(ms) > PHMS_PLAYED_MS; }
   function openPlayer(it, opts) {
     cancelPreview();
     umssCancelAll(); umssReset(MPS);
@@ -3197,73 +3239,172 @@ function clearArtCache() {
     if (!media || !part || !part.key) { alert("No playable file found for this item."); return; }
     var title = it.grandparentTitle ? it.grandparentTitle + " · " + (it.title || "") : (it.title || "Now Playing");
     $("#playerTitle").textContent = title;
-    var v = $("#video");
     var st = stateFor(it.ratingKey);
     var offset = opts.restart ? 0 : ((st ? Number(st.position_ms) : (it.viewOffset || 0)) / 1000);
-    v.setAttribute("data-key", String(it.ratingKey || ""));
-    v.setAttribute("data-offset", String(Math.round(offset)));
-    v.setAttribute("data-title", title);
-    current = { key: it.ratingKey, item: it, offset: Math.round(offset), lastSaved: Math.round(offset * 1000) };
+    var key = String(it.ratingKey || "");
 
-    if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
-    v.removeAttribute("src");
-    v.load();
-
-    var H = window.Hls;
-    if (H && H.isSupported()) {
-      var hls = new H({
-          startPosition: offset,
-          capLevelToPlayerSize: true,
-          maxBufferLength: 30,
-          fragLoadingMaxRetry: 12,
-          fragLoadingRetryDelay: 800,
-          manifestLoadingMaxRetry: 4,
-          levelLoadingMaxRetry: 4,
-          xhrSetup: function (xhr) {
-            var tok = MEDIA.sevtUser && MEDIA.sevtUser.accessToken;
-            if (tok) xhr.setRequestHeader("Authorization", "Bearer " + tok);
-          }
-        });
-        v._hls = hls;
-        hls.loadSource(buildTranscodeUrl(it));
-        hls.attachMedia(v);
-        hls.on(H.Events.MANIFEST_PARSED, function () { v.play().catch(function () {}); });
-        hls.on(H.Events.ERROR, function (evt, data) {
-          if (!data.fatal) return;
-          if (data.type === H.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); }
-          else if (data.type === H.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); }
-          else { console.error("[hls]", data); alert("Playback error: " + (data.details || "unknown")); }
-        });
-    } else {
-      alert("Protected playback requires HLS support in this browser.");
-      return;
-    }
+    // One logical playback session. Every attempt gets its own id so a stale
+    // Plex transcode session can never be mistaken for the current one.
+    SINI_LAST_ITEM = it;
+    current = {
+      key: it.ratingKey, item: it, offset: Math.round(offset),
+      lastSaved: Math.round(offset * 1000), title: title,
+      sessionId: uuid(), attempts: 0, disposed: false, started: false,
+      genuineMs: 0, tick: 0
+    };
     $("#player").hidden = false;
+    $("#plError").hidden = true;
+    hidePlayerError();
     startProgress();
     siniHeartbeatStart();
+    beginPlayback();
+
     if (SINI_PLAY_PENDING) {
       var reportTitle = title;
-      v.addEventListener("playing", function () {
+      $("#video").addEventListener("playing", function () {
         if (current && SINI_PLAY_PENDING) siniReport("playing", "▶ Playing “" + reportTitle + "” in PLEXLA.");
       }, { once: true });
       setTimeout(function () {
-        if (current && SINI_PLAY_PENDING && v.paused) siniReport("requires_user_action", "The player is open, but the browser blocked autoplay. Press play to start “" + reportTitle + "”.");
+        if (current && SINI_PLAY_PENDING && $("#video").paused) siniReport("requires_user_action", "The player is open, but the browser blocked autoplay. Press play to start “" + reportTitle + "”.");
       }, 9000);
     }
   }
+
+  function showPlayerError(message) {
+    var box = $("#plError");
+    if (!box) return;
+    $("#plErrorMsg").textContent = message || "The media server did not start this stream.";
+    box.hidden = false;
+    try { $("#player").classList.add("has-error"); } catch (e) {}
+  }
+  function hidePlayerError() {
+    var box = $("#plError");
+    if (box) box.hidden = true;
+    try { $("#player").classList.remove("has-error"); } catch (e) {}
+  }
+
+  // Starts or restarts the stream for the current session. A retry is a new
+  // attempt with a new session id, never a reuse of the failed one.
+  function beginPlayback() {
+    if (!current) return;
+    var it = current.item;
+    var v = $("#video");
+    hidePlayerError();
+    if (current.retryTimer) { clearTimeout(current.retryTimer); current.retryTimer = null; }
+    current.attempts++;
+    current.started = false;
+
+    if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
+    v.removeAttribute("src");
+    try { v.load(); } catch (e) {}
+
+    var H = window.Hls;
+    if (!H || !H.isSupported()) {
+      showPlayerError("This browser cannot play the protected stream (HLS is unavailable).");
+      return;
+    }
+    var offsetNow = current.attempts === 1 ? current.offset : 0;
+    var hls = new H({
+      startPosition: offsetNow,
+      capLevelToPlayerSize: true,
+      maxBufferLength: 30,
+      fragLoadingMaxRetry: 6,
+      fragLoadingRetryDelay: 600,
+      manifestLoadingMaxRetry: 3,
+      levelLoadingMaxRetry: 3,
+      xhrSetup: function (xhr) {
+        var tok = MEDIA.sevtUser && MEDIA.sevtUser.accessToken;
+        if (tok) xhr.setRequestHeader("Authorization", "Bearer " + tok);
+      }
+    });
+    v._hls = hls;
+    var attempt = current.attempts;
+
+    function stale() { return !current || current.attempts !== attempt || current.disposed; }
+
+    hls.loadSource(buildTranscodeUrl(it, current.sessionId));
+    hls.attachMedia(v);
+    hls.on(H.Events.MANIFEST_PARSED, function () {
+      if (stale()) return;
+      current.started = true;
+      v.play().catch(function () {});
+    });
+    hls.on(H.Events.ERROR, function (evt, data) {
+      if (!data.fatal || stale()) return;
+      if (data.type === H.ErrorTypes.MEDIA_ERROR && current.mediaRecovered !== attempt) {
+        current.mediaRecovered = attempt;
+        try { hls.recoverMediaError(); return; } catch (e) {}
+      }
+      // A refused or dropped transcode is retried at most twice, each on a
+      // fresh session; after that the owner gets a real message and Retry.
+      if (current.retryTimer) return;
+      if (current.attempts < 3) {
+        var delay = 700 * current.attempts;
+        current.retryTimer = setTimeout(function () {
+          if (!current) return;
+          current.retryTimer = null;
+          current.sessionId = uuid();
+          beginPlayback();
+        }, delay);
+        return;
+      }
+      v.pause();
+      var reason = data.type === H.ErrorTypes.NETWORK_ERROR
+        ? "The media server refused or dropped this stream."
+        : data.type === H.ErrorTypes.MEDIA_ERROR
+          ? "This media could not be decoded by the browser."
+          : "Playback failed before it could start.";
+      showPlayerError(reason + " Retry starts a new playback session.");
+      try { v.removeAttribute("src"); } catch (e) {}
+    });
+  }
+
+  function retryPlayback() {
+    if (!current) return;
+    current.sessionId = uuid();
+    current.attempts = 0;
+    beginPlayback();
+  }
+
+  /** Ask Plex to release the transcode session so an immediate replay cannot
+   *  collide with the previous one. Best effort, never blocks closing. */
+  function releaseTranscode(sessionId) {
+    if (!sessionId) return;
+    try {
+      pmde("/video/:/transcode/universal/stop?session=" + encodeURIComponent(sessionId), "GET", 4000);
+    } catch (e) {}
+  }
+
   function closePlayer() {
     var v = $("#video");
     if (current) reportProgress("stopped");
     umssCancelAll(); umssReset(MPS);
     pssReset();
-    v.pause();
+    try { v.pause(); } catch (e) {}
     stopProgress();
+    var sid = current && current.sessionId;
+    if (current) { current.disposed = true; }
     if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
     v.removeAttribute("src");
-    v.load();
+    try { v.load(); } catch (e) {}
+    hidePlayerError();
+    try { $("#player").classList.remove("pip"); } catch (e) {}
+    var chip = $("#pipRestore"); if (chip) chip.hidden = true;
+    releaseTranscode(sid);
     current = null;
     $("#player").hidden = true;
     siniHeartbeatStop();
+  }
+  function onGenuineTick() {
+    if (!current) return;
+    var v = $("#video");
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    if (!v.paused && !v.seeking) {
+      var dt = current.tick ? now - current.tick : 0;
+      // A large gap means the tab was throttled or a seek jumped; neither is viewing.
+      if (dt > 0 && dt < 1200) current.genuineMs = (current.genuineMs || 0) + dt;
+    }
+    current.tick = now;
   }
   function startProgress() {
     stopProgress();
@@ -3271,6 +3412,8 @@ function clearArtCache() {
     v.addEventListener("pause", onPause);
     v.addEventListener("ended", onEnded);
     v.addEventListener("seeking", onUserSeek);
+    v.addEventListener("timeupdate", onGenuineTick);
+    v.addEventListener("playing", onGenuineTick);
     progressTimer = setInterval(function () { if (!v.paused && current) reportProgress("playing"); }, 10000);
   }
   function onUserSeek() {
@@ -3288,15 +3431,26 @@ function clearArtCache() {
     if (!current || !current.item) return;
     var v = $("#video");
     var t = Math.round((v.currentTime || 0) * 1000);
+    var genuine = Number(current.genuineMs || 0);
+    var prior = stateFor(current.item.ratingKey);
+    var hadProgress = !!(prior && (Number(prior.position_ms) > 0 || prior.watched));
     if (state === "playing" && current.lastSaved != null && Math.abs(t - current.lastSaved) < 8000) return;
     current.lastSaved = t;
-    saveMediaState(current.item, t, false, false);
+    // PHMS: an accidental ten-second look must not create Continue Watching.
+    if (!phmsCwEligible(genuine) && !hadProgress) {
+      DiagLogPhms("short session ignored", genuine, t);
+      return;
+    }
+    saveMediaState(current.item, t, false, false, { played: phmsPlayedEligible(genuine) });
+  }
+  function DiagLogPhms(what, genuine, t) {
+    try { if (window.__plexlaPhms) window.__plexlaPhms.push({ what: what, genuineMs: Math.round(genuine), positionMs: t, at: Date.now() }); } catch (e) {}
   }
   function onPause() { if (current) reportProgress("stopped"); siniHeartbeat(); }
   function onEnded() {
     if (!current) return;
     var it = current.item;
-    saveMediaState(it, 0, true, false);
+    saveMediaState(it, 0, true, false, { played: true });
     current = null;
     var q = shiftQueue();
     if (q && q.ratingKey) { playResolved(q, { mode: "play" }); return; }
@@ -3313,7 +3467,63 @@ function clearArtCache() {
     }
     queueNextEpisode(it);
   }
+  // ---- Advanced Picture-in-Picture -------------------------------------
+  // Native PiP is browser-managed. The app steps out of the way instead of
+  // leaving its own full-screen overlay on top of the library, and the one
+  // playback session keeps running.
+  function pipEnter() {
+    if (!current) return;
+    current.pip = true;
+    $("#player").classList.add("pip");
+    var chip = $("#pipRestore");
+    if (chip) {
+      var it = current.item || {};
+      $("#pipRestoreTitle").textContent = "PiP · " + (it.title || current.title || "Playing");
+      chip.hidden = false;
+    }
+    siniHeartbeat();
+  }
+  function pipLeave(userInitiated) {
+    var p = $("#player");
+    if (p) p.classList.remove("pip");
+    var chip = $("#pipRestore");
+    if (chip) chip.hidden = true;
+    if (current) current.pip = false;
+    // Closing the PiP window ends the session, as the compact player does.
+    if (userInitiated === "closed" && current) closePlayer();
+  }
+  (function () {
+    var v = $("#video");
+    if (!v) return;
+    v.addEventListener("enterpictureinpicture", pipEnter);
+    v.addEventListener("leavepictureinpicture", function () {
+      var active = false;
+      try { active = !!document.pictureInPictureElement; } catch (e) {}
+      if (!active && current && current.pip) pipLeave("closed");
+    });
+    var ret = $("#pipReturn");
+    if (ret) ret.addEventListener("click", function () {
+      var el = document.pictureInPictureElement;
+      if (el && el.exitPictureInPicture) { el.exitPictureInPicture().then(function () { pipLeave(); }, function () { pipLeave(); }); }
+      else pipLeave();
+    });
+    var stop = $("#pipStop");
+    if (stop) stop.addEventListener("click", function () {
+      var el = document.pictureInPictureElement;
+      if (el && el.exitPictureInPicture) { try { el.exitPictureInPicture(); } catch (e) {} }
+      closePlayer();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden || !current || !current.pip) return;
+      var still = false;
+      try { still = !!document.pictureInPictureElement; } catch (e) {}
+      if (!still) pipLeave();
+    });
+  })();
+
   $("#playerBack").addEventListener("click", closePlayer);
+  var _plRetry = $("#plRetry"); if (_plRetry) _plRetry.addEventListener("click", retryPlayback);
+  var _plErrClose = $("#plErrorClose"); if (_plErrClose) _plErrClose.addEventListener("click", closePlayer);
   $("#player").addEventListener("click", function (e) {
     if (e.target === this) closePlayer();
   });
@@ -3702,10 +3912,23 @@ function clearArtCache() {
   }
 
   function cteActivate(card, mode) {
-    if (!cteEnabled() || !card || !document.body.contains(card)) return;
-    var key = card.getAttribute("data-key");
-    var type = card.getAttribute("data-type") || "";
+    if (!cteEnabled()) return;
+    // The contextual menu is asynchronous: a row refresh can replace the card
+    // between the right-click and the trailer request. Resolve the identity from
+    // the item, and fall back to a live element, so Continue Watching behaves
+    // exactly like an ordinary poster.
+    var key = card && card.getAttribute ? card.getAttribute("data-key") : "";
+    var type = card && card.getAttribute ? (card.getAttribute("data-type") || "") : "";
+    if (!key && ctxTarget) { key = String(ctxTarget.ratingKey || ""); type = ctxTarget.type || ""; }
     if (!key) return;
+    if (!card || !document.body.contains(card)) {
+      card = document.querySelector('[data-key="' + key + '"]');
+      if (!card) {
+        // Anchor the cinematic window on the row itself when the tile is gone.
+        card = document.querySelector('#car-continue-watching') || document.querySelector('#content');
+      }
+    }
+    if (!card) return;
     // A recent failure is re-shown from cache without another network call,
     // so the user always gets an honest status instead of a silent no-op.
     if (CTE.failed[key] && (Date.now() - CTE.failed[key]) < 10 * 60 * 1000) {
@@ -5271,16 +5494,22 @@ function clearArtCache() {
       MSTATE.loaded = true;
     }).catch(function () { loadLocalState(); MSTATE.loaded = true; });
   }
-  function mediaStatePayload(item, position, watched, queued) {
+  function mediaStatePayload(item, position, watched, queued, opts) {
+    var prev = MSTATE && MSTATE.map ? MSTATE.map[String(item.ratingKey)] : null;
+    var played = !!(opts && opts.played);
+    var stamp;
+    if (played) stamp = new Date().toISOString();
+    else if (prev && prev.last_played_at) stamp = prev.last_played_at;
+    else stamp = new Date(Number(item.addedAt) || 0).toISOString();
     return {
       rating_key: String(item.ratingKey), media_type: item.type || "movie",
       position_ms: Math.max(0, Math.round(Number(position) || 0)), duration_ms: Math.max(0, Math.round(Number(item.duration) || 0)),
-      watched: !!watched, queued: !!queued, last_played_at: new Date().toISOString(), updated_at: new Date().toISOString()
+      watched: !!watched, queued: !!queued, last_played_at: stamp, updated_at: new Date().toISOString()
     };
   }
-  function saveMediaState(item, position, watched, queued) {
+  function saveMediaState(item, position, watched, queued, opts) {
     if (!item || !item.ratingKey) return Promise.resolve({ status: "skipped" });
-    var row = mediaStatePayload(item, position, watched, queued);
+    var row = mediaStatePayload(item, position, watched, queued, opts);
     MSTATE.map[String(item.ratingKey)] = row;
     saveLocalState();
     if (!MEDIA.sevtUser) return Promise.resolve({ status: "local" });
@@ -6735,22 +6964,89 @@ function clearArtCache() {
       var bm = s.match(/(?:go back|rewind|skip back)\s*(\d+)?/); if (bm) { op = "seek"; sec = -(parseInt(bm[1], 10) || 10); }
     }
     if (op) { siniApplyControl({ op: op, seconds: sec }).then(function (r) { siniPlexSay(r.message); if (done) done(); }); return; }
-    var pm = text.match(/^\s*(?:please\s+)?play\s+(.+?)(?:\s+in\s+plexla)?\s*$/i);
-    if (pm) {
-      var q = pm[1].replace(/["“”']/g, "").trim();
-      if (!BRIDGE) { siniPlexSay("The media connector is not configured."); if (done) done(); return; }
-      pmde("/hubs/search?query=" + encodeURIComponent(q) + "&limit=20").then(function (res) {
-        var hubs = (res.data && res.data.MediaContainer && res.data.MediaContainer.Hub) || [];
-        var all = []; hubs.forEach(function (h) { (h.Metadata || []).forEach(function (x) { all.push(x); }); });
-        var movies = all.filter(function (x) { return x.type === "movie" && String(x.title || "").toLowerCase().indexOf(q.toLowerCase()) !== -1; });
-        if (movies.length === 1) { openPlayer(movies[0]); siniPlexSay("Playing “" + (movies[0].title || q) + "”."); }
-        else if (movies.length > 1) siniPlexSay("I found more than one movie called “" + q + "”. Ask me from SEVT so I can clarify the year.");
-        else siniPlexSay("I couldn't find “" + q + "” in your PLEXLA library.");
-      }).catch(function () { siniPlexSay("I couldn't search your media library."); }).then(function () { if (done) done(); });
-      return;
-    }
+    if (siniPlayIntent(text)) return;
     siniPlexChat(text, done);
   }
+
+  function siniNormTitle(v) {
+    return String(v || "").toLowerCase()
+      .replace(/[‘’“”"'`]/g, "")
+      .replace(/[^a-z0-9 :\-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function siniStripQuery(q) {
+    var v = siniNormTitle(q);
+    v = v.replace(/^(?:please\s+)?(?:can you\s+)?(?:play|watch|start|put on|open)\s+/, "");
+    v = v.replace(/^(?:the\s+)?(?:movie|film|episode|show|series)\s+/, "");
+    v = v.replace(/\s+(?:for me|please|now|in plexla|on plexla|in the car)$/, "");
+    v = v.replace(/^(?:the\s+)?(?:movie|film|episode|show|series)\s+/, "");
+    return v.trim();
+  }
+  function siniScoreTitle(title, q) {
+    var t = siniNormTitle(title), qq = siniNormTitle(q);
+    if (!t || !qq) return 0;
+    if (t === qq) return 100;
+    if (t.indexOf(qq) === 0) return 80;
+    if (t.indexOf(qq) !== -1) return 60;
+    var toks = qq.split(" ").filter(function (x) { return x.length > 1; });
+    if (!toks.length) return 0;
+    var hit = toks.filter(function (x) { return t.indexOf(x) !== -1; }).length;
+    return (hit === toks.length) ? 45 : (hit >= 2 ? 30 : 0);
+  }
+  /**
+   * Deterministic media fast path. A spoken "play X" must resolve to actual
+   * media, not to a chat answer, so this runs before any AI request.
+   */
+  function siniPlayIntent(text) {
+    var raw = String(text || "");
+    var low = " " + raw.toLowerCase() + " ";
+    var isPlay = /\b(play|watch|put on|start)\b/.test(low) &&
+      !/\b(trailer|pause|resume|stop|rewind|forward|subtitle|audio|next episode)\b/.test(low);
+    if (!isPlay) return false;
+
+    // "play it again" / "replay that" refers to the last resolved title.
+    if (/\b(again|replay|from the start|from beginning)\b/.test(low) && SINI_LAST_ITEM) {
+      openPlayer(SINI_LAST_ITEM, { restart: /\b(start|beginning)\b/.test(low) });
+      siniPlexSay("Playing " + (SINI_LAST_ITEM.title || "that title") + " again.");
+      return true;
+    }
+    var q = siniStripQuery(raw);
+    if (!q) return false;
+    if (!BRIDGE) { siniPlexSay("The media connector is not configured."); return true; }
+    pmde("/hubs/search?query=" + encodeURIComponent(q) + "&limit=30").then(function (res) {
+      var hubs = (res.data && res.data.MediaContainer && res.data.MediaContainer.Hub) || [];
+      var all = [];
+      hubs.forEach(function (h) { (h.Metadata || []).forEach(function (x) { if (x && (x.type === "movie" || x.type === "episode" || x.type === "show")) all.push(x); }); });
+      var scored = all.map(function (x) {
+        var title = x.type === "episode" ? (x.grandparentTitle || x.title) : x.title;
+        return { item: x, score: siniScoreTitle(title, q) };
+      }).filter(function (x) { return x.score >= 45; }).sort(function (a, b) { return b.score - a.score; });
+
+      if (!scored.length) {
+        // No media match: answer the question instead of pretending to play.
+        siniPlexSay("I couldn't find “" + q + "” in your authorized libraries.");
+        return;
+      }
+      var best = scored[0];
+      var tie = scored.filter(function (x) { return x.score === best.score && String(x.item.ratingKey) !== String(best.item.ratingKey); });
+      if (tie.length) {
+        var names = [best].concat(tie).slice(0, 3).map(function (x) { return (x.item.title || "") + (x.item.year ? " (" + x.item.year + ")" : ""); });
+        siniPlexSay("I found more than one match: " + names.join(", ") + ". Say the year to choose.");
+        return;
+      }
+      var it = best.item;
+      SINI_LAST_ITEM = it;
+      if (it.type === "show") {
+        siniPlexSay("“" + (it.title || q) + "” is a series. Open it to choose a season or episode.");
+        return;
+      }
+      openPlayer(it);
+      siniPlexSay("Playing “" + (it.title || q) + "”.");
+    }).catch(function () { siniPlexSay("I couldn't search your media library."); });
+    return true;
+  }
+
   function siniPlexSend() {
     var i = $("#siniPlexInput"); if (!i) return;
     var text = i.value.trim(); if (!text) return;
@@ -6758,6 +7054,10 @@ function clearArtCache() {
     siniPlexLog("user", text);
     siniPlexProcess(text, null);
   }
+
+  window.__siniDebug = { playIntent: siniPlayIntent, strip: siniStripQuery, bridge: function () { return BRIDGE; } };
+  window.__plexlaPhms = [];
+  window.__plexlaPhmsApi = { cw: phmsCwEligible, played: phmsPlayedEligible, genuine: function () { return current ? current.genuineMs : 0; } };
 
   function boot() {
     try { document.body.classList.toggle("reduce-motion", !!(prefs.ui && prefs.ui.reduceMotion)); } catch (e) {}

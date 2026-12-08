@@ -683,9 +683,34 @@
     sel.addEventListener("change", function () { ussSync(sel, wrap); });
   }
 
+
+  // ---- Adaptive Keyboard Management (AKMS) ------------------------------
+  // On a vehicle browser (and on coarse-pointer touch devices) a searchable
+  // selector must not summon the native keyboard just because it opened.
+  function akmsMode() { try { return localStorage.getItem("sevt.keyboardMode") || "auto"; } catch (e) { return "auto"; } }
+  function setKeyboardMode(m) {
+    try { localStorage.setItem("sevt.keyboardMode", m === "manual" ? "manual" : m === "off" ? "off" : "auto"); } catch (e) {}
+    // Device-specific preference: intentionally not pushed to other devices.
+  }
+  function akmsVehicleLike() {
+    var dev = "";
+    try { dev = String(localStorage.getItem("sevt.deviceType") || "").toLowerCase(); } catch (e) {}
+    if (dev === "vehicle" || dev === "tesla") return true;
+    var touch = ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
+    var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    return touch && coarse;
+  }
+  function akmsOnDemand() {
+    var m = akmsMode();
+    if (m === "off") return false;
+    if (m === "manual") return true;
+    return akmsVehicleLike();
+  }
+
   function ussClose() {
     var ov = USS.open;
     USS.open = null;
+    try { if (ov && ov._akmsEnd) ov._akmsEnd(); } catch (e) {}
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     try { if (USS.lastFocus && USS.lastFocus.focus) USS.lastFocus.focus({ preventScroll: true }); } catch (e) {}
   }
@@ -758,8 +783,42 @@
       ussList(sel, wrap, results, filtered, function (v) { ussPick(sel, wrap, v); });
     }
     render("");
+
+    if (akmsOnDemand()) {
+      // Browsing first: the list is usable and no editable field is focused.
+      var launcher = document.createElement("div");
+      launcher.className = "uss-search-launch";
+      launcher.innerHTML = '<button type="button" class="uss-search-btn">Search…</button>';
+      var doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "uss-search-done";
+      doneBtn.textContent = "Done";
+      doneBtn.hidden = true;
+      body.insertBefore(launcher, input);
+      body.insertBefore(doneBtn, input);
+      input.hidden = true;
+      var openTyping = function () {
+        input.hidden = false;
+        launcher.hidden = true;
+        doneBtn.hidden = false;
+        try { input.focus(); } catch (e) {}
+      };
+      var endTyping = function () {
+        try { input.blur(); } catch (e) {}
+        input.hidden = true;
+        doneBtn.hidden = true;
+        launcher.hidden = false;
+        var q = input.value.trim();
+        launcher.querySelector(".uss-search-btn").textContent = q ? ("Search: " + q) : "Search…";
+        try { var firstItem = results.querySelector(".uss-item"); if (firstItem) firstItem.focus(); } catch (e) {}
+      };
+      launcher.querySelector(".uss-search-btn").addEventListener("click", openTyping);
+      doneBtn.addEventListener("click", endTyping);
+      ov._akmsEnd = endTyping;
+    } else {
+      setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    }
     input.addEventListener("input", function () { render(input.value); });
-    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
     ov._keydown = function (e) { if (e.key === "Escape") { e.preventDefault(); ussClose(); } };
   }
 
@@ -769,6 +828,9 @@
     if (!scope.querySelectorAll) return;
     Array.prototype.forEach.call(scope.querySelectorAll("select"), ussEnhanceOne);
   }
+  // Test/diagnostic hook: allows the behavioural suites to enhance a controlled select.
+  window.SEVT_USS = { enhance: function (root) { ussEnhance(root || document); } };
+
   function ussAuto() {
     if (typeof MutationObserver !== "function") { ussEnhance(document); return; }
     var obs = new MutationObserver(function () {
@@ -1249,7 +1311,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=43"); } catch (e) { window.location.href = "apps/plexla.html?v=43"; }
+    try { launchPlexla("apps/plexla.html?v=44"); } catch (e) { window.location.href = "apps/plexla.html?v=44"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2338,13 +2400,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=43";
+    location.href = url || "apps/plexla.html?v=44";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=43", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=44", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2850,7 +2912,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=43&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=44&sini=1"; }, 260);
     return true;
   }
 
@@ -3514,7 +3576,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=43", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=44", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5475,6 +5537,11 @@
       '<div class="field"><label>Device environment</label><select class="input" id="deviceSel">' + deviceOpts + '</select><div style="color:var(--muted);font-size:.8rem;margin-top:6px">Choose "Tesla browser" once on the car so it auto-switches between Fullscreen and Compact. This stays on this device only.</div></div>' +
       '<div class="field"><label>Tesla calibration (optional)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="calFs">Record fullscreen</button><button class="btn" id="calCompact">Record compact</button><button class="btn" id="calClear">Clear</button></div><div id="calStatus" style="color:var(--muted);font-size:.8rem;margin-top:6px">' + teslaCalStatus() + '</div></div>' +
       (teslaRemembered ? '<div class="field"><label>Tesla identification</label><div style="display:flex;gap:10px;align-items:center"><span style="color:var(--ok);font-size:.85rem">Remembered on this device</span><button class="btn" id="resetTeslaId">Reset</button></div></div>' : "") +
+      '<div class="field"><label>Keyboard management</label><div style="display:flex;gap:10px;flex-wrap:wrap">' +
+        '<button class="btn' + (akmsMode() === "auto" ? " primary" : "") + '" id="kmAuto">Automatic</button>' +
+        '<button class="btn' + (akmsMode() === "manual" ? " primary" : "") + '" id="kmManual">On-demand typing</button>' +
+        '<button class="btn' + (akmsMode() === "off" ? " primary" : "") + '" id="kmOff">Standard browser</button></div>' +
+        '<div style="color:var(--muted);font-size:.8rem;margin-top:6px">Automatic keeps the car keyboard closed when a selector opens and activates it only when you press Search. This setting is stored on this device.</div></div>' +
       '<div class="field"><label>Layout profile (override)</label><select class="input" id="profileSel">' + profileOpts + '</select></div>' +
       '<div class="field"><label>Active profile</label><div style="color:var(--muted)">' + profileLabel(activeProfile) + (manualProfile !== "auto" ? " (manual)" : " (auto)") + '</div></div>' +
       '<div style="display:flex;gap:10px;margin-top:4px"><button class="btn" id="resetProfile">Reset this profile layout</button></div>' +
@@ -5485,6 +5552,9 @@
     $("#adsOn").addEventListener("click", function () { setAdsEnabled(true); });
     $("#adsOff").addEventListener("click", function () { setAdsEnabled(false); });
     $("#deviceSel").addEventListener("change", function () { setDevicePref(this.value); });
+    $("#kmAuto").addEventListener("click", function () { setKeyboardMode("auto"); renderSettingsContent(); });
+    $("#kmManual").addEventListener("click", function () { setKeyboardMode("manual"); renderSettingsContent(); });
+    $("#kmOff").addEventListener("click", function () { setKeyboardMode("off"); renderSettingsContent(); });
     $("#calFs").addEventListener("click", function () { recordTeslaCal("fs"); });
     $("#calCompact").addEventListener("click", function () { recordTeslaCal("compact"); });
     $("#calClear").addEventListener("click", clearTeslaCal);

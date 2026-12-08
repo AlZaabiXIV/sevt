@@ -8,7 +8,7 @@ import path from 'node:path';
 const SITE = 'http://127.0.0.1:8899', APP = SITE + '/apps/plexla.html';
 const PORT = 9455, CONNECTOR_PORT = 9605;
 const FIX = path.join(process.cwd(), 'tests', 'avrc', 'fixtures');
-const OUT = path.join(process.cwd(), 'DONE', 'screenshots', 'stage037');
+const OUT = path.join(process.cwd(), 'DONE', 'screenshots', 'stage038');
 fs.mkdirSync(OUT, { recursive: true });
 
 const movie = {

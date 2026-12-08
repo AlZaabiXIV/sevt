@@ -1,6 +1,6 @@
 # Master Requirements Register
 
-Generated 2026-12-08. Baseline `stage03.7-baseline (10bc21f)`; Stage 03.7 work is local until deployed.
+Generated 2026-12-09. Baseline `stage03.8-baseline (025d82e)`.
 
 | ID | Stage | Requirement | Status | Evidence / Blocker |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Generated 2026-12-08. Baseline `stage03.7-baseline (10bc21f)`; Stage 03.7 work i
 | PLEX-BAK-001 | 03.5 | Backup and Restore versioned schema | Deferred foundation | Design only |
 | PLEX-MS-001 | 03.5 | Multi-server identity foundation | Deferred foundation | Design only |
 | AND-IAUS-001 | 03.7 | Global update check, APK reuse, results | Implemented; physical pending | Unattended flag restored; emulator 1.3.6→1.3.7 / Blocker: Samsung silent-update behaviour |
-| AND-REL-001 | 03.7 | Android release contains UDCS, UAIH, DPS and updater corrections | Built, signed, upgraded on emulator; physical pending | v1.3.7 code 11; SHA-256 4320c80a…; cert 3d853599… / Blocker: Samsung in-place install and microphone test |
+| AND-REL-001 | 03.8 | Android release contains UDCS, UAIH, DPS and updater corrections | Unchanged this stage | 1.3.7 / code 11; no Android source change / Blocker: Samsung physical verification |
 | CON-R4-001 | 03.4-R2 | R4 install, rollback, PowerShell | Implemented and verified | R4 12/12 |
 | CON-R5-001 | 03.5 | R5 availability endpoint | Implemented and verified | R5 12/12 / Blocker: Media PC deploy |
 | AND-UDCS-001 | 03.6 | Microphone no longer blocked by legacy pairing code | Implemented; physical pending | UDCS source gate 19/19; compileReleaseKotlin clean / Blocker: Physical Samsung verification |
@@ -68,7 +68,7 @@ Generated 2026-12-08. Baseline `stage03.7-baseline (10bc21f)`; Stage 03.7 work i
 | CON-R6-002 | 03.6 | Permission/timeout classification and no path disclosure | Implemented and verified | PKG-R6-13/14; MAS permission cases |
 | SEVT-REL-036 | 03.6 | Stage 03.6 release artifacts and report | In progress | R6 ZIP + APK 1.3.6 / Blocker: Full regression + PDF |
 | SEVT-AVRC-001 | 03.7 | Behavioural AVRC harness with controlled Plex and real media | Implemented and in use | HLS fixture + stub connector; 29 behavioural checks |
-| SEVT-MPS-001 | 03.7 | Visible movie playback with controls and teardown | Implemented and demonstrated | 19/19: fixed overlay in viewport, frames decoded, pause/stop, no orphan audio / Blocker: Owner acceptance on Tesla |
+| SEVT-MPS-001 | 03.8 | Visible movie playback with controls and teardown | Implemented and demonstrated | replay 8/8 + media UX 12/12: 10 cycles, Escape/Back/Stop, bounded recovery / Blocker: Owner replay acceptance on Tesla |
 | SEVT-MPS-002 | 03.7 | TV episode playback through the same player | Implemented and demonstrated | MPS-19 episode at 1440x900 and 480x270 video |
 | SEVT-CTE-004 | 03.7 | No trailer opening flicker | Implemented and demonstrated | 10/10 temporal sampling, fast and slow provider |
 | AND-DPS-001 | 03.7 | Presence timestamps parsed as UTC on Android | Implemented and demonstrated | DPS-06 measured 14401 s mis-age before fix / Blocker: Physical Samsung confirmation |
@@ -79,10 +79,21 @@ Generated 2026-12-08. Baseline `stage03.7-baseline (10bc21f)`; Stage 03.7 work i
 | PLEX-PMRS-001 | 03.7 | Plex migration and restoration system | Blocked | Historical import audit only / Blocker: No Plex account or Media PC access |
 | PLEX-MAS-002 | 03.7 | MAS storage monitoring, recovery and availability filters | Partially implemented | R6 async version-aware availability / Blocker: No storage to monitor; no library index for filters |
 | SEVT-REL-037 | 03.7 | Stage 03.7 release artifacts and report | In progress | APK 1.3.7, website v79, Plexla v43 / Blocker: Full regression and PDF |
+| SEVT-MPS-003 | 03.8 | Same-title replay after Escape/Back/Stop | Implemented and demonstrated | 10/10 cycles; refused transcode recovers; permanent failure shows Retry |
+| SEVT-UACS-001 | 03.8 | Voice play requests execute real media | Implemented and demonstrated | 10/10 UACS checks; deterministic resolver before the model / Blocker: Physical microphone confirmation |
+| SEVT-CW-001 | 03.8 | Continue Watching central Play and direct resume | Implemented and demonstrated | deck Play added; resumed at 11.6 s without a prompt |
+| SEVT-CW-002 | 03.8 | Watch Trailer from Continue Watching | Implemented and demonstrated | trailer opened from CW context menu after the anchor fix / Blocker: Real trailer provider pending |
+| SEVT-PHMS-001 | 03.8 | 10 s Continue Watching / 20 s Recently Played thresholds | Implemented and demonstrated | exact boundaries plus 5 s and 12 s sessions; existing progress preserved |
+| SEVT-APIP-001 | 03.8 | PiP keeps the library usable with one session | Implemented and demonstrated | player stepped aside, chip, time advanced, restore kept position / Blocker: Physical Tesla PiP behaviour |
+| SEVT-AKMS-001 | 03.8 | Selectors do not summon the car keyboard on open | Implemented and demonstrated | 8/8 AKMS checks on the real provider picker / Blocker: Physical Tesla keyboard confirmation |
+| PLEX-HLCS-001 | 03.8 | Library hiding, dedicated Home rows, Home reordering | Not implemented | Scope deferred within this revision / Blocker: Requires a real multi-library server to verify |
+| PLEX-AMES-001 | 03.8 | Plex-style metadata and artwork editor | Not implemented | No decorative editor shipped / Blocker: Writable test library and server-side metadata support |
+| PLEX-PMRS-002 | 03.8 | Operational migration preview and My Plex | Blocked | Audit only; no interface shipped / Blocker: Authorised Plex account and server access |
+| SEVT-REL-038 | 03.8 | Stage 03.8 release artifacts and report | In progress | Web v80/v4/v44 / Blocker: Final regression and PDF |
 
 ## Supersessions
-- `PLEX-CTE-001` automatic trailer activation is superseded by `PLEX-CTE-002` manual Watch Trailer.
-- Regression gates pinned to previous release numbers are updated when a release changes them, with the reason recorded here.
+- Automatic hover trailer activation is superseded by manual Watch Trailer.
+- Historical regression gates pinned to earlier release numbers are updated with each release and the reason recorded.
 
 ## Cancelled (do not revive)
 - Tesla telemetry, CAN bus, S3XY Commander integration and vehicle control.

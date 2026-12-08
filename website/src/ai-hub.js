@@ -137,6 +137,22 @@
     if (note) note.textContent = p.catalog ? "Catalog entry. Use Custom Provider or a documented adapter for a working endpoint." : (id === "ollama" || id === "lmstudio" ? "Models are discovered from your private server. Balance is not applicable." : "");
   }
 
+  // AKMS: on a vehicle or coarse-pointer touch device the picker opens in
+  // browsing mode; the search field (and the native keyboard) appear only when
+  // the owner presses Search.
+  function akmOnDemand() {
+    var mode = "auto";
+    try { mode = localStorage.getItem("sevt.keyboardMode") || "auto"; } catch (e) {}
+    if (mode === "off") return false;
+    if (mode === "manual") return true;
+    var dev = "";
+    try { dev = String(localStorage.getItem("sevt.deviceType") || "").toLowerCase(); } catch (e) {}
+    if (dev === "vehicle" || dev === "tesla") return true;
+    var touch = ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
+    var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    return touch && coarse;
+  }
+
   function openPicker(root, kind) {
     closePicker();
     var items = kind === "provider"
@@ -146,7 +162,9 @@
     ov.className = "aih-overlay";
     ov.setAttribute("role", "dialog");
     ov.innerHTML = '<div class="aih-pop"><div class="aih-pop-head"><span>' + (kind === "provider" ? "AI Provider" : "AI Model") + '</span><button type="button" class="aih-x" aria-label="Close">✕</button></div>' +
-      '<div class="aih-search-wrap"><input class="input" id="aihPickSearch" placeholder="Search…" autocomplete="off"></div>' +
+      '<div class="aih-search-wrap"><button type="button" class="aih-search-launch" id="aihPickLaunch" hidden>Search…</button>' +
+        '<input class="input" id="aihPickSearch" placeholder="Search…" autocomplete="off">' +
+        '<button type="button" class="aih-search-done" id="aihPickDone" hidden>Done</button></div>' +
       '<div class="aih-results" id="aihPickResults"></div></div>';
     document.body.appendChild(ov);
     document.body.classList.add("aih-modal-open");
@@ -174,7 +192,23 @@
     }
     list("");
     input.addEventListener("input", function () { list(this.value); });
-    setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    var launch = ov.querySelector("#aihPickLaunch"), done = ov.querySelector("#aihPickDone");
+    if (akmOnDemand()) {
+      input.hidden = true; launch.hidden = false;
+      launch.addEventListener("click", function () {
+        input.hidden = false; launch.hidden = true; done.hidden = false;
+        try { input.focus(); } catch (e) {}
+      });
+      done.addEventListener("click", function () {
+        try { input.blur(); } catch (e) {}
+        input.hidden = true; done.hidden = true; launch.hidden = false;
+        if (input.value.trim()) launch.textContent = "Search: " + input.value.trim();
+        var first = res.querySelector("[data-v]"); if (first) { try { first.focus(); } catch (e) {} }
+      });
+      try { var firstItem = res.querySelector("[data-v]"); if (firstItem) firstItem.focus(); } catch (e) {}
+    } else {
+      setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    }
     ov._key = function (e) { if (e.key === "Escape") close(); };
   }
   function closePicker() {

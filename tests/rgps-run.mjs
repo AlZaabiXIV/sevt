@@ -42,7 +42,12 @@ const SUITES = [
   // Stage 03.7 — AVRC behavioural suites
   { file: 'avrc/playback-avrc.mjs', gates: ['RG-97', 'RG-98'] },
   { file: 'avrc/trailer-flicker-avrc.mjs', gates: ['RG-99', 'RG-100'] },
-  { file: 'dps-live-test.mjs', gates: ['RG-101', 'RG-102'], live: true, mutating: true }
+  { file: 'dps-live-test.mjs', gates: ['RG-101', 'RG-102'], live: true, mutating: true },
+  // Stage 03.8 — playback replay, application control, media UX, keyboard
+  { file: 'avrc/replay-avrc.mjs', gates: ['RG-103', 'RG-104'] },
+  { file: 'avrc/uacs-avrc.mjs', gates: ['RG-105', 'RG-106'] },
+  { file: 'avrc/media-ux-avrc.mjs', gates: ['RG-107', 'RG-108'] },
+  { file: 'avrc/akms-avrc.mjs', gates: ['RG-109', 'RG-110'] }
 ];
 
 // The live ITDM suite creates and removes a temporary account, so it only

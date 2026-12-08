@@ -1,7 +1,7 @@
 {
   "project": "SEVT / Plexla",
-  "generated": "2026-12-08",
-  "baseline": "stage03.7-baseline (10bc21f)",
+  "generated": "2026-12-09",
+  "baseline": "stage03.8-baseline (025d82e)",
   "requirements": [
     {
       "id": "SEVT-AUTH-001",
@@ -475,12 +475,12 @@
     },
     {
       "id": "AND-REL-001",
-      "stage": "03.7",
+      "stage": "03.8",
       "requirement": "Android release contains UDCS, UAIH, DPS and updater corrections",
       "ownerApproved": true,
-      "status": "Built, signed, upgraded on emulator; physical pending",
-      "evidence": "v1.3.7 code 11; SHA-256 4320c80a…; cert 3d853599…",
-      "blocker": "Samsung in-place install and microphone test",
+      "status": "Unchanged this stage",
+      "evidence": "1.3.7 / code 11; no Android source change",
+      "blocker": "Samsung physical verification",
       "priority": "High"
     },
     {
@@ -645,12 +645,12 @@
     },
     {
       "id": "SEVT-MPS-001",
-      "stage": "03.7",
+      "stage": "03.8",
       "requirement": "Visible movie playback with controls and teardown",
       "ownerApproved": true,
       "status": "Implemented and demonstrated",
-      "evidence": "19/19: fixed overlay in viewport, frames decoded, pause/stop, no orphan audio",
-      "blocker": "Owner acceptance on Tesla",
+      "evidence": "replay 8/8 + media UX 12/12: 10 cycles, Escape/Back/Stop, bounded recovery",
+      "blocker": "Owner replay acceptance on Tesla",
       "priority": "Critical"
     },
     {
@@ -751,6 +751,116 @@
       "status": "In progress",
       "evidence": "APK 1.3.7, website v79, Plexla v43",
       "blocker": "Full regression and PDF",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-MPS-003",
+      "stage": "03.8",
+      "requirement": "Same-title replay after Escape/Back/Stop",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "10/10 cycles; refused transcode recovers; permanent failure shows Retry",
+      "blocker": "",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-UACS-001",
+      "stage": "03.8",
+      "requirement": "Voice play requests execute real media",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "10/10 UACS checks; deterministic resolver before the model",
+      "blocker": "Physical microphone confirmation",
+      "priority": "Critical"
+    },
+    {
+      "id": "SEVT-CW-001",
+      "stage": "03.8",
+      "requirement": "Continue Watching central Play and direct resume",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "deck Play added; resumed at 11.6 s without a prompt",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-CW-002",
+      "stage": "03.8",
+      "requirement": "Watch Trailer from Continue Watching",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "trailer opened from CW context menu after the anchor fix",
+      "blocker": "Real trailer provider pending",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-PHMS-001",
+      "stage": "03.8",
+      "requirement": "10 s Continue Watching / 20 s Recently Played thresholds",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "exact boundaries plus 5 s and 12 s sessions; existing progress preserved",
+      "blocker": "",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-APIP-001",
+      "stage": "03.8",
+      "requirement": "PiP keeps the library usable with one session",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "player stepped aside, chip, time advanced, restore kept position",
+      "blocker": "Physical Tesla PiP behaviour",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-AKMS-001",
+      "stage": "03.8",
+      "requirement": "Selectors do not summon the car keyboard on open",
+      "ownerApproved": true,
+      "status": "Implemented and demonstrated",
+      "evidence": "8/8 AKMS checks on the real provider picker",
+      "blocker": "Physical Tesla keyboard confirmation",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-HLCS-001",
+      "stage": "03.8",
+      "requirement": "Library hiding, dedicated Home rows, Home reordering",
+      "ownerApproved": true,
+      "status": "Not implemented",
+      "evidence": "Scope deferred within this revision",
+      "blocker": "Requires a real multi-library server to verify",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-AMES-001",
+      "stage": "03.8",
+      "requirement": "Plex-style metadata and artwork editor",
+      "ownerApproved": true,
+      "status": "Not implemented",
+      "evidence": "No decorative editor shipped",
+      "blocker": "Writable test library and server-side metadata support",
+      "priority": "High"
+    },
+    {
+      "id": "PLEX-PMRS-002",
+      "stage": "03.8",
+      "requirement": "Operational migration preview and My Plex",
+      "ownerApproved": true,
+      "status": "Blocked",
+      "evidence": "Audit only; no interface shipped",
+      "blocker": "Authorised Plex account and server access",
+      "priority": "High"
+    },
+    {
+      "id": "SEVT-REL-038",
+      "stage": "03.8",
+      "requirement": "Stage 03.8 release artifacts and report",
+      "ownerApproved": true,
+      "status": "In progress",
+      "evidence": "Web v80/v4/v44",
+      "blocker": "Final regression and PDF",
       "priority": "Critical"
     }
   ]
