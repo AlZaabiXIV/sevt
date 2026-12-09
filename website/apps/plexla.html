@@ -2843,8 +2843,9 @@ function clearArtCache() {
     var html = '<div class="mp">' +
       heroHtml({ bg: bgHtml(it), poster: posterHtml(it), crumb: breadcrumb([{ label: "Library", close: true }, { label: it.title || "TV Show" }]), title: it.title, orig: (it.originalTitle && it.originalTitle !== it.title) ? it.originalTitle : "", tagline: it.tagline, chips: chips, ratings: ratingList(it), progress: prog, actions: '<button class="play-btn" id="showPlayBtn">\u25b6 Play next episode</button><button class="btn" id="showSeasonsBtn">Browse seasons</button>' }) +
       '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
-      overviewHtml(it.summary) +
+      // Seasons first: the owner must see the actual hierarchy before cast lists.
       '<div class="mp-block"><h3>Seasons</h3><div class="season-grid" id="seasonGrid">' + skeletonCards(4) + '</div></div>' +
+      overviewHtml(it.summary) +
       castHtml(it) + crewHtml(it) +
       '</div><div class="mp-side">' + factsHtml(showFacts(it)) + '</div></div></div></div>';
     ov.innerHTML = html; wireCommon(entry, it);
@@ -2853,7 +2854,12 @@ function clearArtCache() {
     mdmChildren(it.ratingKey).then(function (res) {
       if (mySeq !== detailSeq) return;
       var grid = $("#seasonGrid"); if (!grid) return;
-      if (res.status !== "ok") { grid.innerHTML = errorInline(res); return; }
+      if (res.status !== "ok") {
+        grid.innerHTML = '<div class="mp-empty">Seasons could not be loaded (' + esc(res.error || res.status) + '). <button class="btn" id="seasonRetry">Retry</button></div>';
+        var rb = $("#seasonRetry");
+        if (rb) rb.addEventListener("click", function () { mdmInvalidate(it.ratingKey); renderDetailEntry(entry); });
+        return;
+      }
       var seasons = (res.dirs || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
       if (!seasons.length) { grid.innerHTML = '<div class="mp-empty">No seasons listed on this server.</div>'; return; }
       grid.innerHTML = seasons.map(function (s) {

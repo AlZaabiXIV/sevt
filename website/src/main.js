@@ -330,6 +330,16 @@
       return r ? r.data : null;
     }).catch(function () { return null; });
   }
+  // Diagnostics bridge: lets the owner's own browser report its registration
+  // state without exposing secrets.
+  window.SEVT_ITDM = {
+    id: function () { return ITDM.id; },
+    name: function () { return ITDM.name; },
+    ready: function () { return ITDM.ready; },
+    revoked: function () { return ITDM.revoked; },
+    hasSecret: function () { return !!ITDM.secret; }
+  };
+
   function itdmBoot() {
     if (!sb || !currentUser) return Promise.resolve();
     itdmLoadLocal();
@@ -384,8 +394,10 @@
     });
   }
   function itdmMarkExecuted(id) {
-    if (!ITDM.ready || !ITDM.id) return;
-    itdmRpc("itdm_mark_executed", { p_id: id, p_device_id: ITDM.id, p_secret: ITDM.secret });
+    if (!ITDM.ready || !ITDM.id) { vcmdLog({ state: "mark-skipped", reason: "not-ready" }); return; }
+    itdmRpc("itdm_mark_executed", { p_id: id, p_device_id: ITDM.id, p_secret: ITDM.secret })
+      .then(function (r) { vcmdLog({ state: "mark-result", result: String(r) }); })
+      .catch(function (e) { vcmdLog({ state: "mark-error", error: String((e && e.message) || e) }); });
   }
   function itdmOnline(lastSeen) {
     var t = Date.parse(lastSeen || "");
@@ -878,7 +890,18 @@
     // ignores it silently so the phone never sees a false acknowledgement.
     var targetDev = String(p.targetDeviceId || "");
     if (targetDev) {
-      if (!ITDM.ready || targetDev !== ITDM.id) return;
+      if (!ITDM.ready) {
+        // The phone addressed this browser, but this browser cannot claim yet.
+        // Tell the phone the truth instead of ignoring the command.
+        vcmdLog({ cid: cid, state: "target-not-ready", target: targetDev });
+        vcmdNotice("failed", { command: command, result: "This browser is not command-ready. Re-authorize it from Device Management." });
+        itdmAck(cid, "target-not-ready", p);
+        return;
+      }
+      if (targetDev !== ITDM.id) {
+        vcmdLog({ cid: cid, state: "other-target", target: targetDev, mine: ITDM.id });
+        return;
+      }
       var createdTs = Date.parse(row.created_at || "");
       var ageTs = isFinite(createdTs) ? Date.now() - createdTs : (p.ts ? Date.now() - Number(p.ts) : 0);
       if (ageTs > 120000) { itdmAck(cid, "expired", p); return; }
@@ -917,6 +940,54 @@
     uvrsExecute(p, cid, command, false);
   }
 
+  // ---- Voice command feedback (UACS) -----------------------------------
+  // One notice shows what arrived, for which target, and what actually
+  // happened. It is updated from real execution results, never optimistically.
+  var VCMD_LOG = [];
+  function vcmdLog(entry) {
+    try {
+      VCMD_LOG.push(Object.assign({ at: new Date().toISOString() }, entry));
+      if (VCMD_LOG.length > 40) VCMD_LOG = VCMD_LOG.slice(-40);
+      sessionStorage.setItem("sevt.vcmd.trace", JSON.stringify(VCMD_LOG.slice(-20)));
+    } catch (e) {}
+  }
+  function vcmdNotice(state, data) {
+    var el = document.getElementById("vcmdNotice");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "vcmdNotice";
+      el.className = "vcmd-toast";
+      el.setAttribute("role", "status");
+      el.innerHTML = '<div class="vcmd-t"></div><div class="vcmd-c"></div><div class="vcmd-m"></div>';
+      document.body.appendChild(el);
+    }
+    var t = el.querySelector(".vcmd-t"), c = el.querySelector(".vcmd-c"), m = el.querySelector(".vcmd-m");
+    if (state === "received") {
+      t.textContent = "Voice command received";
+      c.textContent = data.command || "";
+      m.textContent = "Source: " + (data.source || "Mobile Voice Bridge") + " · Target: " + (data.target || "Main PC") + " · Executing";
+      el.className = "vcmd-toast show busy";
+    } else if (state === "executed") {
+      t.textContent = "Voice command executed";
+      c.textContent = data.command || "";
+      m.textContent = data.result || "Completed";
+      el.className = "vcmd-toast show ok";
+      clearTimeout(el._h);
+      el._h = setTimeout(function () { el.classList.remove("show"); }, 5200);
+    } else if (state === "failed") {
+      t.textContent = "Voice command failed";
+      c.textContent = data.command || "";
+      m.textContent = data.result || "Unable to complete";
+      el.className = "vcmd-toast show err";
+      clearTimeout(el._h);
+      el._h = setTimeout(function () { el.classList.remove("show"); }, 7000);
+    } else {
+      el.classList.remove("show");
+    }
+  }
+  try { VCMD_LOG = JSON.parse(sessionStorage.getItem("sevt.vcmd.trace") || "[]") || []; } catch (e) { VCMD_LOG = []; }
+  window.SEVT_VCMD = { log: function () { return VCMD_LOG.slice(); }, notice: vcmdNotice };
+
   function itdmAck(cid, status, p) {
     var dev = (p && p.deviceId) || "";
     uvrsAck(cid, status, dev);
@@ -948,14 +1019,19 @@
       siniDockAppend("user", command);
       var bot = siniDockAppend("bot", "\u2026");
       respond(command, bot, function () {
-        uvrsAck(cid, "executed", p.deviceId);
-        if (isItdm) itdmMarkExecuted(cid);
-        uvrsRefreshSettings();
+        try { uvrsAck(cid, "executed", p.deviceId); } catch (e) {}
+        try { if (isItdm) itdmMarkExecuted(cid); } catch (e) {}
+        try { vcmdLog({ command: command, cid: cid, state: "executed" }); } catch (e) {}
+        try { vcmdNotice("executed", { command: command, result: "Done — " + command }); } catch (e) {}
+        try { uvrsRefreshSettings(); } catch (e) {}
       });
     } catch (e) {
       uvrsAck(cid, "execution-error", p.deviceId);
+      vcmdLog({ command: command, cid: cid, state: "execution-error", error: String((e && e.message) || e) });
+      vcmdNotice("failed", { command: command, result: "Unable to execute — " + String((e && e.message) || e) });
     }
-    toast("Voice command received");
+    vcmdLog({ command: command, cid: cid, target: isItdm ? ITDM.name : VOICE_TARGET_ID, source: p.source || "mobile", state: "delivered" });
+    vcmdNotice("received", { command: command, source: p.source || "Mobile Voice Bridge", target: isItdm ? (ITDM.name || "Main PC") : "Main PC" });
     uvrsRefreshSettings();
   }
   function uvrsHandlePresence(row) {
@@ -1311,7 +1387,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=45"); } catch (e) { window.location.href = "apps/plexla.html?v=45"; }
+    try { launchPlexla("apps/plexla.html?v=46"); } catch (e) { window.location.href = "apps/plexla.html?v=46"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2400,13 +2476,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=45";
+    location.href = url || "apps/plexla.html?v=46";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=45", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=46", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2912,7 +2988,7 @@
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
     siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=45&sini=1"; }, 260);
+    setTimeout(function () { window.location.href = "apps/plexla.html?v=46&sini=1"; }, 260);
     return true;
   }
 
@@ -3576,7 +3652,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=45", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=46", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -4627,6 +4703,7 @@
       })
       .subscribe();
     fetchPendingNav();
+    startNavPolling();
     uvrsCleanupBridge();
   }
   function uvrsCleanupBridge() {
@@ -4641,6 +4718,28 @@
         .eq("kind", "voice").lt("created_at", week)
         .then(function () {}, function () {});
     } catch (e) {}
+  }
+  // Bounded polling fallback. Realtime can be silently unavailable (expired
+  // socket, proxy, RLS change); the target must still receive its commands.
+  var NAV_POLL = null;
+  function startNavPolling() {
+    if (NAV_POLL) clearInterval(NAV_POLL);
+    NAV_POLL = setInterval(function () {
+      if (document.hidden || !sb || !currentUser || !ITDM.ready) return;
+      var since = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+      sb.from("nav_requests")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .eq("kind", "voice")
+        .eq("target_device_id", ITDM.id)
+        .gte("created_at", since)
+        .order("created_at", { ascending: true })
+        .limit(6)
+        .then(function (r) {
+          if (r.error) return;
+          (r.data || []).forEach(function (row) { if (!row.executed_at) handleNavRequest(row); });
+        }, function () {});
+    }, 8000);
   }
   function fetchPendingNav() {
     if (!sb || !currentUser) return;
@@ -6391,7 +6490,7 @@
       setInterval(function () { if (!document.hidden) itdmBeat(); }, 30000);
       // DPS: keep the authorized-device list live for every session, so a
       // device that comes online is reflected without a manual refresh.
-      setInterval(function () { if (!document.hidden && ITDM.ready) itdmRefresh(); }, 20000);
+      setInterval(function () { if (!document.hidden && ITDM.ready) itdmRefreshList(); }, 20000);
       document.addEventListener("visibilitychange", function () { if (!document.hidden) { itdmBeat(); } });
       window.addEventListener("offline", function () { renderSyncStatus(); });
       document.addEventListener("visibilitychange", function () { if (!document.hidden) { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } });
