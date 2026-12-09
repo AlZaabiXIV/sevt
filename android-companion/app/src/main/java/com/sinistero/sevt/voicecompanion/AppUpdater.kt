@@ -237,6 +237,13 @@ object AppUpdater {
             try {
                 DiagLog.add("UPDATE", "Download started: ${info.apkUrl}")
                 CompanionPrefs.setUpdateState(ctx, "downloading")
+                // A part at or beyond the expected size can never be resumed: the
+                // server answers 416 and the old code kept the file, so every retry
+                // failed identically. Reset it before the first request.
+                if (partFile.exists() && info.apkSize > 0 && partFile.length() >= info.apkSize) {
+                    DiagLog.add("UPDATE", "Discarding an over-length partial download (" + partFile.length() + " bytes)", "WARN")
+                    partFile.delete()
+                }
                 var startBytes = if (partFile.exists()) partFile.length() else 0L
                 var url = URL(info.apkUrl)
                 var redirects = 0
@@ -257,12 +264,44 @@ object AppUpdater {
                     }
                     break
                 }
+                if (response == 416) {
+                    // The requested range is unsatisfiable. Either the file is
+                    // already complete, or the partial state is unusable.
+                    if (info.apkSize > 0 && partFile.exists() && partFile.length() == info.apkSize) {
+                        callback.onVerifying()
+                        val ok = info.sha256.isBlank() || sha256Of(partFile).equals(info.sha256.trim(), ignoreCase = true)
+                        if (ok) {
+                            if (finalFile.exists()) finalFile.delete()
+                            if (!partFile.renameTo(finalFile)) throw IllegalStateException("Could not finalize the cached package")
+                            CompanionPrefs.setUpdateState(ctx, "ready")
+                            DiagLog.add("UPDATE", "HTTP 416 resolved: the cached file is already complete and verified")
+                            callback.onReadyToInstall(finalFile)
+                            return@Thread
+                        }
+                        partFile.delete()
+                    } else if (partFile.exists()) {
+                        partFile.delete()
+                    }
+                    DiagLog.add("UPDATE", "HTTP 416: partial state reset, restarting a clean download", "WARN")
+                    throw IllegalStateException("The previous download could not be resumed. It has been cleared — press Update Now to download again.")
+                }
                 if (response !in 200..299) throw IllegalStateException("Download HTTP $response")
                 val active = conn ?: throw IllegalStateException("Download connection unavailable")
 
                 if (response != 206) {
+                    // A resume that returns the whole representation must never be
+                    // appended to the partial file.
                     startBytes = 0L
                     if (partFile.exists()) partFile.delete()
+                } else {
+                    val cr = active.getHeaderField("Content-Range") ?: ""
+                    val from = cr.substringAfter("bytes ", "").substringBefore("-").trim().toLongOrNull()
+                    if (from == null || from != startBytes) {
+                        DiagLog.add("UPDATE", "Unexpected Content-Range '$cr' for offset $startBytes; restarting cleanly", "WARN")
+                        startBytes = 0L
+                        if (partFile.exists()) partFile.delete()
+                        throw IllegalStateException("The download could not be resumed cleanly. It has been reset — press Update Now.")
+                    }
                 }
                 val totalLength = if (response == 206) startBytes + active.contentLengthLong
                                   else if (active.contentLengthLong > 0) active.contentLengthLong else info.apkSize

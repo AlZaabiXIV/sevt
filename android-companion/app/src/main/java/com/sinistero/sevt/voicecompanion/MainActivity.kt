@@ -1623,9 +1623,12 @@ class MainActivity : Activity() {
             "Available: v${info.versionName} (build ${info.versionCode}) · $sizeMb" +
             (if (cached != null) "\n\nA verified download is already stored. Update Now installs it without downloading again." else "")
         dialogView.addView(body(detail).apply { setPadding(0, dp(6), 0, dp(6)) })
-        if (info.releaseNotes.isNotBlank()) {
+        val notes = formatReleaseNotes(info.releaseNotes)
+        if (notes.isNotEmpty()) {
             dialogView.addView(label("What's new:", 12, gold, true))
-            dialogView.addView(body(info.releaseNotes).apply { setPadding(0, dp(2), 0, dp(10)) })
+            notes.forEach { line ->
+                dialogView.addView(label("• " + line, 12, textColor, false).apply { setPadding(0, dp(2), 0, 0) })
+            }
         }
         dialogView.addView(body("Android will ask you to confirm the installation. If Google Play Protect scans the app, allow it to finish. If this installed version still offers the same update, use the manual APK from SEVT Downloads once.").apply {
             setTextColor(muted)
@@ -2582,6 +2585,27 @@ class MainActivity : Activity() {
             el.text = o.optString("reason", "Balance unavailable through this API")
             el.setTextColor(muted)
         }
+    }
+
+    /** Release notes arrive as a JSON array from the manifest. Show them as a
+     *  readable list instead of raw brackets and quotes. */
+    private fun formatReleaseNotes(raw: String): List<String> {
+        val text = raw.trim()
+        if (text.isEmpty()) return emptyList()
+        if (text.startsWith("[")) {
+            try {
+                val arr = org.json.JSONArray(text)
+                val out = ArrayList<String>()
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "").trim()
+                    if (v.isNotEmpty()) out.add(v)
+                }
+                return out
+            } catch (e: Exception) {
+                // Fall through to the plain-text heuristic.
+            }
+        }
+        return text.split(System.lineSeparator()).map { it.trim().trim('"', ',', '[', ']') }.filter { it.isNotEmpty() }
     }
 
     private fun promptTestCommand() {
