@@ -40,13 +40,13 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
-    private val dark = Color.rgb(7, 9, 12)
-    private val panel = Color.rgb(17, 22, 29)
-    private val panel2 = Color.rgb(26, 33, 42)
-    private val line = Color.rgb(45, 55, 66)
+    private val dark = Color.rgb(12, 11, 10)
+    private val panel = Color.rgb(23, 21, 18)
+    private val panel2 = Color.rgb(34, 30, 25)
+    private val line = Color.rgb(62, 53, 42)
     private val textColor = Color.rgb(242, 244, 247)
-    private val muted = Color.rgb(143, 153, 165)
-    private val gold = Color.rgb(240, 168, 32)
+    private val muted = Color.rgb(170, 159, 145)
+    private val gold = Color.rgb(239, 184, 82)
     private val green = Color.rgb(67, 176, 107)
     private val red = Color.rgb(220, 90, 80)
     private val blue = Color.rgb(46, 168, 255)
@@ -89,6 +89,9 @@ class MainActivity : Activity() {
     private var micButton: MicButton? = null
     private var wave: WaveView? = null
     private var homeStatus: TextView? = null
+    private var homeTargetStatus: TextView? = null
+    private var homeLastCommand: TextView? = null
+    private var homeLastResult: TextView? = null
 
     // Inline status views for Settings to prevent full screen re-rendering / scroll jumping
     private var modelStatusText: TextView? = null
@@ -191,13 +194,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val logo = ImageView(this).apply { setImageResource(R.drawable.sevt_icon) }
-        topRow.addView(logo, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(10) })
-
-        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(label("SEVT", 11, gold, true))
-        titles.addView(label("AI Voice Companion", 17, textColor, true))
-        topRow.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.sevt_logo)
+            scaleType = ImageView.ScaleType.FIT_START
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        topRow.addView(logo, LinearLayout.LayoutParams(dp(102), dp(34)).apply { rightMargin = dp(12) })
+        topRow.addView(label("Voice Companion", 16, textColor, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         header.addView(topRow)
 
@@ -228,7 +232,7 @@ class MainActivity : Activity() {
         // Icon-based bottom navigation
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(11, 15, 20))
+            setBackgroundColor(dark)
             setPadding(dp(6), dp(6), dp(6), dp(8))
         }
 
@@ -253,6 +257,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(6))
+            minimumHeight = dp(48)
+            contentDescription = text
             val ic = TextView(this@MainActivity).apply {
                 this.text = icon
                 textSize = 18f
@@ -377,6 +383,7 @@ class MainActivity : Activity() {
             val lbl = layout.getChildAt(1) as? TextView
             ic?.setTextColor(if (active) gold else muted)
             lbl?.setTextColor(if (active) gold else muted)
+            layout.isSelected = active
             layout.background = if (active) rounded(panel2, 10f, line) else null
         }
     }
@@ -385,43 +392,23 @@ class MainActivity : Activity() {
     private fun renderHome(): View {
         val c = column()
 
-        val signed = CompanionPrefs.userId(this).isNotBlank()
-        val userLabel = if (signed) CompanionPrefs.email(this).substringBefore("@") else "Guest"
-        c.addView(label("Welcome, $userLabel", 20, textColor, true))
-        c.addView(body(if (signed) "SEVT voice bridge connected." else "Sign in to connect to your vehicle or desktop."))
-
-        // Active command target (ITDM). This is chosen on this device and is
-        // never taken from the shared account settings row.
-        val targetCard = card()
-        targetCard.addView(cardTitle("ACTIVE COMMAND TARGET"))
-        val tId = CompanionPrefs.targetDeviceId(this)
-        if (tId.isBlank()) {
-            targetCard.addView(label("No Active Target", 17, red, true))
-            targetCard.addView(body("Voice commands are blocked until you choose a device."))
-            targetCard.addView(ghostButton("Choose a Device") { switchTab("devices") })
-        } else {
-            val tName = CompanionPrefs.targetName(this).ifBlank { "Selected device" }
-            val tType = CompanionPrefs.targetDeviceType(this)
-            val dev = itdmDevices().firstOrNull { it.optString("id") == tId }
-            val online = dev != null && itdmOnline(dev.optString("last_seen_at"))
-            targetCard.addView(label(tName, 18, textColor, true))
-            targetCard.addView(body(itdmTypeLabel(tType) + " · " + if (online) "Online · Ready" else "Offline · will not execute"))
-            val targetInfoRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(4), 0, 0)
-            }
-            targetInfoRow.addView(textRow("Bridge: " + if (VoiceService.running) "active" else "stopped"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            targetInfoRow.addView(textRow("Assistant: " + CompanionPrefs.assistantName(this)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            targetCard.addView(targetInfoRow)
-            targetCard.addView(ghostButton("Change Target") { switchTab("devices") })
-        }
-        c.addView(targetCard)
+        val signed = SessionManager.hasSession(this)
+        val targetId = CompanionPrefs.targetDeviceId(this)
+        val targetName = CompanionPrefs.targetName(this).ifBlank { "Selected device" }
+        val target = card()
+        target.addView(cardTitle("Command target"))
+        target.addView(label(if (targetId.isBlank()) "No device selected" else targetName, 21, textColor, true))
+        homeTargetStatus = body(Udcs.statusLabel(this))
+        target.addView(homeTargetStatus)
+        target.addView(ghostButton(if (targetId.isBlank()) "Choose device" else "Manage device") { switchTab("devices") })
+        c.addView(target)
 
         if (!signed) c.addView(buildAuthCard())
 
-        // Microphone Card
         val micCard = card()
-        micCard.addView(cardTitle("AI VOICE CONTROL"))
+        micCard.addView(label(CompanionPrefs.assistantName(this), 24, textColor, true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
 
         val mic = MicButton(this).apply {
             contentDescription = "Microphone: tap for continuous listening, hold for Push-to-Talk"
@@ -445,14 +432,14 @@ class MainActivity : Activity() {
         this.wave = wave
         micCard.addView(wave)
 
-        val st = label("Ready", 12, muted, true).apply {
+        val st = label("Microphone off", 15, muted, true).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(6), 0, dp(2))
         }
         homeStatus = st
         micCard.addView(st)
 
-        micCard.addView(body("Tap to start/stop continuous listening. Hold 1s for Push-to-Talk; release to send.").apply {
+        micCard.addView(body("Tap to toggle listening. Hold for one second to speak, then release to send.").apply {
             gravity = Gravity.CENTER_HORIZONTAL
             textSize = 11f
         })
@@ -485,20 +472,34 @@ class MainActivity : Activity() {
         }
         c.addView(micCard)
 
-        // Quick Access
-        val quick = card()
-        quick.addView(cardTitle("QUICK ACCESS"))
-        quick.addView(row(
-            ghostButton("Devices & Pairing") { switchTab("devices") },
-            ghostButton("Voice Activity") { switchTab("activity") }
-        ))
-        quick.addView(row(
-            ghostButton("Diagnostics & Tests") { switchTab("settings") },
-            ghostButton("Preferences") { switchTab("settings") }
-        ))
-        c.addView(quick)
+        val activity = card()
+        activity.addView(cardTitle("Last command"))
+        homeLastCommand = label("", 16, textColor, true)
+        homeLastResult = body("")
+        activity.addView(homeLastCommand)
+        activity.addView(homeLastResult)
+        activity.addView(ghostButton("Open activity") { switchTab("activity") })
+        c.addView(activity)
+        updateHomeCommand()
 
         return scroll(c)
+    }
+
+    private fun updateHomeCommand() {
+        val target = Udcs.target(this)
+        homeTargetStatus?.text = when {
+            !SessionManager.hasSession(this) -> "Sign in to send commands"
+            target == null -> "Choose a registered browser"
+            target.revoked -> "Authorization revoked"
+            !target.authorized -> "Authorization required"
+            target.online -> "Authorized · recently seen"
+            else -> "Authorized · offline"
+        }
+        val latest = CompanionPrefs.activity(this).firstOrNull()
+        homeLastCommand?.text = latest?.optString("command") ?: "No commands yet"
+        homeLastResult?.text = latest?.let { entry ->
+            listOf(entry.optString("target"), entry.optString("status")).filter { it.isNotBlank() }.joinToString(" · ")
+        }.orEmpty()
     }
 
     // ---------------- Authentication Card ----------------
@@ -751,22 +752,20 @@ class MainActivity : Activity() {
     // ---------------- Devices Tab ----------------
     private fun renderDevices(): View {
         val c = column()
-        c.addView(label("Devices & Targets", 20, textColor, true))
-        c.addView(body("Choose which authorized device receives your voice commands."))
-
+        c.addView(label("Devices", 26, textColor, true))
+        c.addView(body("Authorize this phone on the target browser, then select where commands go."))
+        if (!SessionManager.hasSession(this)) {
+            c.addView(buildAuthCard())
+            return scroll(c)
+        }
         c.addView(buildTargetCard())
-        c.addView(buildDeviceListCard())
         c.addView(buildAddDeviceCard())
+        c.addView(buildDeviceListCard())
+        c.addView(ghostButton("Refresh devices") { itdmRefreshDevices { renderTab() } })
+        return scroll(c)
+    }
 
-        val status = card()
-        status.addView(cardTitle("CONNECTION STATUS"))
-        status.addView(textRow("Voice Service: " + VoiceService.status))
-        status.addView(textRow("Listening: " + if (VoiceService.listening) "Active" else "Stopped"))
-        status.addView(textRow("Recognition engine: " + VoiceService.engineMode.ifBlank { "Vosk local (ready)" }))
-        status.addView(textRow("Audio input: Phone microphone baseline"))
-        status.addView(textRow("Audio output: " + VoiceService.bluetoothInfo.ifBlank { "Speaker/Bluetooth" }))
-        c.addView(status)
-
+    private fun buildAudioInputCard(): LinearLayout {
         val audioCard = card()
         audioCard.addView(cardTitle("AUDIO INPUT ROUTING"))
         val input = Spinner(this).apply {
@@ -786,10 +785,7 @@ class MainActivity : Activity() {
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
         audioCard.addView(input)
-        c.addView(audioCard)
-
-        c.addView(ghostButton("Refresh Devices") { itdmRefreshDevices { renderTab() } })
-        return scroll(c)
+        return audioCard
     }
 
     private fun itdmTypeLabel(t: String): String = when (t) {
@@ -891,7 +887,7 @@ class MainActivity : Activity() {
             val state = when {
                 target.revoked -> "Revoked \u00b7 will not execute"
                 !target.authorized -> "Authorization required"
-                target.online -> "Online \u00b7 Ready"
+                target.online -> "Authorized · recently seen"
                 else -> "Offline \u00b7 will not execute"
             }
             card.addView(body(itdmTypeLabel(type) + " \u00b7 " + state))
@@ -902,10 +898,9 @@ class MainActivity : Activity() {
                     11, red, false
                 ))
             } else if (!target.online) {
-                card.addView(label("Target is offline \u2014 commands stay queued for it and are never redirected.", 11, gold, false))
+                card.addView(label("Reconnect this browser before sending a command.", 11, gold, false))
             }
         }
-        card.addView(ghostButton("Change Target") { switchTab("devices") })
         return card
     }
 
@@ -932,7 +927,13 @@ class MainActivity : Activity() {
             }
             val title = label(nm + (if (isSelf) " (this phone)" else ""), 15, textColor, true)
             row.addView(title)
-            row.addView(body(itdmTypeLabel(ty) + " \u00b7 " + (if (online) "Online" else "Offline")))
+            val state = when {
+                d.optBoolean("revoked") -> "Revoked"
+                d.has("granted") && !d.optBoolean("granted") -> "Authorization required"
+                online -> "Recently seen"
+                else -> "Offline"
+            }
+            row.addView(body(listOf(itdmTypeLabel(ty), state, id.takeLast(8)).joinToString(" · ")))
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
             actions.addView(button(if (id == current) "Selected" else "Select") {
                 CompanionPrefs.setTargetDevice(this, id, nm, ty)
@@ -1166,8 +1167,7 @@ class MainActivity : Activity() {
     // ---------------- Activity Tab ----------------
     private fun renderActivity(): View {
         val c = column()
-        c.addView(label("Voice Activity", 20, textColor, true))
-        c.addView(body("Recognized commands and real bridge acknowledgements."))
+        c.addView(label("Activity", 26, textColor, true))
 
         val entries = CompanionPrefs.activity(this)
         if (entries.isEmpty()) {
@@ -1189,20 +1189,31 @@ class MainActivity : Activity() {
                     "delivered" -> blue
                     else -> muted
                 }, true))
+                val id = e.optString("id")
+                if (id.isNotBlank()) card.addView(ghostButton("Command details") {
+                    AlertDialog.Builder(this).setTitle("Command details")
+                        .setMessage(listOf(e.optString("command"), st, tgt, ts, id).joinToString("\n"))
+                        .setPositiveButton("Close", null).show()
+                })
                 c.addView(card)
             }
+            c.addView(ghostButton("Clear history") {
+                AlertDialog.Builder(this).setTitle("Clear activity history?")
+                    .setMessage("This clears the saved command history on this phone.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        CompanionPrefs.clearActivity(this)
+                        renderTab()
+                    }.show()
+            })
         }
-        c.addView(ghostButton("Clear History") {
-            CompanionPrefs.clearActivity(this)
-            renderTab()
-        })
         return scroll(c)
     }
 
     // ---------------- Settings Tab ----------------
     private fun renderSettings(): View {
         val c = column()
-        c.addView(label("Settings", 20, textColor, true))
+        c.addView(label("Settings", 26, textColor, true))
 
         // Account
         c.addView(buildAuthCard())
@@ -1279,6 +1290,7 @@ class MainActivity : Activity() {
         c.addView(voice)
 
         c.addView(buildSourceCard())
+        c.addView(buildAudioInputCard())
 
         // Recognition Model Card
         c.addView(buildModelCard())
@@ -1861,6 +1873,7 @@ class MainActivity : Activity() {
         updateHeader()
         updateModelStatus()
         if (tab == "home") {
+            updateHomeCommand()
             val st = homeStatus ?: return
             val mic = micButton ?: return
             val running = VoiceService.running
@@ -1903,14 +1916,12 @@ class MainActivity : Activity() {
         headerUser.setTextColor(if (signed) green else muted)
 
         val target = Udcs.target(this)
-        val bridge = CompanionPrefs.pairCode(this).isNotBlank()
         headerPair.text = "● " + Udcs.statusLabel(this)
         headerPair.setTextColor(
             when {
                 !signed -> muted
                 target != null && target.authorized && target.online -> green
                 target != null && target.authorized -> gold
-                target == null && bridge -> green
                 target != null -> red
                 else -> muted
             }
@@ -2624,8 +2635,9 @@ class MainActivity : Activity() {
                     .setAction(VoiceService.ACTION_TEST_COMMAND)
                     .putExtra(VoiceService.EXTRA_COMMAND, text)
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-                DiagLog.add("TEST", "Diagnostic command submitted: " + text)
-                toast("Test command sent — watch the Main PC")
+                DiagLog.add("TEST", "Diagnostic command requested")
+                switchTab("activity")
+                toast("Check Activity for delivery and execution status")
             }
             .setNegativeButton("Cancel", null)
             .show()
