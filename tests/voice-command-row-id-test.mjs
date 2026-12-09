@@ -17,6 +17,7 @@ test("the Android command ID correlates acknowledgements while the row ID addres
   const executed = [];
   const acknowledgements = [];
   const actions = [];
+  const notices = [];
   const context = {
     ITDM: { ready: true, id: targetId, name: "Main PC" },
     VOICE_MOBILE: {},
@@ -41,13 +42,22 @@ test("the Android command ID correlates acknowledgements while the row ID addres
     uvrsRefreshSettings() {}
   };
   runInNewContext(receiver, context);
-  context.vcmdNotice = () => {};
-  context.uvrsHandleVoice({
+  context.vcmdNotice = (state) => notices.push(state);
+  const row = {
     id: rowId,
     target_device_id: targetId,
     created_at: new Date().toISOString(),
     label: JSON.stringify({ v: 2, id: commandId, targetDeviceId: targetId, command: "open GPS" })
-  });
+  };
+
+  // The account's realtime feed can deliver this row to another browser.
+  context.ITDM = { ready: false, id: "different-browser" };
+  context.uvrsHandleVoice(row);
+  assert.deepEqual(acknowledgements, []);
+  assert.deepEqual(notices, []);
+
+  context.ITDM = { ready: true, id: targetId, name: "Main PC" };
+  context.uvrsHandleVoice(row);
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.deepEqual(claims, [rowId]);

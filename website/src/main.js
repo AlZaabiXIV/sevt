@@ -890,26 +890,13 @@
     // ignores it silently so the phone never sees a false acknowledgement.
     var targetDev = String(p.targetDeviceId || "");
     if (targetDev) {
+      if (targetDev !== ITDM.id) return;
       if (!ITDM.ready) {
         // The phone addressed this browser, but this browser cannot claim yet.
         // Tell the phone the truth instead of ignoring the command.
         vcmdLog({ cid: cid, state: "target-not-ready", target: targetDev });
         vcmdNotice("failed", { command: command, result: "This browser is not command-ready. Re-authorize it from Device Management." });
         itdmAck(cid, "target-not-ready", p);
-        return;
-      }
-      if (targetDev !== ITDM.id) {
-        // The phone addressed a device id this browser no longer is. Stay quiet
-        // for execution (exclusive routing), but tell the owner why nothing
-        // happens, at most once every 30 seconds.
-        vcmdLog({ cid: cid, state: "other-target", target: targetDev, mine: ITDM.id });
-        if (Date.now() - (window.__vcmdMismatchAt || 0) > 30000) {
-          window.__vcmdMismatchAt = Date.now();
-          vcmdNotice("failed", {
-            command: command,
-            result: "This command was addressed to an older registration of this PC. Re-select Main PC on the phone."
-          });
-        }
         return;
       }
       var createdTs = Date.parse(row.created_at || "");
@@ -5410,21 +5397,23 @@
     } : {};
     var trace = (window.SEVT_VCMD && window.SEVT_VCMD.log) ? window.SEVT_VCMD.log() : [];
     var last = trace.length ? trace[trace.length - 1] : null;
-    return { it: it, trace: trace, last: last, poll: !!NAV_POLL };
+    return { it: it, trace: trace, last: last, realtime: navChannel ? navChannel.state : "inactive",
+      poll: !!NAV_POLL, mic: VOICE_SOURCE === "vehicle" };
   }
   function renderVoiceDiagCard() {
     var d = voiceDiagState();
     var idShort = d.it.id ? String(d.it.id).slice(0, 8) + "…" : "not registered";
     var rows = [
       ["This device", (d.it.name || "unnamed") + " (" + idShort + ")"],
-      ["Authorization", d.it.revoked ? "revoked" : (d.it.ready ? "authorized" : "not command-ready")],
-      ["Command readiness", d.it.ready ? "ready" : "not ready"],
-      ["Realtime", (window.navChannel ? "subscribed" : "not subscribed")],
-      ["Polling fallback", d.poll ? "active" : "inactive"],
+      ["Browser registration", d.it.revoked ? "Revoked" : (d.it.ready ? "Registered" : "Not registered")],
+      ["Remote commands", d.it.ready && (d.realtime === "joined" || d.poll) ? "Receiver available" : "Receiver unavailable"],
+      ["Browser microphone", d.mic ? "Selected" : "Not selected"],
+      ["Realtime", d.realtime === "joined" ? "Connected" : "Not connected"],
+      ["Polling", d.poll ? "Scheduled while this tab is visible" : "Inactive"],
       ["Last command", d.last ? (d.last.command || d.last.state || "—") + " · " + (d.last.state || "") : "none"]
     ];
     return '<div class="panel" style="margin-top:16px">' + sh("Voice Diagnostics") +
-      rows.map(function (r) { return '<div style="display:flex;gap:10px;padding:4px 0;font-size:.86rem"><span style="color:var(--muted);min-width:150px">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") +
+      rows.map(function (r) { return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;padding:4px 0;font-size:.86rem"><span style="color:var(--muted);min-width:150px">' + r[0] + '</span><span style="overflow-wrap:anywhere">' + esc(r[1]) + '</span></div>'; }).join("") +
       '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="vdCopy">Copy diagnostics</button><button class="btn" id="vdExport">Export JSON</button></div></div>';
   }
   function wireVoiceDiag() {
