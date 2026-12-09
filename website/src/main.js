@@ -915,7 +915,9 @@
       var createdTs = Date.parse(row.created_at || "");
       var ageTs = isFinite(createdTs) ? Date.now() - createdTs : (p.ts ? Date.now() - Number(p.ts) : 0);
       if (ageTs > 120000) { itdmAck(cid, "expired", p); return; }
-      itdmClaim(cid).then(function (res) {
+      // Android's acknowledgement ID lives in the payload. The claim RPC
+      // addresses the database row, whose ID can be different.
+      itdmClaim(row.id).then(function (res) {
         if (res === "expired" || res === "wrong-target" || res === "not-authorized") { itdmAck(cid, res, p); return; }
         if (res !== "claimed" && res !== "already-claimed-by-me") return;
         if (VOICE_PROCESSED.indexOf(cid) !== -1) { itdmAck(cid, "duplicate", p); return; }
@@ -923,7 +925,7 @@
         if (row.id !== cid) VOICE_PROCESSED.push(row.id);
         if (VOICE_PROCESSED.length > 50) VOICE_PROCESSED = VOICE_PROCESSED.slice(-50);
         save("sevt.voiceProcessed", VOICE_PROCESSED);
-        uvrsExecute(p, cid, command, true);
+        uvrsExecute(p, cid, command, row.id);
       });
       return;
     }
@@ -947,7 +949,7 @@
       VOICE_BRIDGE.devices = (VOICE_BRIDGE.devices || []).concat([p.deviceId]).slice(0, 8);
       uvrsSaveBridge();
     }
-    uvrsExecute(p, cid, command, false);
+    uvrsExecute(p, cid, command, null);
   }
 
   // ---- Voice command feedback (UACS) -----------------------------------
@@ -1003,7 +1005,7 @@
     uvrsAck(cid, status, dev);
   }
 
-  function uvrsExecute(p, cid, command, isItdm) {
+  function uvrsExecute(p, cid, command, requestId) {
     VOICE_MOBILE.lastCommand = command;
     VOICE_MOBILE.at = Date.now();
     VOICE_MOBILE.deviceId = String(p.deviceId || "");
@@ -1012,7 +1014,7 @@
     // already executed the same request moments ago it must not run twice.
     // Same-source repeats (mobile wake → mobile PTT) are never suppressed.
     var isPtt = p.source === "Push-to-Talk";
-    var scopeKey = isItdm ? (ITDM.id || VOICE_TARGET_ID) : VOICE_TARGET_ID;
+    var scopeKey = requestId ? ITDM.id : VOICE_TARGET_ID;
     var dup = ivsaCheckDuplicate(command, isPtt ? "mobile-ptt" : "mobile", scopeKey);
     if (dup) {
       console.log("[IVSA] Suppressing duplicate mobile command:", command, "already executed by:", dup.source);
@@ -1030,7 +1032,7 @@
       var bot = siniDockAppend("bot", "\u2026");
       respond(command, bot, function () {
         try { uvrsAck(cid, "executed", p.deviceId); } catch (e) {}
-        try { if (isItdm) itdmMarkExecuted(cid); } catch (e) {}
+        try { if (requestId) itdmMarkExecuted(requestId); } catch (e) {}
         try { vcmdLog({ command: command, cid: cid, state: "executed" }); } catch (e) {}
         try { vcmdNotice("executed", { command: command, result: "Done — " + command }); } catch (e) {}
         try { uvrsRefreshSettings(); } catch (e) {}
@@ -1040,8 +1042,8 @@
       vcmdLog({ command: command, cid: cid, state: "execution-error", error: String((e && e.message) || e) });
       vcmdNotice("failed", { command: command, result: "Unable to execute — " + String((e && e.message) || e) });
     }
-    vcmdLog({ command: command, cid: cid, target: isItdm ? ITDM.name : VOICE_TARGET_ID, source: p.source || "mobile", state: "delivered" });
-    vcmdNotice("received", { command: command, source: p.source || "Mobile Voice Bridge", target: isItdm ? (ITDM.name || "Main PC") : "Main PC" });
+    vcmdLog({ command: command, cid: cid, target: requestId ? ITDM.name : VOICE_TARGET_ID, source: p.source || "mobile", state: "delivered" });
+    vcmdNotice("received", { command: command, source: p.source || "Mobile Voice Bridge", target: requestId ? (ITDM.name || "Main PC") : "Main PC" });
     uvrsRefreshSettings();
   }
   function uvrsHandlePresence(row) {
