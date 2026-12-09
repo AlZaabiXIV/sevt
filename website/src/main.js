@@ -3148,13 +3148,13 @@
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
           '<img src="assets/branding/sevt/sevt-icon-192.png" alt="SEVT AI Voice Companion" style="width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:#07090c;flex:none">' +
           '<div style="flex:1;min-width:180px">' +
-            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.8 · Owner-Testing Release</span></div>' +
+            '<div style="font-weight:700;font-size:.98rem">SEVT AI Voice Companion <span style="font-size:.72rem;color:var(--accent);font-weight:600">v1.3.9 · Owner-Testing Release</span></div>' +
             '<div class="sini-test" style="margin-top:2px">Android 8.0+ (API 26–35) · 36.9 MB · Release-signed (v2 RSA-2048) · 6 Dec 2026</div>' +
           '</div>' +
           '<img id="uvrsQrImg" src="downloads/sevt-companion-qr.png" alt="Scan to download SEVT AI Voice Companion" style="width:92px;height:92px;border-radius:8px;background:#fff;padding:4px;flex:none">' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.8_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
+          '<a class="btn primary" id="uvrsDownloadApk" href="downloads/SEVT_AI_Voice_Companion_1.3.9_release.apk" download style="text-decoration:none;display:inline-flex;align-items:center">Download Android App (APK)</a>' +
           '<a class="btn" id="uvrsDownloadPage" href="downloads/android.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Installation Guide &amp; Release Notes</a>' +
         '</div>' +
         '<div class="sini-test">Scan the QR code from your Tesla or desktop screen to open the download page on your Samsung phone. No credentials or pairing codes are encoded.</div>' +
@@ -5400,6 +5400,49 @@
     updateAuthUI();
     renderSettingsContent();
   }
+  // ---- Gate A: voice diagnostics (no developer tools required) ----------
+  function voiceDiagState() {
+    var it = (window.SEVT_ITDM && window.SEVT_ITDM) ? {
+      id: window.SEVT_ITDM.id(), name: window.SEVT_ITDM.name(), ready: window.SEVT_ITDM.ready(),
+      revoked: window.SEVT_ITDM.revoked(), secret: window.SEVT_ITDM.hasSecret()
+    } : {};
+    var trace = (window.SEVT_VCMD && window.SEVT_VCMD.log) ? window.SEVT_VCMD.log() : [];
+    var last = trace.length ? trace[trace.length - 1] : null;
+    return { it: it, trace: trace, last: last, poll: !!NAV_POLL };
+  }
+  function renderVoiceDiagCard() {
+    var d = voiceDiagState();
+    var idShort = d.it.id ? String(d.it.id).slice(0, 8) + "…" : "not registered";
+    var rows = [
+      ["This device", (d.it.name || "unnamed") + " (" + idShort + ")"],
+      ["Authorization", d.it.revoked ? "revoked" : (d.it.ready ? "authorized" : "not command-ready")],
+      ["Command readiness", d.it.ready ? "ready" : "not ready"],
+      ["Realtime", (window.navChannel ? "subscribed" : "not subscribed")],
+      ["Polling fallback", d.poll ? "active" : "inactive"],
+      ["Last command", d.last ? (d.last.command || d.last.state || "—") + " · " + (d.last.state || "") : "none"]
+    ];
+    return '<div class="panel" style="margin-top:16px">' + sh("Voice Diagnostics") +
+      rows.map(function (r) { return '<div style="display:flex;gap:10px;padding:4px 0;font-size:.86rem"><span style="color:var(--muted);min-width:150px">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") +
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="vdCopy">Copy diagnostics</button><button class="btn" id="vdExport">Export JSON</button></div></div>';
+  }
+  function wireVoiceDiag() {
+    var c = document.getElementById("vdCopy");
+    if (c) c.addEventListener("click", function () {
+      var d = voiceDiagState();
+      var text = JSON.stringify(d, null, 2);
+      try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch (e) {}
+      toast("Diagnostics copied");
+    });
+    var x = document.getElementById("vdExport");
+    if (x) x.addEventListener("click", function () {
+      var blob = new Blob([JSON.stringify(voiceDiagState(), null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "sevt-voice-diagnostics.json";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    });
+  }
+
   function renderAiTab(d) {
     var pr = aiCfg.provider || "openai";
     var opts = Object.keys(PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === pr ? " selected" : "") + '>' + PROVIDERS[k].label + '</option>'; }).join("");
@@ -5462,6 +5505,8 @@
       $("#hfOff").addEventListener("click", function () {
         HS.setUserEnabled(false); saveSettings(); renderSettingsContent();
       });
+      d.insertAdjacentHTML("beforeend", renderVoiceDiagCard());
+      wireVoiceDiag();
       if ($("#hfInstall")) $("#hfInstall").addEventListener("click", function () {
         toast("Installing local speech model…");
         HS.installModel().then(function (r) {

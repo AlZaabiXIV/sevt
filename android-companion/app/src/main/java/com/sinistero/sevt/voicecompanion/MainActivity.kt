@@ -1214,6 +1214,15 @@ class MainActivity : Activity() {
         pairShortcut.addView(ghostButton("Manage Pairing") { switchTab("devices") })
         c.addView(pairShortcut)
 
+        // Diagnostics & tests (Gate A)
+        val diag = card()
+        diag.addView(cardTitle("DIAGNOSTICS & TESTS"))
+        diag.addView(body("Send a command through the same path speech uses, then read the result here."))
+        diag.addView(button("Send Test Command") { promptTestCommand() })
+        diag.addView(ghostButton("View Last Command Trace") { showLastTrace() })
+        diag.addView(ghostButton("Export Diagnostics") { exportDiagnostics() })
+        c.addView(diag)
+
         // AI Integration Hub
         val aiCard = card()
         aiCard.addView(cardTitle("AI INTEGRATION HUB"))
@@ -2573,6 +2582,64 @@ class MainActivity : Activity() {
             el.text = o.optString("reason", "Balance unavailable through this API")
             el.setTextColor(muted)
         }
+    }
+
+    private fun promptTestCommand() {
+        val input = EditText(this).apply {
+            setText("open GPS")
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Test command")
+            .setMessage("Sent exactly like a recognised command: same target, same authentication, same submission path.")
+            .setView(input)
+            .setPositiveButton("Send") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) return@setPositiveButton
+                val i = Intent(this, VoiceService::class.java)
+                    .setAction(VoiceService.ACTION_TEST_COMMAND)
+                    .putExtra(VoiceService.EXTRA_COMMAND, text)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                DiagLog.add("TEST", "Diagnostic command submitted: " + text)
+                toast("Test command sent — watch the Main PC")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showLastTrace() {
+        val entries = CompanionPrefs.activity(this)
+        val text = if (entries.isEmpty()) "No command activity yet."
+        else entries.take(6).joinToString(System.lineSeparator() + System.lineSeparator()) { e ->
+            val ts = SimpleDateFormat("dd MMM HH:mm:ss", Locale.getDefault()).format(Date(e.optLong("at", 0)))
+            ts + " · " + e.optString("status", "?") + System.lineSeparator() + e.optString("command", "—") +
+                System.lineSeparator() + "→ " + e.optString("target", "—") + " (" + e.optString("source", "—") + ")"
+        }
+        AlertDialog.Builder(this).setTitle("Last command trace").setMessage(text).setPositiveButton("Close", null).show()
+    }
+
+    private fun exportDiagnostics() {
+        val entries = CompanionPrefs.activity(this)
+        val sb = StringBuilder()
+        sb.append("SEVT Voice Companion diagnostics").append(System.lineSeparator())
+        sb.append("App ").append(Config.APP_VERSION).append(" (").append(Config.APP_BUILD).append(")").append(System.lineSeparator())
+        sb.append("Signed in: ").append(CompanionPrefs.userId(this).isNotBlank()).append(System.lineSeparator())
+        sb.append("Target: ").append(CompanionPrefs.targetName(this)).append(System.lineSeparator())
+        sb.append("Target id: ").append(CompanionPrefs.targetDeviceId(this)).append(System.lineSeparator())
+        sb.append("Recognition model: ").append(ModelManager.isInstalled(this)).append(System.lineSeparator())
+        sb.append("Service: ").append(VoiceService.status).append(System.lineSeparator()).append(System.lineSeparator())
+        sb.append("Commands:").append(System.lineSeparator())
+        entries.take(10).forEach { e ->
+            sb.append("- ").append(e.optString("command", "")).append(" | ").append(e.optString("status", ""))
+                .append(" | ").append(e.optString("target", "")).append(" | ").append(e.optLong("at", 0)).append(System.lineSeparator())
+        }
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "SEVT diagnostics")
+            putExtra(Intent.EXTRA_TEXT, sb.toString())
+        }
+        startActivity(Intent.createChooser(i, "Export diagnostics"))
+        DiagLog.add("TEST", "Diagnostics exported")
     }
 
     private fun toast(t: String) {

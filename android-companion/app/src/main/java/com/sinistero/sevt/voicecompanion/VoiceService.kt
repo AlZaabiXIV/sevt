@@ -30,6 +30,9 @@ class VoiceService : Service() {
         const val ACTION_REFRESH = "com.sinistero.sevt.voicecompanion.REFRESH"
         const val ACTION_PTT_START = "com.sinistero.sevt.voicecompanion.PTT_START"
         const val ACTION_PTT_STOP = "com.sinistero.sevt.voicecompanion.PTT_STOP"
+        /** Diagnostic submission that uses the same production path as speech. */
+        const val ACTION_TEST_COMMAND = "com.sinistero.sevt.voicecompanion.TEST_COMMAND"
+        const val EXTRA_COMMAND = "command"
         const val CHANNEL = "sevt_voice_companion"
         const val NOTIFICATION_ID = 4201
 
@@ -95,6 +98,16 @@ class VoiceService : Service() {
             ACTION_PTT_START -> startPtt()
             ACTION_PTT_STOP -> finishPtt()
             ACTION_REFRESH -> refreshConfig()
+            ACTION_TEST_COMMAND -> {
+                val text = intent.getStringExtra(EXTRA_COMMAND).orEmpty().trim()
+                if (text.isEmpty()) { stopSelf(); return START_NOT_STICKY }
+                startInForeground()
+                account = CompanionPrefs.email(this)
+                running = true
+                status = "Diagnostic command"
+                sendCommand(text, "Diagnostic test")
+                main.postDelayed({ if (!continuous && !pttActive) stopEverything("Test command finished") }, 14000)
+            }
             else -> startContinuous()
         }
         return START_NOT_STICKY
@@ -399,40 +412,26 @@ class VoiceService : Service() {
                 lastAck = "sign in required"; status = "Sign-in Required"; visualState = "error"
                 updateActivity(commandId, "Failed"); updateNotification(); return@Thread
             }
-            // The selected target may no longer exist: a browser that was reset
-            // or re-registered gets a new device id, and the phone would then
-            // address a ghost. Reconcile the id before submitting.
+            // A display name is a mutable label, never an identity. If the
+            // selected registration no longer exists, the command is refused
+            // and the owner is told to reselect: nothing is redirected to
+            // another device, and no authorization is transferred by name.
             var resolvedDev = targetDev
             if (resolvedDev.isNotBlank()) {
                 val list = try { SupabaseClient.itdmList(liveToken, CompanionPrefs.controllerKey(this)) } catch (e: Exception) { null }
                 var exists = false
-                var nameMatchId = ""
-                var nameMatchCount = 0
-                var nameMatchName = ""
-                var nameMatchType = ""
                 if (list != null) {
                     for (i in 0 until list.length()) {
                         val d = list.optJSONObject(i) ?: continue
                         if (d.optBoolean("revoked", false)) continue
-                        val id = d.optString("id")
-                        if (id == resolvedDev) { exists = true; break }
-                        if (d.optString("name") == CompanionPrefs.targetName(this)) {
-                            nameMatchCount++
-                            nameMatchId = id
-                            nameMatchName = d.optString("name")
-                            nameMatchType = d.optString("device_type", "other")
-                        }
+                        if (d.optString("id") == resolvedDev) { exists = true; break }
                     }
                 }
-                if (!exists && nameMatchCount == 1 && nameMatchId.isNotBlank()) {
-                    CompanionPrefs.setTargetDevice(this, nameMatchId, nameMatchName, nameMatchType)
-                    resolvedDev = nameMatchId
-                    DiagLog.add("TARGET", "Selected target was stale; reconciled by name to $nameMatchName")
-                } else if (!exists) {
+                if (!exists) {
                     lastAck = "target missing"
-                    status = "Selected Target No Longer Exists"
+                    status = "Selected Main PC registration is no longer available"
                     visualState = "error"
-                    DiagLog.add("TARGET", "Command not submitted: selected target id is not in the current device list", "ERROR")
+                    DiagLog.add("TARGET", "Refused: selected target id is absent from the current device list", "ERROR")
                     updateActivity(commandId, "Target missing")
                     updateNotification()
                     return@Thread
