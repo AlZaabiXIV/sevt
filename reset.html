@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset password — SEVT</title>
+<script src="src/supabase.min.js?v=2"></script>
+<style>
+:root{color-scheme:dark;--accent:#f0a820}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#07090c;color:#f2f4f7;font:16px/1.5 Outfit,system-ui,sans-serif;padding:20px}
+.card{background:#0c1015;border:1px solid #1e252e;border-radius:18px;padding:34px 30px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+h1{font-size:1.4rem;margin:0 0 18px}
+input{width:100%;box-sizing:border-box;background:#151b22;border:1px solid #1e252e;border-radius:10px;color:#f2f4f7;padding:12px 14px;font:600 .95rem Outfit,sans-serif;outline:none;margin-bottom:14px}
+input:focus{border-color:var(--accent)}
+button{width:100%;background:var(--accent);border:0;border-radius:11px;color:#16110a;font:700 1rem Outfit,sans-serif;padding:13px;cursor:pointer}
+#msg{min-height:1.2em;margin-top:14px;font-size:.9rem;color:#8a94a0}
+a{display:inline-block;margin-top:20px;color:var(--accent);text-decoration:none;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Set a new password</h1>
+  <div id="wrap">
+    <input id="pass" type="password" placeholder="New password" autocomplete="new-password">
+    <button id="go">Update password</button>
+  </div>
+  <div id="msg">Checking your reset link…</div>
+  <a href="index.html">Back to SEVT</a>
+</div>
+<script>
+var sb = window.supabase.createClient("https://hambdrilihbarknynxic.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE", { persistSession: true, detectSessionInUrl: true });
+var msg = document.getElementById("msg");
+sb.auth.getSession().then(function (r) {
+  if (r.data && r.data.session) { msg.textContent = "Enter and confirm your new password."; }
+  else { msg.textContent = "This link is invalid or expired. Request a new reset email."; }
+});
+document.getElementById("go").addEventListener("click", function () {
+  var p = document.getElementById("pass").value;
+  if (!p) { msg.textContent = "Enter a password."; return; }
+  sb.auth.updateUser({ password: p }).then(function (r) {
+    if (r.error) { msg.textContent = r.error.message; }
+    else { msg.textContent = "Password updated! You can now sign in."; }
+  }).catch(function (e) { msg.textContent = e.message; });
+});
+</script>
+</body>
+</html>

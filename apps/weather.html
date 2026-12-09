@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather — S3XY Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#101318; --bg-2:#171b22; --tile:#1c212b; --stroke:#2a313d;
+  --text:#edf0f4; --text-2:#9aa4b2; --accent:#e82127; --ok:#3ecf8e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font:16px/1.6 "IBM Plex Sans","Segoe UI",Arial,sans-serif;color:var(--text);
+  background:radial-gradient(900px 420px at 80% -8%, rgba(90,160,255,.07), transparent 60%), var(--bg);
+  min-height:100dvh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.topbar{display:flex;align-items:center;gap:18px;padding:18px 28px}
+.back{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--tile);border:1px solid var(--stroke);border-radius:10px;
+  color:var(--text);text-decoration:none;padding:10px 18px;font-size:.95rem;font-weight:600;cursor:pointer;
+  transition:background .18s ease-out;
+}
+.back:hover{background:#232a36}
+.back svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;width:100%;max-width:1000px;margin:0 auto;padding:10px 28px 36px;display:flex;flex-direction:column;align-items:center}
+.state{color:var(--text-2);text-align:center;padding:40px 20px}
+.state button{
+  margin-top:14px;background:var(--accent);border:0;border-radius:8px;color:#fff;
+  padding:10px 22px;font:600 .95rem "IBM Plex Sans",Arial,sans-serif;cursor:pointer;
+}
+.state button:hover{filter:brightness(1.1)}
+.now{
+  display:flex;align-items:center;gap:28px;flex-wrap:wrap;justify-content:center;
+  margin:10px 0 30px;
+}
+.now .temp{
+  font-family:"Chakra Petch","Segoe UI",Arial,sans-serif;font-weight:700;
+  font-size:clamp(70px, 14vw, 130px);line-height:1;font-variant-numeric:tabular-nums;
+}
+.now .temp sup{font-size:.4em;font-weight:600;color:var(--text-2)}
+.now .cond{text-align:left}
+.now .cond .name{font-family:"Chakra Petch","Segoe UI",Arial,sans-serif;font-size:1.4rem;font-weight:600}
+.now .cond .meta{color:var(--text-2);margin-top:6px}
+.hours{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:12px;width:100%}
+.hour{
+  background:var(--tile);border:1px solid var(--stroke);border-radius:12px;
+  padding:14px 10px;text-align:center;
+}
+.hour .h{font-size:.82rem;color:var(--text-2);letter-spacing:.06em}
+.hour .t{font-family:"Chakra Petch","Segoe UI",Arial,sans-serif;font-size:1.35rem;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="../index.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Launcher
+  </a>
+</div>
+<main>
+  <div class="state" id="loadingState">Getting your position…</div>
+
+  <div class="now" id="nowWrap" hidden>
+    <div class="temp"><span id="tempNow">--</span><sup>°C</sup></div>
+    <div class="cond">
+      <div class="name" id="condNow">—</div>
+      <div class="meta" id="windNow">—</div>
+      <div class="meta" id="placeNow">—</div>
+    </div>
+  </div>
+
+  <div class="hours" id="hoursGrid"></div>
+
+  <div class="state" id="errorState" hidden>
+    <div id="errorText"></div>
+    <button id="retryBtn" type="button">Retry</button>
+  </div>
+</main>
+<script>
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+
+  var WMO = {
+    0:"Clear sky", 1:"Mainly clear", 2:"Partly cloudy", 3:"Overcast",
+    45:"Fog", 48:"Rime fog",
+    51:"Light drizzle", 53:"Drizzle", 55:"Dense drizzle",
+    56:"Freezing drizzle", 57:"Freezing drizzle",
+    61:"Light rain", 63:"Rain", 65:"Heavy rain",
+    66:"Freezing rain", 67:"Freezing rain",
+    71:"Light snow", 73:"Snow", 75:"Heavy snow", 77:"Snow grains",
+    80:"Rain showers", 81:"Rain showers", 82:"Violent showers",
+    85:"Snow showers", 86:"Snow showers",
+    95:"Thunderstorm", 96:"Storm + hail", 99:"Storm + hail"
+  };
+
+  function setLoading() {
+    el("loadingState").hidden = false;
+    el("nowWrap").hidden = true;
+    el("hoursGrid").innerHTML = "";
+    el("errorState").hidden = true;
+  }
+
+  function showError(text) {
+    el("loadingState").hidden = true;
+    el("errorText").textContent = text;
+    el("errorState").hidden = false;
+  }
+
+  function render(data) {
+    var current = data.current_weather;
+    var temp = current.temperature;
+    var wind = current.wind_speed != null ? current.wind_speed : current.windspeed;
+    var code = current.weather_code != null ? current.weather_code : current.weathercode;
+    var now = new Date(current.time + "Z");
+    var h = now.getUTCHours(), m = now.getUTCMinutes();
+    el("tempNow").textContent = Math.round(temp);
+    el("condNow").textContent = WMO[code] || "—";
+    el("windNow").textContent = "Wind " + Math.round(wind) + " km/h";
+    el("placeNow").textContent = "Updated " + (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m + " UTC";
+
+    var hoursGrid = el("hoursGrid");
+    hoursGrid.innerHTML = "";
+    var times = data.hourly.time, temps = data.hourly.temperature_2m;
+    var start = 0;
+    for (var i = 0; i < times.length; i++) {
+      if (times[i] >= current.time) { start = i; break; }
+    }
+    for (var j = start; j < Math.min(start + 12, times.length); j++) {
+      var d = new Date(times[j] + "Z");
+      var hh = d.getUTCHours();
+      var div = document.createElement("div");
+      div.className = "hour";
+      var hhLabel = (hh < 10 ? "0" : "") + hh + ":00";
+      if (j === start) hhLabel = "Now";
+      div.innerHTML =
+        '<div class="h">' + hhLabel + "</div>" +
+        '<div class="t">' + Math.round(temps[j]) + "°</div>";
+      hoursGrid.appendChild(div);
+    }
+
+    el("loadingState").hidden = true;
+    el("errorState").hidden = true;
+    el("nowWrap").hidden = false;
+  }
+
+  function fetchWeather(lat, lon) {
+    var url = "https://api.open-meteo.com/v1/forecast" +
+      "?latitude=" + lat + "&longitude=" + lon +
+      "&current_weather=true&hourly=temperature_2m&forecast_days=1&timezone=UTC";
+    fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }).then(render).catch(function (err) {
+      console.error("[weather] fetch failed:", err);
+      showError("Couldn't reach the weather service. Check the connection and retry.");
+    });
+  }
+
+  function start() {
+    setLoading();
+    var params = new URLSearchParams(location.search);
+    var lat = parseFloat(params.get("lat"));
+    var lon = parseFloat(params.get("lon"));
+    if (!isNaN(lat) && !isNaN(lon)) {
+      fetchWeather(lat.toFixed(4), lon.toFixed(4));
+      return;
+    }
+    if (!navigator.geolocation) {
+      showError("This browser does not expose GPS.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      fetchWeather(pos.coords.latitude.toFixed(4), pos.coords.longitude.toFixed(4));
+    }, function (err) {
+      if (err.code === err.PERMISSION_DENIED) {
+        showError("Location permission was denied. Allow location for this site, then retry.");
+      } else {
+        showError("Couldn't get a GPS fix. Retry when the car has a clear sky view.");
+      }
+    }, { enableHighAccuracy: true, timeout: 20000 });
+  }
+
+  el("retryBtn").addEventListener("click", start);
+  start();
+})();
+</script>
+</body>
+</html>
