@@ -725,7 +725,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .lib-item:hover{background:transparent;color:var(--text)}
 .lib-item.pinned{box-shadow:none;color:var(--text)}
 .lib-item .lib-ico{flex:none;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.lib-row .lib-more{opacity:.45;transition:opacity .15s}  /* discoverable without hunting for hover */
+.lib-row .lib-more{opacity:0;transition:opacity .15s}  /* hover/focus only, per owner interface rule */
 .lib-row:hover .lib-more,.lib-row:focus-within .lib-more,.lib-more:focus{opacity:1}
 @media(hover:none){.lib-row .lib-more{opacity:1}}
 .pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}

@@ -399,9 +399,48 @@ class VoiceService : Service() {
                 lastAck = "sign in required"; status = "Sign-in Required"; visualState = "error"
                 updateActivity(commandId, "Failed"); updateNotification(); return@Thread
             }
+            // The selected target may no longer exist: a browser that was reset
+            // or re-registered gets a new device id, and the phone would then
+            // address a ghost. Reconcile the id before submitting.
+            var resolvedDev = targetDev
+            if (resolvedDev.isNotBlank()) {
+                val list = try { SupabaseClient.itdmList(liveToken, CompanionPrefs.controllerKey(this)) } catch (e: Exception) { null }
+                var exists = false
+                var nameMatchId = ""
+                var nameMatchCount = 0
+                var nameMatchName = ""
+                var nameMatchType = ""
+                if (list != null) {
+                    for (i in 0 until list.length()) {
+                        val d = list.optJSONObject(i) ?: continue
+                        if (d.optBoolean("revoked", false)) continue
+                        val id = d.optString("id")
+                        if (id == resolvedDev) { exists = true; break }
+                        if (d.optString("name") == CompanionPrefs.targetName(this)) {
+                            nameMatchCount++
+                            nameMatchId = id
+                            nameMatchName = d.optString("name")
+                            nameMatchType = d.optString("device_type", "other")
+                        }
+                    }
+                }
+                if (!exists && nameMatchCount == 1 && nameMatchId.isNotBlank()) {
+                    CompanionPrefs.setTargetDevice(this, nameMatchId, nameMatchName, nameMatchType)
+                    resolvedDev = nameMatchId
+                    DiagLog.add("TARGET", "Selected target was stale; reconciled by name to $nameMatchName")
+                } else if (!exists) {
+                    lastAck = "target missing"
+                    status = "Selected Target No Longer Exists"
+                    visualState = "error"
+                    DiagLog.add("TARGET", "Command not submitted: selected target id is not in the current device list", "ERROR")
+                    updateActivity(commandId, "Target missing")
+                    updateNotification()
+                    return@Thread
+                }
+            }
             // An interactive command must not be queued for an unavailable
             // target. Check readiness first; if it is not ready, do not submit.
-            if (!SupabaseClient.itdmTargetReady(liveToken, targetDev)) {
+            if (!SupabaseClient.itdmTargetReady(liveToken, resolvedDev)) {
                 lastAck = "target unavailable"
                 status = "Selected Target Unavailable"
                 visualState = "error"
@@ -410,8 +449,8 @@ class VoiceService : Service() {
                 updateNotification()
                 return@Thread
             }
-            var result = SupabaseClient.sendVoice(liveToken, userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
-            if (result.isFailure && refreshSession()) result = SupabaseClient.sendVoice(authToken(), userId, trimmed, deviceId, pairCode, commandId, targetId, targetDev, interactionId)
+            var result = SupabaseClient.sendVoice(liveToken, userId, trimmed, deviceId, pairCode, commandId, targetId, resolvedDev, interactionId)
+            if (result.isFailure && refreshSession()) result = SupabaseClient.sendVoice(authToken(), userId, trimmed, deviceId, pairCode, commandId, targetId, resolvedDev, interactionId)
             result.onSuccess {
                 // A successful insert is submission, not delivery. The target
                 // reports what actually happened; until then the state stays
@@ -429,7 +468,7 @@ class VoiceService : Service() {
                     Thread.sleep(1000)
                     ack = SupabaseClient.latestAck(authToken(), userId, commandId)
                     if (ack == null) {
-                        val stillReady = try { SupabaseClient.itdmTargetReady(authToken(), targetDev) } catch (ex: Exception) { true }
+                        val stillReady = try { SupabaseClient.itdmTargetReady(authToken(), resolvedDev) } catch (ex: Exception) { true }
                         if (!stillReady) targetLost = true
                     }
                 }
