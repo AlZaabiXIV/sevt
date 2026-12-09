@@ -222,7 +222,9 @@ object SupabaseClient {
         return insertRow(access, userId, "voice-presence", payload)
     }
 
-    fun latestAck(access: String, userId: String, commandId: String): String? {
+    data class VoiceAck(val status: String, val message: String)
+
+    fun latestAck(access: String, userId: String, commandId: String): VoiceAck? {
         return try {
             val (code, text) = request("GET", "/rest/v1/nav_requests?user_id=eq.$userId&kind=eq.voice-ack&order=created_at.desc&limit=8", null, access)
             if (code !in 200..299) return null
@@ -231,7 +233,9 @@ object SupabaseClient {
                 val row = arr.getJSONObject(i)
                 val label = row.optString("label")
                 val o = try { JSONObject(label) } catch (e: Exception) { continue }
-                if (o.optString("commandId") == commandId) return o.optString("status")
+                if (o.optString("commandId") == commandId) {
+                    return VoiceAck(o.optString("status"), o.optString("message").trim().take(600))
+                }
             }
             null
         } catch (e: Exception) { null }

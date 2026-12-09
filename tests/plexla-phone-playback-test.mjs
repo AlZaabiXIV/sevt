@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const receiver = read("../website/src/phone-voice.js");
+const plexla = read("../website/apps/plexla.html");
+const plexlaAdapter = plexla.slice(
+  plexla.indexOf("  async function phoneVoiceRequest("),
+  plexla.indexOf("  function siniPlexSend()")
+);
+
+function command(created = Date.now()) {
+  return {
+    id: "row-id",
+    created_at: new Date(created).toISOString(),
+    expires_at: new Date(created + 30000).toISOString(),
+    target_device_id: "main-pc",
+    label: JSON.stringify({ id: "phone-id", targetDeviceId: "main-pc", deviceId: "phone", command: "play Interstellar" })
+  };
+}
+
+test("the PLEXLA page polls its existing registration and acknowledges a playback result", async () => {
+  const calls = [];
+  const played = [];
+  const body = {
+    "list_devices_v2": [{ id: "unrelated", is_self: false }, { id: "main-pc", is_self: true, revoked: false }],
+    heartbeat: true,
+    claim_command: "claimed",
+    mark_executed: true,
+  };
+  const context = {
+    window: { addEventListener() {} },
+    document: { hidden: false, addEventListener() {} },
+    localStorage: { getItem: (name) => ({ "sevt.deviceKey": "key", "sevt.deviceSecret": "secret" })[name] },
+    BRIDGE: "mock",
+    SUPABASE_URL: "https://mock.invalid",
+    SUPABASE_ANON: "mock",
+    SINI_UID: () => "user",
+    URLSearchParams,
+    console,
+    clearTimeout() {},
+    setTimeout() {},
+    siniIsPlayIntent: (text) => text.startsWith("play "),
+    siniPlexLog() {},
+    phonePlaybackMessage: (status) => status,
+    showToast() {},
+    siniPlayIntent(text, phone) {
+      assert.ok(phone.canStart());
+      played.push(text);
+      phone.finish("executed");
+      return true;
+    },
+    async webAuthFetch(url, options) {
+      const request = new URL(url);
+      calls.push({ path: request.pathname, query: request.searchParams, body: options.body && JSON.parse(options.body) });
+      const name = request.pathname.split("/").at(-1);
+      if (name === "nav_requests" && !options.body) {
+        const columns = Object.keys(command());
+        assert.ok(request.searchParams.get("select").split(",").every((column) => columns.includes(column)),
+          "Phone playback must only select deployed nav_requests columns.");
+        return { ok: true, json: async () => [command()] };
+      }
+      if (name === "nav_requests") return { ok: true, status: 201 };
+      return { ok: true, json: async () => body[name.slice("itdm_".length)] };
+    }
+  };
+  runInNewContext(receiver + plexlaAdapter + "\nstartPhonePlaybackReceiver();", context);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(played, ["play Interstellar"]);
+  assert.equal(calls[2].query.get("target_device_id"), "eq.main-pc");
+  assert.equal(calls[2].query.get("claimed_by"), "is.null");
+  assert.deepEqual(calls[3].body, { p_id: "row-id", p_device_id: "main-pc", p_secret: "secret" });
+  assert.equal(calls[5].path, "/rest/v1/rpc/itdm_mark_executed");
+  const ack = JSON.parse(calls[4].body.label);
+  assert.equal(ack.commandId, "phone-id");
+  assert.equal(ack.status, "executed");
+});
+
+test("wrong-target, stale, cancelled and already-claimed requests never play", async () => {
+  const window = {};
+  let now = Date.now();
+  runInNewContext(receiver, { window, setTimeout, clearTimeout, Date: Object.assign(class extends Date {}, { now: () => now }) });
+  const effects = [];
+  const adapter = {
+    isActive: () => true,
+    isPlayback: () => true,
+    claim: async () => { effects.push("claim"); return "already-claimed-by-me"; },
+    play: () => effects.push("play"),
+    finish: () => effects.push("executed"),
+    acknowledge: (_payload, status) => effects.push(status),
+  };
+  const receive = (row) => window.SevtPhoneVoice.receivePlayback(row, "main-pc", adapter);
+  await receive(command(now - 12000));
+  await receive({ ...command(now), target_device_id: "another-pc" });
+  await receive({ ...command(now), status: "cancelled" });
+  await receive({ ...command(now), claimed_by: "main-pc" });
+  assert.deepEqual(effects, []);
+  await receive(command(now));
+  assert.deepEqual(effects, ["claim"]);
+
+  adapter.claim = async () => { now += 12000; return "claimed"; };
+  await receive(command(now));
+  assert.deepEqual(effects, ["claim", "expired"]);
+
+  adapter.claim = async () => "claimed";
+  adapter.play = async (_command, _deadline, canStart) => {
+    now += 12000;
+    assert.equal(canStart(), false);
+    return "expired";
+  };
+  await receive(command(now));
+  assert.deepEqual(effects, ["claim", "expired", "expired"]);
+});
+
+test("an expired title lookup never reaches the PLEXLA player", async () => {
+  const playback = plexla.slice(
+    plexla.indexOf("  function siniNormTitle("),
+    plexla.indexOf("  function startPhonePlaybackReceiver()")
+  );
+  let resolveSearch;
+  let active = true;
+  const outcomes = [];
+  const context = {
+    BRIDGE: "mock",
+    SINI_LAST_ITEM: null,
+    pmde: () => new Promise((resolve) => { resolveSearch = resolve; }),
+    siniPlexSay() {},
+    openPlayer() { assert.fail("An expired request reached the player."); }
+  };
+  runInNewContext(playback, context);
+  assert.equal(context.siniPlayIntent("play Interstellar", {
+    deadline: Date.now() + 1000,
+    canStart: () => active,
+    finish: (status) => outcomes.push(status)
+  }), true);
+  active = false;
+  resolveSearch({ status: "ok", data: { MediaContainer: { Hub: [{ Metadata: [
+    { ratingKey: "1", title: "Interstellar", type: "movie" }
+  ] }] } } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(outcomes, ["expired"]);
+});
+
+test("identical title and year editions can use the first playable copy", async () => {
+  const playback = plexla.slice(
+    plexla.indexOf("  function siniNormTitle("),
+    plexla.indexOf("  async function phoneVoiceRequest(")
+  );
+  const selected = [];
+  const playable = { ratingKey: "2", type: "movie", title: "World War Z", year: 2013,
+    Media: [{ Part: [{ key: "/library/parts/2/file" }] }] };
+  const unplayable = { ratingKey: "1", type: "movie", title: "World War Z", year: 2013 };
+  const context = {
+    BRIDGE: "mock",
+    SINI_LAST_ITEM: null,
+    pmde: async () => ({ status: "ok", data: { MediaContainer: { Hub: [{ Metadata: [unplayable, playable] }] } } }),
+    siniPlexSay() {},
+    openPlayer(item) { selected.push(item.ratingKey); return true; }
+  };
+  runInNewContext(playback, context);
+  assert.equal(context.siniPlayIntent("play World War Z"), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(selected, ["2"]);
+});
+
+test("pause keeps the player open and stop closes it", async () => {
+  const effects = [];
+  const player = { hidden: false };
+  const context = {
+    window: {},
+    current: {},
+    $: (selector) => selector === "#player" ? player : { pause() { effects.push("pause"); } },
+    closePlayer() { effects.push("close"); player.hidden = true; },
+    siniPlayerTitle: () => "Seventh Son",
+    siniPlexLog() {}, showToast() {}, siniPlexSay() {},
+    siniIsPlayIntent: () => false,
+  };
+  const controls = plexla.slice(plexla.indexOf("  function siniApplyControl("), plexla.indexOf("  function siniPlayFromCmd("));
+  runInNewContext(receiver + controls + plexlaAdapter, context);
+  const send = (text) => context.phonePlexCommand(text, Date.now() + 12000, () => true, {}, {}, "main-pc");
+  assert.equal((await send("Pause the movie")).status, "executed");
+  assert.equal(player.hidden, false);
+  assert.equal((await send("Stop the movie")).status, "executed");
+  assert.equal(player.hidden, true);
+  assert.deepEqual(effects, ["pause", "close"]);
+});
+
+test("GPS commands leave PLEXLA through a same-account handoff consumed only once", async () => {
+  const saved = new Map();
+  const effects = [];
+  const context = {
+    window: {},
+    document: { hidden: false },
+    current: {},
+    sessionStorage: {
+      getItem: (key) => saved.get(key) || null,
+      setItem: (key, value) => saved.set(key, value),
+      removeItem: (key) => saved.delete(key)
+    },
+    SINI_UID: () => "sevt-account",
+    closePlayer: () => effects.push("close"),
+    location: { assign: (url) => effects.push(url) },
+    siniIsPlayIntent: () => false,
+  };
+  runInNewContext(receiver + plexlaAdapter, context);
+  const payload = { id: "phone-id", command: "Open GPS", targetDeviceId: "main-pc" };
+  const result = await context.phonePlexCommand(payload.command, Date.now() + 12000, () => true,
+    payload, { id: "row-id" }, "main-pc");
+  assert.equal(result, "handoff");
+  assert.deepEqual(effects, ["close", "../"]);
+  const accepted = context.window.SevtPhoneVoice.take("launcher", "sevt-account", "main-pc");
+  assert.equal(accepted.rowId, "row-id");
+  assert.equal(accepted.payload.command, "Open GPS");
+  assert.equal(context.window.SevtPhoneVoice.take("launcher", "sevt-account", "main-pc"), null);
+});
+
+test("a casual year request picks a matching movie and recommendations only reply", async () => {
+  const existing = { ratingKey: "1", title: "A Movie from 2006", type: "movie", year: 2006, rating: 8 };
+  const wrong = { ratingKey: "2", title: "A Movie from 2020", type: "movie", year: 2020, rating: 9 };
+  const effects = [];
+  const values = new Map();
+  const context = {
+    window: {},
+    state: { libs: [{ key: "authorized", type: "movie" }] },
+    BRIDGE: "configured",
+    SINI_LAST_ITEM: null,
+    SINI_UID: () => "owner",
+    sessionStorage: { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value) },
+    siniIsPlayIntent: (command) => /play/.test(command),
+    siniNormTitle: (title) => title.toLowerCase(),
+    isWatchedItem: () => false,
+    pmde: async (url) => {
+      assert.ok(url.includes("year=2006"));
+      return { status: "ok", data: { MediaContainer: { Metadata: [wrong, existing], totalSize: 2 } } };
+    },
+    mdm: async (id) => ({ status: "ok", item: { ratingKey: id } }),
+    openPlayer(item, opts) { effects.push(item.ratingKey); opts.phone.finish("executed"); return true; },
+    siniPlexLog() {}, showToast() {}, siniPlexSay() {},
+  };
+  runInNewContext(receiver + plexlaAdapter, context);
+  const run = (text) => context.phonePlexCommand(text, Date.now() + 12000, () => true, {}, {}, "main-pc");
+  assert.match((await run("What should I watch from 2006?")).message, /I'd start with A Movie from 2006/);
+  assert.deepEqual(effects, []);
+  assert.equal((await run("Play the first one")).status, "executed");
+  assert.equal((await run("Play any movie released in two thousand six")).status, "executed");
+  assert.deepEqual(effects, ["1", "1"]);
+});
+
+test("random playback can try another matching movie after a failed stream", async () => {
+  const items = ["Bad stream", "Good stream"].map((title, i) => ({
+    ratingKey: String(i + 1), title, type: "movie", year: 2006
+  }));
+  const effects = [];
+  const context = {
+    window: {},
+    state: { libs: [{ key: "authorized", type: "movie" }] },
+    BRIDGE: "configured",
+    SINI_LAST_ITEM: null,
+    SINI_UID: () => "owner",
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    siniIsPlayIntent: () => true,
+    siniNormTitle: (title) => title.toLowerCase(),
+    pmde: async () => ({ status: "ok", data: { MediaContainer: { Metadata: items, totalSize: 2 } } }),
+    mdm: async (id) => ({ status: "ok", item: { ratingKey: id } }),
+    openPlayer(item, opts) {
+      effects.push(item.ratingKey);
+      opts.phone.finish(item.ratingKey === "1" ? "execution-error" : "executed");
+      return true;
+    },
+    siniPlexLog() {}, showToast() {}, siniPlexSay() {},
+  };
+  runInNewContext(receiver + plexlaAdapter, context);
+  const result = await context.phonePlexCommand("Play any movie from 2006", Date.now() + 12000, () => true, {}, {}, "main-pc");
+  assert.equal(result.status, "executed");
+  assert.match(result.message, /Good stream \(2006\)/);
+  assert.deepEqual(effects, ["1", "2"]);
+});

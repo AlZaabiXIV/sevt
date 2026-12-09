@@ -1183,12 +1183,14 @@ class MainActivity : Activity() {
                 card.addView(body("$ts · $src · $tgt"))
 
                 val st = e.optString("status", "—")
+                val reply = e.optString("reply")
                 card.addView(label(st, 12, when (st.lowercase(Locale.US)) {
                     "executed" -> green
                     "failed", "rejected", "expired" -> red
                     "delivered" -> blue
                     else -> muted
                 }, true))
+                if (reply.isNotBlank()) card.addView(body(reply))
                 val id = e.optString("id")
                 if (id.isNotBlank()) card.addView(ghostButton("Command details") {
                     AlertDialog.Builder(this).setTitle("Command details")
@@ -2658,7 +2660,8 @@ class MainActivity : Activity() {
         val entries = CompanionPrefs.activity(this)
         val sb = StringBuilder()
         sb.append("SEVT Voice Companion diagnostics").append(System.lineSeparator())
-        sb.append("App ").append(Config.APP_VERSION).append(" (").append(Config.APP_BUILD).append(")").append(System.lineSeparator())
+        val installed = AppUpdater.installedInfo(this)
+        sb.append("App ").append(installed.versionName).append(" (").append(installed.versionCode).append(")").append(System.lineSeparator())
         sb.append("Signed in: ").append(CompanionPrefs.userId(this).isNotBlank()).append(System.lineSeparator())
         sb.append("Target: ").append(CompanionPrefs.targetName(this)).append(System.lineSeparator())
         sb.append("Target id: ").append(CompanionPrefs.targetDeviceId(this)).append(System.lineSeparator())

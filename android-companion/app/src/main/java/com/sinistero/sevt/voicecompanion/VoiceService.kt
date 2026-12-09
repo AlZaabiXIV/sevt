@@ -139,6 +139,7 @@ class VoiceService : Service() {
     }
 
     private fun startPtt() {
+        VoiceReplies.interrupt()
         val problem = prerequisites()
         if (problem != null) { error = problem; status = problem; visualState = "error"; DiagLog.add("MIC", problem, "ERROR"); return }
         startInForeground()
@@ -154,9 +155,10 @@ class VoiceService : Service() {
 
     private fun finishPtt() {
         if (!pttActive) return
-        pttActive = false
         visualState = "processing"
+        // Stopping Vosk delivers its final transcript synchronously.
         stopEngine(true)
+        pttActive = false
         val text = pttBuffer.toString().trim()
         if (text.isNotBlank()) sendCommand(text, "Push-to-Talk") else {
             lastAck = "no speech"; status = "Push-to-Talk ended with no speech"
@@ -213,6 +215,7 @@ class VoiceService : Service() {
         val e = VoskEngine(m, object : VoskEngine.Listener {
             override fun onLevel(l: Float) { level = l }
             override fun onPartial(text: String) {
+                if (continuousMode && VoiceReplies.speaking) return
                 lastHeard = text
                 if (!pttActive) {
                     val w = matchWake(text)
@@ -220,6 +223,7 @@ class VoiceService : Service() {
                 } else status = "Push-to-Talk — listening"
             }
             override fun onFinal(text: String) {
+                if (continuousMode && VoiceReplies.speaking) return
                 lastHeard = text
                 if (pttActive) { if (text.isNotBlank()) pttBuffer.append(' ').append(text); return }
                 handleContinuousFinal(text)
@@ -460,7 +464,7 @@ class VoiceService : Service() {
                 DiagLog.add("BRIDGE", "Command submitted; awaiting target acknowledgement")
                 updateActivity(commandId, "Sent")
                 updateNotification()
-                var ack: String? = null
+                var ack: SupabaseClient.VoiceAck? = null
                 val deadline = System.currentTimeMillis() + 12000
                 var targetLost = false
                 while (ack == null && System.currentTimeMillis() < deadline && !targetLost) {
@@ -472,10 +476,11 @@ class VoiceService : Service() {
                     }
                 }
                 if (ack != null) {
-                    lastAck = ack
-                    status = "Command " + ack
-                    updateActivity(commandId, ack.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() })
-                    DiagLog.add("ACK", "Target acknowledgement: $ack")
+                    lastAck = ack.status
+                    status = ack.message.ifBlank { "Command " + ack.status }
+                    updateActivity(commandId, ack.status.replaceFirstChar { it.titlecase(Locale.US) }, ack.message)
+                    VoiceReplies.speak(applicationContext, ack.message)
+                    DiagLog.add("ACK", "Target acknowledgement: ${ack.status}")
                 } else if (targetLost) {
                     status = "Target went offline — not executed"
                     lastAck = "target-offline"
@@ -507,9 +512,9 @@ class VoiceService : Service() {
         }.start()
     }
 
-    private fun updateActivity(id: String, statusText: String) {
+    private fun updateActivity(id: String, statusText: String, reply: String = "") {
         val list = CompanionPrefs.activity(this).map {
-            if (it.optString("id") == id) JSONObject(it.toString()).put("status", statusText) else it
+            if (it.optString("id") == id) JSONObject(it.toString()).put("status", statusText).put("reply", reply) else it
         }
         val prefs = getSharedPreferences("sevt_voice_companion", Context.MODE_PRIVATE)
         prefs.edit().putString("activity", org.json.JSONArray(list).toString()).apply()

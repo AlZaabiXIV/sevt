@@ -18,7 +18,7 @@ android {
         applicationId = "com.sinistero.sevt.voicecompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
+        versionCode = 17
         versionName = "1.3.10"
     }
 

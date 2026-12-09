@@ -157,12 +157,13 @@
     var dg = document.getElementById("uvrsDiag");
     if (dg) dg.textContent = JSON.stringify(uvrsDiagnostics(), null, 1);
   }
-  function uvrsAck(commandId, status, deviceId) {
+  function uvrsAck(commandId, status, deviceId, message) {
     if (!sb || !currentUser || !commandId) return;
     try {
       sb.from("nav_requests").insert({
         user_id: currentUser.id, kind: "voice-ack",
-        label: JSON.stringify({ commandId: commandId, status: status, deviceId: deviceId || "", ts: Date.now() })
+        label: JSON.stringify({ commandId: commandId, status: status, deviceId: deviceId || "", ts: Date.now(),
+          message: message ? String(message).slice(0, 600) : "" })
       }).then(function () {}, function () {});
     } catch (e) {}
   }
@@ -360,6 +361,7 @@
         } else {
           ITDM.ready = true;
           ITDM.revoked = false;
+          consumePhoneLauncherHandoff();
         }
       }
       itdmBeat();
@@ -890,7 +892,8 @@
     // ignores it silently so the phone never sees a false acknowledgement.
     var targetDev = String(p.targetDeviceId || "");
     if (targetDev) {
-      if (targetDev !== ITDM.id) return;
+      if (targetDev !== ITDM.id || document.hidden || row.claimed_by ||
+          row.executed_at || row.status === "cancelled" || row.status === "failed") return;
       if (!ITDM.ready) {
         // The phone addressed this browser, but this browser cannot claim yet.
         // Tell the phone the truth instead of ignoring the command.
@@ -899,20 +902,20 @@
         itdmAck(cid, "target-not-ready", p);
         return;
       }
-      var createdTs = Date.parse(row.created_at || "");
-      var ageTs = isFinite(createdTs) ? Date.now() - createdTs : (p.ts ? Date.now() - Number(p.ts) : 0);
-      if (ageTs > 120000) { itdmAck(cid, "expired", p); return; }
+      var deadline = window.SevtPhoneVoice.deadline(row);
+      if (Date.now() >= deadline) return;
       // Android's acknowledgement ID lives in the payload. The claim RPC
       // addresses the database row, whose ID can be different.
       itdmClaim(row.id).then(function (res) {
         if (res === "expired" || res === "wrong-target" || res === "not-authorized") { itdmAck(cid, res, p); return; }
-        if (res !== "claimed" && res !== "already-claimed-by-me") return;
+        if (res !== "claimed") return;
+        if (document.hidden || Date.now() >= deadline) { itdmAck(cid, "expired", p); return; }
         if (VOICE_PROCESSED.indexOf(cid) !== -1) { itdmAck(cid, "duplicate", p); return; }
         VOICE_PROCESSED.push(cid);
         if (row.id !== cid) VOICE_PROCESSED.push(row.id);
         if (VOICE_PROCESSED.length > 50) VOICE_PROCESSED = VOICE_PROCESSED.slice(-50);
         save("sevt.voiceProcessed", VOICE_PROCESSED);
-        uvrsExecute(p, cid, command, row.id);
+        uvrsExecute(p, cid, command, row.id, deadline);
       });
       return;
     }
@@ -992,7 +995,7 @@
     uvrsAck(cid, status, dev);
   }
 
-  function uvrsExecute(p, cid, command, requestId) {
+  function uvrsExecute(p, cid, command, requestId, deadline) {
     VOICE_MOBILE.lastCommand = command;
     VOICE_MOBILE.at = Date.now();
     VOICE_MOBILE.deviceId = String(p.deviceId || "");
@@ -1013,25 +1016,53 @@
     ivsaClaimOwner(isPtt ? "mobile-ptt" : "mobile");
     ivsaRecordExecution(command, isPtt ? "mobile-ptt" : "mobile", scopeKey, cid);
 
-    uvrsAck(cid, "delivered", p.deviceId);
-    try {
-      siniDockAppend("user", command);
-      var bot = siniDockAppend("bot", "\u2026");
-      respond(command, bot, function () {
-        try { uvrsAck(cid, "executed", p.deviceId); } catch (e) {}
-        try { if (requestId) itdmMarkExecuted(requestId); } catch (e) {}
-        try { vcmdLog({ command: command, cid: cid, state: "executed" }); } catch (e) {}
-        try { vcmdNotice("executed", { command: command, result: "Done — " + command }); } catch (e) {}
-        try { uvrsRefreshSettings(); } catch (e) {}
-      });
-    } catch (e) {
-      uvrsAck(cid, "execution-error", p.deviceId);
-      vcmdLog({ command: command, cid: cid, state: "execution-error", error: String((e && e.message) || e) });
-      vcmdNotice("failed", { command: command, result: "Unable to execute — " + String((e && e.message) || e) });
+    var phone = requestId ? { id: cid, rowId: requestId, deviceId: p.deviceId || "", targetId: ITDM.id, deadline: deadline } : null;
+    if (phone && window.SevtPhoneVoice.movieRequest(command)) {
+      var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
+        function () { launchPlexla("apps/plexla.html?v=50"); });
+      if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
+      return;
+    }
+    var intent = siniParseIntent(command);
+    var pendingMedia = siniPendingGet();
+    var expectsPlayback = (intent.isMedia && !intent.control) ||
+      (pendingMedia && siniPendingAnswer(pendingMedia, command));
+    if (!phone && !expectsPlayback) uvrsAck(cid, "delivered", p.deviceId);
+    function fail(status, message) {
+      uvrsAck(cid, status, p.deviceId, message);
+      vcmdLog({ command: command, cid: cid, state: status });
+      vcmdNotice("failed", { command: command, result: message });
     }
     vcmdLog({ command: command, cid: cid, target: requestId ? ITDM.name : VOICE_TARGET_ID, source: p.source || "mobile", state: "delivered" });
     vcmdNotice("received", { command: command, source: p.source || "Mobile Voice Bridge", target: requestId ? (ITDM.name || "Main PC") : "Main PC" });
+    try {
+      siniDockAppend("user", command);
+      var bot = siniDockAppend("bot", "\u2026");
+      respond(command, bot, function (message, hadAction, outcome) {
+        if (outcome === "playback-handoff") return;
+        if (outcome === "expired" || (deadline && Date.now() >= deadline)) {
+          fail("expired", "The phone command expired. Ask again to play it."); return;
+        }
+        if (outcome === "error" || outcome === "command_failure" || (expectsPlayback && !hadAction)) {
+          fail(outcome === "needs-selection" ? outcome : "execution-error", message || "The command could not be completed."); return;
+        }
+        try { uvrsAck(cid, "executed", p.deviceId, message); } catch (e) {}
+        try { if (requestId) itdmMarkExecuted(requestId); } catch (e) {}
+        try { vcmdLog({ command: command, cid: cid, state: "executed" }); } catch (e) {}
+        try { vcmdNotice("executed", { command: command, result: message || "Done — " + command }); } catch (e) {}
+        try { uvrsRefreshSettings(); } catch (e) {}
+      }, phone);
+    } catch (e) {
+      fail("execution-error", "Unable to execute — " + String((e && e.message) || e));
+    }
     uvrsRefreshSettings();
+  }
+  function consumePhoneLauncherHandoff() {
+    if (document.hidden || !ITDM.ready || !currentUser || !window.SevtPhoneVoice) return;
+    var entry = window.SevtPhoneVoice.take("launcher", currentUser.id, ITDM.id);
+    if (entry && typeof entry.payload.command === "string") {
+      uvrsExecute(entry.payload, entry.payload.id, entry.payload.command.trim(), entry.rowId, entry.expires);
+    }
   }
   function uvrsHandlePresence(row) {
     var p = null;
@@ -1386,7 +1417,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=47"); } catch (e) { window.location.href = "apps/plexla.html?v=47"; }
+    try { launchPlexla("apps/plexla.html?v=50"); } catch (e) { window.location.href = "apps/plexla.html?v=50"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2475,13 +2506,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=47";
+    location.href = url || "apps/plexla.html?v=50";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=47", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=50", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -2744,10 +2775,10 @@
   function siniIsNegative(t) {
     return /^(no|nope|cancel|never mind|nevermind|stop|not that one|don't|do not)\b/i.test(String(t).trim());
   }
-  function siniSay(text, botEl, cb, hadAction) {
+  function siniSay(text, botEl, cb, hadAction, outcome) {
     if (botEl) botEl.textContent = text;
     siniConvPush("assistant", text);
-    if (cb) cb(text, !!hadAction, "ok");
+    if (cb) cb(text, !!hadAction, outcome || "ok");
     return text;
   }
 
@@ -2774,7 +2805,7 @@
     return { movies: siniDedupe(movies), shows: siniDedupe(shows), tracks: siniDedupe(tracks) };
   }
 
-  function siniRunIntent(intent, botEl, cb) {
+  function siniRunIntent(intent, botEl, cb, phone) {
     if (intent.control) return siniMediaControl(intent, botEl, cb);
     var title = (intent.title || "").trim();
     if (!title) return siniSay("Which movie or show would you like me to play?", botEl, cb);
@@ -2805,7 +2836,7 @@
       var list = intent.type === "song" ? c.tracks : c.movies;
       if (intent.type === "song" && !list.length && c.tracks.length) list = c.tracks;
       if (!list.length && c.shows.length && !intent.type) {
-        if (intent.season && intent.episode) return siniPlayEpisode(c.shows[0], intent, botEl, cb);
+        if (intent.season && intent.episode) return siniPlayEpisode(c.shows[0], intent, botEl, cb, phone);
         return siniSay("I found the series \u201c" + c.shows[0].title + "\u201d. Which season and episode should I play?", botEl, cb);
       }
       if (!list.length) {
@@ -2823,14 +2854,14 @@
         }, botEl, cb);
       }
       var chosen = list[0];
-      if (chosen.media && chosen.media.length > 1 && chosen.media.some(function (m) { return m.title; })) {
+      if (!phone && chosen.media && chosen.media.length > 1 && chosen.media.some(function (m) { return m.title; })) {
         return siniAskPending({
           stage: "edition", title: title, key: chosen.key, restart: intent.restart,
           options: chosen.media.map(function (m) { return { index: m.index, label: m.title }; }),
           question: "There are multiple versions of \u201c" + chosen.title + "\u201d. Which one should I play: " + chosen.media.map(function (m) { return m.title; }).join(" or ") + "?"
         }, botEl, cb);
       }
-      return siniPlayPlexla(chosen, intent.restart, botEl, cb);
+      return siniPlayPlexla(chosen, intent.restart, botEl, cb, 0, phone);
     }).catch(function (e) {
       return siniSay(String(e.message || "I couldn't search your media library right now."), botEl, cb);
     });
@@ -2861,7 +2892,7 @@
     p.id = p.id || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     p.service = p.service || "";
     siniPendingSet(p);
-    return siniSay(p.question, botEl, cb);
+    return siniSay(p.question, botEl, cb, false, "needs-selection");
   }
 
   function siniPendingAnswer(p, t) {
@@ -2897,7 +2928,7 @@
     return null;
   }
 
-  function siniExecPending(p, ans, botEl, cb) {
+  function siniExecPending(p, ans, botEl, cb, phone) {
     if (ans.type === "movie") {
       if (p.movies && p.movies.length > 1) {
         var years = {}; p.movies.forEach(function (m) { years[String(m.label)] = 1; });
@@ -2909,7 +2940,7 @@
       }
       var mv = p.movie || null;
       siniPendingClear();
-      if (mv) return siniPlayKey(mv.key, { restart: false }, botEl, cb, mv.year);
+      if (mv) return siniPlayKey(mv.key, { restart: false }, botEl, cb, mv.year, phone);
       return siniSay("I couldn't select the movie. Please try again.", botEl, cb);
     }
     if (ans.type === "song") {
@@ -2929,16 +2960,16 @@
           return siniSay("I can open YouTube with a search for \u201c" + q + "\u201d. Would you like me to?", botEl, cb);
         }
         siniPendingClear();
-        return siniPlayKey(ans.option.key, { restart: false }, botEl, cb, ans.option.year);
+        return siniPlayKey(ans.option.key, { restart: false }, botEl, cb, ans.option.year, phone);
       }
       if (p.stage === "edition") {
         siniPendingClear();
-        return siniPlayKey(p.key, { restart: !!p.restart, mediaIndex: ans.option.index }, botEl, cb);
+        return siniPlayKey(p.key, { restart: !!p.restart, mediaIndex: ans.option.index }, botEl, cb, null, phone);
       }
     }
     if (ans.season && ans.episode && p.showKey) {
       siniPendingClear();
-      return siniPlayEpisode({ key: p.showKey, title: p.title }, { season: ans.season, episode: ans.episode }, botEl, cb);
+      return siniPlayEpisode({ key: p.showKey, title: p.title }, { season: ans.season, episode: ans.episode }, botEl, cb, phone);
     }
     if (ans.confirm) {
       var act = p.action || {};
@@ -2948,12 +2979,12 @@
         var res = openYoutubeNormal(url, true);
         return siniSay(res.message, botEl, cb, true);
       }
-      if (act.kind === "plexla") return siniPlayKey(act.key, { restart: !!act.restart, mediaIndex: act.mediaIndex }, botEl, cb, act.year);
+      if (act.kind === "plexla") return siniPlayKey(act.key, { restart: !!act.restart, mediaIndex: act.mediaIndex }, botEl, cb, act.year, phone);
     }
     return siniSay("I didn't understand that answer. Could you rephrase it?", botEl, cb);
   }
 
-  function siniPlayEpisode(show, intent, botEl, cb) {
+  function siniPlayEpisode(show, intent, botEl, cb, phone) {
     return siniPlex("/library/metadata/" + encodeURIComponent(show.key) + "/children").then(function (d) {
       var seasons = (d.MediaContainer && d.MediaContainer.Metadata) || [];
       var season = null;
@@ -2965,29 +2996,37 @@
       var ep = null;
       for (var i = 0; i < eps.length; i++) if (Number(eps[i].index) === Number(intent.episode)) ep = eps[i];
       if (!ep) throw new Error("I couldn't find episode " + intent.episode + " in that season.");
-      return siniPlayPlexla(siniItem(ep), false, botEl, cb);
+      return siniPlayPlexla(siniItem(ep), false, botEl, cb, 0, phone);
     }).catch(function (e) { return siniSay(String(e.message || e), botEl, cb); });
   }
 
-  function siniPlayKey(key, opts, botEl, cb, year) {
+  function siniPlayKey(key, opts, botEl, cb, year, phone) {
     return siniPlex("/library/metadata/" + encodeURIComponent(key)).then(function (d) {
       var mc = (d.MediaContainer && d.MediaContainer.Metadata) || [];
       var raw = mc[0];
       if (!raw) throw new Error("I couldn't load that media item.");
-      return siniPlayPlexla(siniItem(raw), !!(opts && opts.restart), botEl, cb, opts && opts.mediaIndex);
+      return siniPlayPlexla(siniItem(raw), !!(opts && opts.restart), botEl, cb, opts && opts.mediaIndex, phone);
     }).catch(function (e) { return siniSay(String(e.message || e), botEl, cb); });
   }
 
-  function siniPlayPlexla(item, restart, botEl, cb, mediaIndex) {
+  function siniPlayPlexla(item, restart, botEl, cb, mediaIndex, phone) {
+    var deadline = phone && phone.deadline;
+    if (deadline && (document.hidden || Date.now() >= deadline)) {
+      return siniSay("The phone playback request expired. Ask again to play it.", botEl, cb, false, "expired");
+    }
     var cmd = {
       v: 1, uid: siniUid(), at: Date.now(), nonce: "n" + Math.random().toString(36).slice(2, 10),
       action: "play", ratingKey: String(item.key), mediaIndex: Number(mediaIndex) || 0,
-      restart: !!restart, title: item.title || ""
+      restart: !!restart, title: item.title || "", phone: phone
     };
     try { sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify(cmd)); } catch (e) {}
     markPlexlaLaunch();
-    siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true);
-    setTimeout(function () { window.location.href = "apps/plexla.html?v=47&sini=1"; }, 260);
+    siniSay("Opening PLEXLA and starting \u201c" + (item.title || "your selection") + "\u201d.", botEl, cb, true,
+      deadline ? "playback-handoff" : "ok");
+    setTimeout(function () {
+      if (deadline && (document.hidden || Date.now() >= deadline)) return;
+      window.location.href = "apps/plexla.html?v=50&sini=1";
+    }, 260);
     return true;
   }
 
@@ -3589,7 +3628,7 @@
     return false;
   }
 
-    function siniHandleText(text, botEl, cb) {
+    function siniHandleText(text, botEl, cb, phone) {
     var t = String(text || "").trim();
     if (!t) return false;
     var navPend = siniNavPendingGet();
@@ -3602,14 +3641,14 @@
     var pend = siniPendingGet();
     if (pend) {
       var ans = siniPendingAnswer(pend, t);
-      if (ans) { siniConvPush("user", t); siniExecPending(pend, ans, botEl, cb); return true; }
+      if (ans) { siniConvPush("user", t); siniExecPending(pend, ans, botEl, cb, phone); return true; }
       if (siniIsNegative(t)) {
         siniPendingClear();
         siniSay("Canceled. Nothing will play.", botEl, cb);
         return true;
       }
       if (siniIsAffirmative(t)) {
-        if (pend.stage === "confirm") { siniConvPush("user", t); siniExecPending(pend, { confirm: true }, botEl, cb); return true; }
+        if (pend.stage === "confirm") { siniConvPush("user", t); siniExecPending(pend, { confirm: true }, botEl, cb, phone); return true; }
         siniSay("I still need you to choose one of the options first.", botEl, cb);
         return true;
       }
@@ -3621,7 +3660,7 @@
     var n = siniParseNav(t);
     if (n) { siniConvPush("user", t); siniNavCommand(n, botEl, cb); return true; }
     var intent = siniParseIntent(t);
-    if (intent.isMedia) { siniConvPush("user", t); siniRunIntent(intent, botEl, cb); return true; }
+    if (intent.isMedia) { siniConvPush("user", t); siniRunIntent(intent, botEl, cb, phone); return true; }
     return false;
   }
 
@@ -3651,7 +3690,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=47", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=50", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -4990,8 +5029,8 @@
       "If asked about your underlying AI provider or model, answer accurately without confusing the provider's identity with your user-facing assistant name. " +
       "Use tools to control the car when the user asks. Keep replies short and friendly.";
   }
-  function respond(userText, botEl, cb) {
-    try { if (siniHandleText(userText, botEl, cb)) return; } catch (e) {}
+  function respond(userText, botEl, cb, phone) {
+    try { if (siniHandleText(userText, botEl, cb, phone)) return; } catch (e) {}
     var history = siniConvMessages();
     siniConvPush("user", userText);
     if (!aiCfg.provider || (!aiCfg.apiKey && !aiCfg.hasKey)) {
@@ -5009,6 +5048,10 @@
       var guard = 0;
       var executed = {};
       function next() {
+        if (phone && Date.now() >= phone.deadline) {
+          if (cb) cb("That request expired. Ask again when you're ready.", false, "expired");
+          return Promise.resolve();
+        }
         if (!calls || !calls.length || guard >= 5) {
           if (botEl) botEl.textContent = text || "Done.";
           siniConvPush("assistant", text || "Done.");
@@ -6537,7 +6580,7 @@
       // DPS: keep the authorized-device list live for every session, so a
       // device that comes online is reflected without a manual refresh.
       setInterval(function () { if (!document.hidden && ITDM.ready) itdmRefreshList(); }, 20000);
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) { itdmBeat(); } });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) { itdmBeat(); consumePhoneLauncherHandoff(); } });
       window.addEventListener("offline", function () { renderSyncStatus(); });
       document.addEventListener("visibilitychange", function () { if (!document.hidden) { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } });
       setInterval(function () { if (!document.hidden && sb && currentUser && syncState.hydrated && syncState.realtime !== "live") { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } }, 15000);
