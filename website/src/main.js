@@ -1017,9 +1017,9 @@
     ivsaRecordExecution(command, isPtt ? "mobile-ptt" : "mobile", scopeKey, cid);
 
     var phone = requestId ? { id: cid, rowId: requestId, deviceId: p.deviceId || "", targetId: ITDM.id, deadline: deadline } : null;
-    if (phone && window.SevtPhoneVoice.movieRequest(command)) {
+    if (phone && (window.SevtPhoneVoice.movieRequest(command) || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=50"); });
+        function () { launchPlexla("apps/plexla.html?v=54"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1058,7 +1058,7 @@
     uvrsRefreshSettings();
   }
   function consumePhoneLauncherHandoff() {
-    if (document.hidden || !ITDM.ready || !currentUser || !window.SevtPhoneVoice) return;
+    if (!launcherViewReady || document.hidden || !ITDM.ready || !currentUser || !window.SevtPhoneVoice) return;
     var entry = window.SevtPhoneVoice.take("launcher", currentUser.id, ITDM.id);
     if (entry && typeof entry.payload.command === "string") {
       uvrsExecute(entry.payload, entry.payload.id, entry.payload.command.trim(), entry.rowId, entry.expires);
@@ -1417,7 +1417,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=50"); } catch (e) { window.location.href = "apps/plexla.html?v=50"; }
+    try { launchPlexla("apps/plexla.html?v=54"); } catch (e) { window.location.href = "apps/plexla.html?v=54"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2506,13 +2506,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=50";
+    location.href = url || "apps/plexla.html?v=54";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=50", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=54", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3025,7 +3025,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=50&sini=1";
+      window.location.href = "apps/plexla.html?v=54&sini=1";
     }, 260);
     return true;
   }
@@ -3628,9 +3628,25 @@
     return false;
   }
 
+  function pimcLauncherIntent(text) {
+    var actions = window.PlexlaPimc && window.PlexlaPimc.parseSequence(text);
+    return actions && actions.every(function (action) {
+      if (action.id === "library.search") return state.view === "media" || /\b(?:movie|film|plexla)\b/i.test(text);
+      return action.id.indexOf("library.") === 0 || action.id.indexOf("watchlist.") === 0 ||
+        action.id.indexOf("playlist.") === 0 || action.id === "media.info" ||
+        action.id.indexOf("player.") === 0 && !["player.pause", "player.resume", "player.stop"].includes(action.id);
+    });
+  }
+
     function siniHandleText(text, botEl, cb, phone) {
     var t = String(text || "").trim();
     if (!t) return false;
+    if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
+      sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
+      siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
+      launchPlexla("apps/plexla.html?v=54");
+      return true;
+    }
     var navPend = siniNavPendingGet();
     if (navPend) {
       var navAns = siniNavPendingAnswer(navPend, t);
@@ -3690,7 +3706,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=50", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=54", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -7248,6 +7264,7 @@
   }
 
   /* ---------- Boot ---------- */
+  var launcherViewReady = false;
   function boot() {
     var siteP = initSupabase();
     var manifestP = fetch("apps.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
@@ -7263,6 +7280,8 @@
       else if (location.hash === "#media") switchView("media");
       else switchView("home");
       try { siniDockBuild(); siniConsumeResult(); siniHandsInit(); } catch (e) {}
+      launcherViewReady = true;
+      consumePhoneLauncherHandoff();
     });
   }
   try { window.__sevtSyncInfo = function () { return syncDiagnostics(); }; } catch (e) {}

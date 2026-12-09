@@ -986,6 +986,13 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
           <div class="motion-note">Recommendations use genres, cast, directors, ratings and viewing history from the authorized libraries currently loaded on the homepage.</div>
         </section>
         <section class="settings-pane" data-pane="assistant">
+          <details class="motion-note">
+            <summary>Voice commands</summary>
+            <p>Player: Pause the movie, stop the movie, go back five minutes, seek to 50 percent, mute, set volume to 40 percent, play faster.</p>
+            <p>Library: Find Interstellar, show unwatched science fiction movies, sort by audience rating, play the first result.</p>
+            <p>Collection: Add this movie to my watchlist, create a playlist called Weekend Movies.</p>
+            <p>Discovery: Recommend a comedy movie, play a random movie from 2006. Fullscreen and picture-in-picture may require tapping the player.</p>
+          </details>
           <h4>AI Assistant</h4>
           <div class="motion-note">The floating assistant is the same SEVT assistant, with the same configured name. Voice recognition is configured in SEVT → Settings → AI Assistant.</div>
           <div class="motion-row"><span class="lbl">Assistant position</span><button type="button" class="btn" id="setResetAssistant2">Reset position</button></div>
@@ -1072,6 +1079,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=2"></script>
+<script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
 (function () {
@@ -2246,11 +2254,14 @@ function clearArtCache() {
   function genresOf(it) { var g = it.Genre || it.genres || []; return g.map(function (x) { return x.tag || x.title || x; }).filter(Boolean); }
   function sortLocal(items, sort) {
     var p = String(sort).split(":"), f = p[0], dir = p[1] === "asc" ? 1 : -1;
+    if (f === "random") return items.slice();
     function val(it) {
       if (f === "titleSort") return String(it.title || it.grandparentTitle || "").toLowerCase();
       if (f === "originallyAvailableAt") return it.originallyAvailableAt || "";
       if (f === "addedAt") return it.addedAt || 0;
-      if (f === "rating") return it.rating || 0;
+      if (f === "rating" || f === "audienceRating" || f === "year" || f === "viewCount" || f === "viewOffset") {
+        return Number(it[f]) || 0;
+      }
       if (f === "duration") return it.duration || 0;
       if (f === "lastViewedAt") return it.lastViewedAt || 0;
       return 0;
@@ -2309,6 +2320,7 @@ function clearArtCache() {
     renderSidebar();
     renderLibraryView({ type: lib.type, title: lib.title, keys: [String(key)] });
   }
+  var pimcLibrary = null;
   function renderLibraryView(lib) {
     cancelPreview();
     custPanelOpen = false;
@@ -2330,20 +2342,50 @@ function clearArtCache() {
     var st = { items: [], total: null, mode: lp.mode, sort: lp.sort, view: lp.view, size: lp.size, genre: lp.genre, year: lp.year, watched: lp.watched, decade: lp.decade, contentRating: lp.contentRating, resolution: lp.resolution, director: lp.director, actor: lp.actor, country: lp.country, audioLang: lp.audioLang, subLang: lp.subLang, q: "", shown: 60, loading: true, error: null, seq: 0 };
     var typeLabel = lib.type === "show" ? "TV Shows" : (lib.type === "movie" ? "Movies" : lib.type);
     function persist() { lp.mode = st.mode; lp.sort = st.sort; lp.view = st.view; lp.size = st.size; lp.genre = st.genre; lp.year = st.year; lp.watched = st.watched; lp.decade = st.decade; lp.contentRating = st.contentRating; lp.resolution = st.resolution; lp.director = st.director; lp.actor = st.actor; lp.country = st.country; lp.audioLang = st.audioLang; lp.subLang = st.subLang; savePrefs(); }
-    function activeFilters() { var a = []; if (st.genre) a.push({ k: "genre", l: "Genre: " + st.genre }); if (st.year) a.push({ k: "year", l: "Year: " + st.year }); if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" }); if (st.contentRating) a.push({ k: "contentRating", l: "Rated " + st.contentRating }); if (st.resolution) a.push({ k: "resolution", l: "Resolution: " + st.resolution }); if (st.director) a.push({ k: "director", l: "Director: " + st.director }); if (st.actor) a.push({ k: "actor", l: "Actor: " + st.actor }); if (st.country) a.push({ k: "country", l: "Country: " + st.country }); if (st.audioLang) a.push({ k: "audioLang", l: "Audio: " + langName(st.audioLang) }); if (st.subLang) a.push({ k: "subLang", l: "Subtitles: " + langName(st.subLang) }); if (st.watched) a.push({ k: "watched", l: (st.watched === "watched" ? "Watched" : "Unwatched") }); if (st.q) a.push({ k: "q", l: "Search: " + st.q }); return a; }
+    function activeFilters() {
+      var a = [];
+      var names = { genre: "Genre", year: "Year", contentRating: "Content rating", resolution: "Resolution",
+        director: "Director", actor: "Actor", country: "Country", q: "Search" };
+      Object.keys(names).forEach(function (key) {
+        if (st[key]) a.push({ k: key, l: names[key] + ": " + st[key] });
+      });
+      if (st.decade) a.push({ k: "decade", l: "Decade: " + st.decade + "s" });
+      if (st.audioLang) a.push({ k: "audioLang", l: "Audio: " + langName(st.audioLang) });
+      if (st.subLang) a.push({ k: "subLang", l: "Subtitles: " + langName(st.subLang) });
+      if (st.watched) a.push({ k: "watched", l: st.watched === "watched" ? "Watched" : "Unwatched" });
+      var advanced = st.advanced || {};
+      var descriptions = {
+        minYear: "Year from ", maxYear: "Year through ", maxDuration: "Runtime under ",
+        minRating: "Audience rating above ", atmos: "", video: "", genres: "Any genre: ", excludeGenre: "Exclude genre: "
+      };
+      Object.keys(descriptions).forEach(function (key) {
+        if (advanced[key] == null) return;
+        var value = advanced[key];
+        if (key === "maxDuration") value = Math.round(value / 60000) + " min";
+        if (key === "atmos") value = value ? "Dolby Atmos" : "Without Dolby Atmos";
+        if (key === "video") value = (advanced.videoAbsent ? "Without " : "") + value;
+        if (key === "genres") value = value.join(" or ");
+        a.push({ k: "advanced:" + key, l: descriptions[key] + value });
+      });
+      return a;
+    }
+    function removeLibraryFilter(key) {
+      if (key.startsWith("advanced:")) delete st.advanced[key.slice(9)];
+      else st[key] = "";
+    }
     function renderActive() {
       var el = $("#libActive"); var af = activeFilters();
       var fb = $("#libFilterBtn"); if (fb) fb.textContent = af.length ? ("Filters (" + af.length + ")") : "Filters";
       if (!el) return;
       el.innerHTML = af.length ? af.map(function (a) { return '<button class="chip" data-rm="' + a.k + '">' + esc(a.l) + ' <span aria-hidden="true">\u00d7</span></button>'; }).join("") + '<button class="chip clear" data-clear="1">Clear all</button>' : "";
-      el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else st[k] = ""; persist(); render(); }); });
-      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; persist(); render(); });
+      el.querySelectorAll("[data-rm]").forEach(function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-rm"); if (k === "q") { st.q = ""; var s = $("#libSearch"); if (s) s.value = ""; } else removeLibraryFilter(k); persist(); load(); }); });
+      var cl = el.querySelector("[data-clear]"); if (cl) cl.addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; st.q = ""; st.advanced = null; var s = $("#libSearch"); if (s) s.value = ""; persist(); load(); });
     }
     function matched() {
       var arr = st.items.slice();
       if (st.mode === "unwatched" || st.watched === "unwatched") arr = arr.filter(function (it) { return !(it.viewCount > 0); });
       if (st.watched === "watched") arr = arr.filter(function (it) { return it.viewCount > 0; });
-      if (st.genre) arr = arr.filter(function (it) { return genresOf(it).indexOf(st.genre) !== -1; });
+      if (st.genre) arr = arr.filter(function (it) { return genresOf(it).some(function (genre) { return genre.toLowerCase() === st.genre.toLowerCase(); }); });
       if (st.year) arr = arr.filter(function (it) { return String(it.year) === String(st.year); });
       if (st.decade) { var d = parseInt(st.decade, 10); arr = arr.filter(function (it) { var y = parseInt(it.year, 10); return y && Math.floor(y / 10) * 10 === d; }); }
       if (st.contentRating) arr = arr.filter(function (it) { return String(it.contentRating || "") === String(st.contentRating); });
@@ -2354,16 +2396,19 @@ function clearArtCache() {
       if (st.audioLang) arr = arr.filter(function (it) { return audioLangs(it).some(function (c) { return String(c) === String(st.audioLang); }); });
       if (st.subLang) arr = arr.filter(function (it) { return subLangs(it).some(function (c) { return String(c) === String(st.subLang); }); });
       if (st.q) { var q = st.q.toLowerCase(); arr = arr.filter(function (it) { return String(it.title || it.grandparentTitle || "").toLowerCase().indexOf(q) !== -1; }); }
+      if (st.advanced && Object.keys(st.advanced).length && window.PlexlaPimc) arr = arr.filter(function (item) { return window.PlexlaPimc.matchesAdvanced(item, st.advanced, genresOf(item)); });
       return arr;
+    }
+    function ordered() {
+      var items = matched();
+      if (st.mode === "recommended") return items.filter(function (it) { return !(it.viewCount > 0); }).sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); });
+      return sortLocal(items, st.mode === "recent" ? "addedAt:desc" : st.sort);
     }
     function render() {
       var body = $("#libBody"); if (!body) return;
       if (st.loading) { body.innerHTML = spinner(); $("#libMore").innerHTML = ""; return; }
       if (st.error) { body.innerHTML = errBox(errMsg(st.error.status || "error", st.error.error)) + '<div style="margin-top:10px"><button class="btn" id="libRetry">Retry</button></div>'; var rb = $("#libRetry"); if (rb) rb.addEventListener("click", load); $("#libMore").innerHTML = ""; return; }
-      var arr = matched();
-      if (st.mode === "recommended") arr = arr.filter(function (it) { return !(it.viewCount > 0); }).sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); });
-      else if (st.mode === "recent") arr = sortLocal(arr, "addedAt:desc");
-      else arr = sortLocal(arr, st.sort);
+      var arr = ordered();
       var shown = arr.slice(0, st.shown);
       var cnt = $("#libCount"); if (cnt) { var totalShown = (st.total != null ? st.total : arr.length); cnt.textContent = " · " + totalShown + " items" + (st.total != null && st.total !== arr.length ? " (filtered)" : ""); }
       if (!arr.length) { body.innerHTML = errBox("No media match. Try clearing filters."); $("#libMore").innerHTML = ""; renderActive(); return; }
@@ -2376,9 +2421,9 @@ function clearArtCache() {
     function load() {
       var mySeq = ++st.seq; st.loading = true; st.error = null; render();
       var extra = filterQuery(st);
-      fetchAllPages(keys, st.sort, (lib.type === "show" ? "4" : ""), extra).then(function (res) {
+      return fetchAllPages(keys, st.sort, (lib.type === "show" ? "4" : ""), extra).then(function (res) {
         if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false;
-        if (res.status === "empty") { st.items = []; render(); return; }
+        if (res.status === "empty") { st.items = []; st.total = 0; render(); return; }
         if (res.status !== "ok") { st.error = res; render(); return; }
         st.items = res.items.map(applyState); st.total = res.total; render();
       }).catch(function (res) {
@@ -2437,7 +2482,7 @@ function clearArtCache() {
       });
       $("#flClose").addEventListener("click", function () { m.remove(); });
       m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
-      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; persist(); m.remove(); load(); });
+      $("#flClear").addEventListener("click", function () { st.genre = ""; st.year = ""; st.decade = ""; st.contentRating = ""; st.resolution = ""; st.director = ""; st.actor = ""; st.country = ""; st.audioLang = ""; st.subLang = ""; st.watched = ""; st.advanced = null; persist(); m.remove(); load(); });
       $("#flApply").addEventListener("click", function () { st.genre = $("#flGenre").value; st.year = $("#flYear").value; st.decade = $("#flDecade").value; st.contentRating = $("#flRating").value; st.resolution = $("#flRes").value; st.director = $("#flDirector").value; st.actor = $("#flActor").value; st.country = $("#flCountry").value; st.audioLang = $("#flAudio").value; st.subLang = $("#flSub").value; st.watched = $("#flWatched").value; persist(); m.remove(); load(); });
     }
     c.innerHTML =
@@ -2452,6 +2497,37 @@ function clearArtCache() {
       '</div></div><div class="lib-active" id="libActive"></div><div id="libBody">' + spinner() + '</div><div id="libMore"></div>';
     wire();
     load();
+    pimcLibrary = {
+      active: function () { return viewSeq === reqSeq && !!$("#libBody"); },
+      apply: async function (action) {
+        if (action.id === "library.sort") {
+          if (st.mode === "unwatched") st.watched = "unwatched";
+          st.mode = "library";
+          st.sort = action.sort + ":" + action.direction;
+          $("#libSort").value = st.sort;
+          $("#libDir").textContent = action.direction === "desc" ? "↓" : "↑";
+          c.querySelectorAll("[data-mode]").forEach(function (button) { button.classList.toggle("primary", button.dataset.mode === st.mode); });
+        } else if (action.id === "library.clear") {
+          activeFilters().forEach(function (filter) { removeLibraryFilter(filter.k); });
+          st.mode = "library";
+          c.querySelectorAll("[data-mode]").forEach(function (button) { button.classList.toggle("primary", button.dataset.mode === st.mode); });
+          $("#libSearch").value = "";
+        } else {
+          var advanced = action.filters.advanced ? Object.assign({}, st.advanced, action.filters.advanced) : st.advanced;
+          Object.assign(st, action.filters);
+          st.advanced = advanced;
+        }
+        st.shown = 60;
+        persist();
+        await load();
+        if (!this.active() || st.loading) return { ok: false, message: "The library view changed before I could verify the result." };
+        if (st.error) return { ok: false, message: errMsg(st.error.status, st.error.error) };
+        var description = SORTS.find(function (item) { return item.v === st.sort; });
+        return { ok: true, message: ordered().length + " matching titles" +
+          (action.id === "library.sort" && description ? ", sorted by " + description.l + "." : ".") };
+      },
+      result: function (index) { return st.loading || st.error ? null : ordered()[index]; }
+    };
   }
 
   // ---- R01.8B.2 Stage C: complete-section browsing + carousel state ----
@@ -2574,7 +2650,7 @@ function clearArtCache() {
     var c = $("#content");
     var mySeq = ++reqSeq;
     c.innerHTML = '<div class="page-title">Search Results</div><div id="searchBody">' + spinner() + '</div>';
-    api("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
+    return api("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
       if (mySeq !== reqSeq) return;
       var body = $("#searchBody"); if (!body) return;
       var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
@@ -2582,7 +2658,8 @@ function clearArtCache() {
       var dedup = {}; all = all.filter(function (it) { if (dedup[it.ratingKey]) return false; dedup[it.ratingKey] = true; return true; });
       all = all.map(applyState);
       body.innerHTML = all.length ? gridHtml(all) : errBox("No results for \u201c" + q + "\u201d.");
-    }).catch(function (e) { var body = $("#searchBody"); if (body) body.innerHTML = errBox("Search failed: " + e.message); });
+      return all.length;
+    }).catch(function (e) { var body = $("#searchBody"); if (body) body.innerHTML = errBox("Search failed: " + e.message); return null; });
   }
 
   // ---- Revision 01.8B: comprehensive media-information pages ----
@@ -3152,11 +3229,12 @@ function clearArtCache() {
   function buildTranscodeUrl(it, sessionOverride, mediaIndex) {
     var prof = "append-transcode-target-codec%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%29%2Bappend-transcode-target-audio-codec%28type%3DaudioProfile%26context%3Dstreaming%26protocol%3Dhls%29";
     var itemPath = it.ratingKey ? "/library/metadata/" + encodeURIComponent(it.ratingKey) : it.key;
+    var session = encodeURIComponent(sessionOverride || uuid());
     return BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" +
       "?hasMDE=1&path=" + encodeURIComponent(itemPath) +
       "&mediaIndex=" + (mediaIndex || 0) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&directStreamAudio=1" +
       "&subtitleSize=100&audioBoost=100&location=lan" +
-      "&session=" + (sessionOverride || uuid()) +
+      "&session=" + session +
       "&X-Plex-Session-Identifier=" + uuid() +
       "&X-Plex-Client-Identifier=" + clientId() +
       "&X-Plex-Platform=Chrome&X-Plex-Platform-Version=120.0" +
@@ -3232,21 +3310,7 @@ function clearArtCache() {
   // ---- Player ----
   var current = null, progressTimer = null;
   var SINI_LAST_ITEM = null;
-  // A server that keeps a closed transcode session can refuse a new identifier
-  // for the same media (one-slot transcoder). Reusing the identifier the server
-  // already knows is a restart of that session, not a second client, so the
-  // same title replays immediately without needing another film in between.
-  var LAST_TRANSCODE = null;
-  var TRANSCODE_REUSE_MS = 120000;
-  function transcodeSessionFor(key) {
-    if (LAST_TRANSCODE && LAST_TRANSCODE.key === String(key) && (Date.now() - LAST_TRANSCODE.at) < TRANSCODE_REUSE_MS) {
-      return LAST_TRANSCODE.sessionId;
-    }
-    return uuid();
-  }
-  function rememberTranscode(key, sessionId) {
-    LAST_TRANSCODE = { key: String(key), sessionId: sessionId, at: Date.now() };
-  }
+  var lastPlayableSession = null;
   // PHMS: genuine viewing time, excluding buffering, pause and seeking.
   var PHMS_CW_MS = 10000;      // strictly greater than 10 s
   var PHMS_PLAYED_MS = 20000;  // strictly greater than 20 s
@@ -3264,21 +3328,21 @@ function clearArtCache() {
       if (!opts.phone) alert("No playable file found for this item.");
       return false;
     }
-    if (opts.phone && current) closePlayer();
-    else if (current && current.phone) current.phone.finish("cancelled");
+    if (current) closePlayer();
     var title = it.grandparentTitle ? it.grandparentTitle + " · " + (it.title || "") : (it.title || "Now Playing");
     $("#playerTitle").textContent = title;
     var st = stateFor(it.ratingKey);
     var offset = opts.restart ? 0 : ((st ? Number(st.position_ms) : (it.viewOffset || 0)) / 1000);
-    var key = String(it.ratingKey || "");
-
     // One logical playback session. Every attempt gets its own id so a stale
     // Plex transcode session can never be mistaken for the current one.
+    var prior = lastPlayableSession;
+    var replaySessionId = prior && prior.key === String(it.ratingKey) && prior.mediaIndex === mi &&
+      Date.now() - prior.at < 120000 ? prior.sessionId : null;
     SINI_LAST_ITEM = it;
     current = {
       key: it.ratingKey, item: it, offset: Math.round(offset), mediaIndex: mi,
       lastSaved: Math.round(offset * 1000), title: title,
-      sessionId: transcodeSessionFor(it.ratingKey), attempts: 0, disposed: false, started: false,
+      sessionId: null, replaySessionId: replaySessionId, attempts: 0, started: false,
       genuineMs: 0, tick: 0
     };
     $("#player").hidden = false;
@@ -3307,15 +3371,15 @@ function clearArtCache() {
       playback.phone = { canStart: opts.phone.canStart, finish: finish };
       video.addEventListener("playing", started);
     }
-    awaitRelease().then(function () { if (current === playback) beginPlayback(); });
+    startPlaybackAfterRelease(playback);
 
     if (SINI_PLAY_PENDING) {
       var reportTitle = title;
       $("#video").addEventListener("playing", function () {
-        if (current && SINI_PLAY_PENDING) siniReport("playing", "▶ Playing “" + reportTitle + "” in PLEXLA.");
+        if (current === playback && SINI_PLAY_PENDING) siniReport("playing", "▶ Playing “" + reportTitle + "” in PLEXLA.");
       }, { once: true });
       setTimeout(function () {
-        if (current && SINI_PLAY_PENDING && $("#video").paused) siniReport("requires_user_action", "The player is open, but the browser blocked autoplay. Press play to start “" + reportTitle + "”.");
+        if (current === playback && SINI_PLAY_PENDING && $("#video").paused) siniReport("requires_user_action", "The player is open, but the browser blocked autoplay. Press play to start “" + reportTitle + "”.");
       }, 9000);
     }
     return true;
@@ -3336,24 +3400,18 @@ function clearArtCache() {
 
   // Starts or restarts the stream for the current session. A retry is a new
   // attempt with a new session id, never a reuse of the failed one.
-  function beginPlayback() {
-    if (!current) return;
+  function beginPlayback(playback) {
+    if (current !== playback || playback.sessionId) return;
     if (current.phone && !current.phone.canStart()) {
       current.phone.finish("expired");
       closePlayer();
       return;
     }
-    var playback = current;
-    var it = current.item;
+    var it = playback.item;
     var v = $("#video");
     hidePlayerError();
-    if (current.retryTimer) { clearTimeout(current.retryTimer); current.retryTimer = null; }
-    current.attempts++;
-    current.started = false;
-
-    if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
-    v.removeAttribute("src");
-    try { v.load(); } catch (e) {}
+    playback.attempts++;
+    playback.started = false;
 
     var H = window.Hls;
     if (!H || !H.isSupported()) {
@@ -3368,7 +3426,7 @@ function clearArtCache() {
       maxBufferLength: 30,
       fragLoadingMaxRetry: 6,
       fragLoadingRetryDelay: 600,
-      manifestLoadingMaxRetry: 3,
+      manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 10000, timeoutRetry: null, errorRetry: null } },
       levelLoadingMaxRetry: 3,
       xhrSetup: function (xhr) {
         var tok = MEDIA.sevtUser && MEDIA.sevtUser.accessToken;
@@ -3376,12 +3434,13 @@ function clearArtCache() {
       }
     });
     v._hls = hls;
-    var attempt = current.attempts;
+    var attempt = playback.attempts;
+    // If the server refused a fresh session, allow one same-edition restart
+    // for Plex servers that retain an old transcode slot despite a stop.
+    var resumeSession = playback.attempts === 2 && playback.retryRetainedSession;
+    var sessionId = playback.sessionId = resumeSession ? playback.replaySessionId : uuid();
 
-    function stale() { return current !== playback || current.attempts !== attempt || current.disposed; }
-
-    hls.loadSource(buildTranscodeUrl(it, current.sessionId, current.mediaIndex));
-    hls.attachMedia(v);
+    function stale() { return current !== playback || v._hls !== hls; }
     hls.on(H.Events.MANIFEST_PARSED, function () {
       if (stale()) return;
       if (playback.phone && !playback.phone.canStart()) {
@@ -3389,8 +3448,8 @@ function clearArtCache() {
         closePlayer();
         return;
       }
-      current.started = true;
-      rememberTranscode(it.ratingKey, current.sessionId);
+      playback.started = true;
+      lastPlayableSession = { key: String(it.ratingKey), mediaIndex: playback.mediaIndex, sessionId: sessionId, at: Date.now() };
       v.play().catch(function () {
         if (stale() || !playback.phone) return;
         playback.phone.finish("requires-user-action");
@@ -3409,18 +3468,16 @@ function clearArtCache() {
       }
       // A refused or dropped transcode is retried at most twice, each on a
       // fresh session; after that the owner gets a real message and Retry.
-      if (current.retryTimer) return;
-      if (current.attempts < 3) {
-        var delay = 700 * current.attempts;
-        current.retryTimer = setTimeout(function () {
-          if (stale()) return;
-          current.retryTimer = null;
-          current.sessionId = uuid();
-          beginPlayback();
-        }, delay);
+      playback.retryRetainedSession = attempt === 1 && data.type === H.ErrorTypes.NETWORK_ERROR &&
+        (code === 400 || code === 409 || code === 503) && !!playback.replaySessionId;
+      teardownPlaybackAttempt(playback);
+      if (attempt < 3) {
+        playback.retryTimer = setTimeout(function () {
+          playback.retryTimer = null;
+          startPlaybackAfterRelease(playback);
+        }, 700 * attempt);
         return;
       }
-      v.pause();
       var reason = data.type === H.ErrorTypes.NETWORK_ERROR
         ? "The media server refused or dropped this stream." + (code >= 400 && code <= 599 ? " HTTP " + code + "." : "")
         : data.type === H.ErrorTypes.MEDIA_ERROR
@@ -3428,20 +3485,19 @@ function clearArtCache() {
           : "Playback failed before it could start.";
       showPlayerError(reason + " Retry starts a new playback session.");
       if (playback.phone) playback.phone.finish("execution-error", reason);
-      try { v.removeAttribute("src"); } catch (e) {}
     });
+    hls.loadSource(buildTranscodeUrl(it, sessionId, playback.mediaIndex));
+    if (!stale()) hls.attachMedia(v);
   }
 
   function retryPlayback() {
     if (!current) return;
-    var old = current.sessionId;
-    PENDING_RELEASE = releaseTranscode(old);
-    awaitRelease().then(function () {
-      if (!current) return;
-      current.sessionId = uuid();
-      current.attempts = 0;
-      beginPlayback();
-    });
+    var playback = current;
+    teardownPlaybackAttempt(playback);
+    playback.attempts = 0;
+    playback.mediaRecovered = null;
+    playback.retryRetainedSession = false;
+    startPlaybackAfterRelease(playback);
   }
 
   /** Ask Plex to release the transcode session so an immediate replay cannot
@@ -3449,39 +3505,51 @@ function clearArtCache() {
   function releaseTranscode(sessionId) {
     if (!sessionId) return Promise.resolve(false);
     try {
-      return pmde("/video/:/transcode/universal/stop?session=" + encodeURIComponent(sessionId), "GET", 4000)
-        .then(function (r) { return !!(r && (r.status === "ok" || r.status === "empty")); })
+      var session = encodeURIComponent(sessionId);
+      return pmde("/video/:/transcode/universal/stop?session=" + session +
+        "&X-Plex-Client-Identifier=" + encodeURIComponent(clientId()), "GET", 4000)
+        .then(function (r) {
+          var released = !!(r && (r.status === "ok" || r.status === "empty"));
+          if (!released) console.warn("[PLEXLA] Transcode stop failed: " + (r ? r.status : "no response"));
+          return released;
+        })
         .catch(function () { return false; });
     } catch (e) { return Promise.resolve(false); }
   }
-  // A server with a single transcode slot can keep the closed session alive for
-  // a while; a new request for the same title is then refused until that slot
-  // frees. The next start waits for the release instead of racing it.
-  var PENDING_RELEASE = null;
-  function awaitRelease() {
-    var p = PENDING_RELEASE;
-    if (!p) return Promise.resolve();
-    var timeout = new Promise(function (res) { setTimeout(res, 2500); });
-    return Promise.race([p, timeout]);
+  // A new start waits for the previous stop request or its transport timeout.
+  // The stop always addresses the retired attempt's unique session ID.
+  var pendingRelease = Promise.resolve();
+  function startPlaybackAfterRelease(playback) {
+    pendingRelease.then(function () { beginPlayback(playback); });
+  }
+
+  function teardownPlaybackAttempt(playback) {
+    clearTimeout(playback.retryTimer);
+    playback.retryTimer = null;
+    var sessionId = playback.sessionId;
+    playback.sessionId = null;
+    if (!sessionId) return;
+
+    var video = $("#video");
+    var hls = video._hls;
+    video._hls = null;
+    if (hls) { try { hls.destroy(); } catch (e) {} }
+    try { video.pause(); } catch (e) {}
+    video.removeAttribute("src");
+    try { video.load(); } catch (e) {}
+    pendingRelease = releaseTranscode(sessionId);
   }
 
   function closePlayer() {
-    var v = $("#video");
     if (current && current.phone) current.phone.finish("cancelled");
     if (current) reportProgress("stopped");
     umssCancelAll(); umssReset(MPS);
     pssReset();
-    try { v.pause(); } catch (e) {}
     stopProgress();
-    var sid = current && current.sessionId;
-    if (current) { current.disposed = true; }
-    if (v._hls) { try { v._hls.destroy(); } catch (e) {} v._hls = null; }
-    v.removeAttribute("src");
-    try { v.load(); } catch (e) {}
+    if (current) teardownPlaybackAttempt(current);
     hidePlayerError();
     try { $("#player").classList.remove("pip"); } catch (e) {}
     var chip = $("#pipRestore"); if (chip) chip.hidden = true;
-    PENDING_RELEASE = releaseTranscode(sid);
     current = null;
     $("#player").hidden = true;
     siniHeartbeatStop();
@@ -5335,7 +5403,7 @@ function clearArtCache() {
     if (!q) return;
     state.view = "search";
     $$(".nav-item[data-nav]").forEach(function (n) { n.classList.remove("active"); });
-    renderSearch(q);
+    return renderSearch(q);
   }
   $("#searchBtn").addEventListener("click", runSearch);
   $("#searchInput").addEventListener("keydown", function (e) { if (e.key === "Enter") runSearch(); });
@@ -6916,6 +6984,154 @@ function clearArtCache() {
     if (op === "next") return siniNextEpisode().then(function (m) { return { ok: true, message: m }; });
     return Promise.resolve({ ok: false, message: "That playback control isn't supported." });
   }
+  function pimcPlayerAction(action) {
+    var player = $("#player"), video = $("#video");
+    var op = action.id.slice("player.".length);
+    var success = function (message) { return { ok: true, message: message }; };
+    var failure = function (message) { return { ok: false, message: message }; };
+    if (op === "unavailable") return failure("This control needs verified chapter markers or a selectable quality setting. PLEXLA hasn't exposed that control here.");
+    if (op === "toggle" && current && !player.hidden) op = video.paused ? "resume" : "pause";
+    if (["pause", "resume", "stop", "next"].includes(op)) return siniApplyControl({ op: op });
+    if (op === "audio" || op === "subtitle") {
+      return siniApplyControl({ op: op, language: action.language, disable: action.disable }).then(function (result) {
+        return /^no\b|not available|couldn.t|not supported|does not expose|can't/i.test(result.message) ? failure(result.message) : result;
+      });
+    }
+    if (!current || player.hidden) return failure("There's no active PLEXLA player.");
+    if (op === "mute") {
+      video.muted = action.muted;
+      return video.muted === action.muted ? success(video.muted ? "Muted the movie." : "Unmuted the movie.") : failure("The browser didn't change the mute state.");
+    }
+    if (op === "volume") {
+      var percent = action.level == null ? video.volume * 100 + action.delta : action.level;
+      if (!Number.isFinite(percent) || (action.level != null && (percent < 0 || percent > 100))) return failure("Choose a player volume from 0 to 100 percent.");
+      var volume = Math.max(0, Math.min(100, percent)) / 100;
+      video.volume = volume;
+      return Math.abs(video.volume - volume) < 0.005 ? success("Player volume is " + Math.round(video.volume * 100) + " percent.") : failure("The browser prevented a player-volume change.");
+    }
+    if (op === "speed") {
+      if (!Number.isFinite(action.rate) || action.rate < 0.5 || action.rate > 2) return failure("Choose a playback speed from 0.5 to 2 times.");
+      video.playbackRate = action.rate;
+      return video.playbackRate === action.rate ? success("Playback speed is " + action.rate + " times.") : failure("The player didn't change speed.");
+    }
+    if (op === "seek") {
+      if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.seekable || !video.seekable.length) return failure("This stream isn't ready to seek.");
+      var target = action.percent != null ? video.duration * action.percent / 100 :
+        (action.seconds != null ? action.seconds : video.currentTime + action.delta);
+      if (!Number.isFinite(target)) return failure("Give a valid time or percentage.");
+      target = Math.max(0, Math.min(target, video.duration));
+      var ranges = video.seekable;
+      var nearest = [];
+      for (var i = 0; i < ranges.length; i++) nearest.push(Math.max(ranges.start(i), Math.min(target, ranges.end(i))));
+      var position = nearest.reduce(function (best, value) { return Math.abs(value - target) < Math.abs(best - target) ? value : best; });
+      onUserSeek();
+      return new Promise(function (resolve) {
+        var timer;
+        function confirm() {
+          clearTimeout(timer);
+          video.removeEventListener("seeked", confirm);
+          var actual = Math.round(video.currentTime);
+          resolve(Math.abs(video.currentTime - position) <= 1 ? success("Moved to " + Math.floor(actual / 60) + ":" + String(actual % 60).padStart(2, "0") + ".") : failure("The stream did not confirm the seek."));
+        }
+        if (Math.abs(video.currentTime - position) <= 0.1) { confirm(); return; }
+        video.addEventListener("seeked", confirm);
+        timer = setTimeout(confirm, 2000);
+        try { video.currentTime = position; } catch (_) { confirm(); }
+      });
+    }
+    if (op === "fullscreen" || op === "pip") {
+      var fullscreen = op === "fullscreen";
+      var name = fullscreen ? "Fullscreen" : "Picture-in-picture";
+      var active = fullscreen ? document.fullscreenElement : document.pictureInPictureElement;
+      var enter = action.mode === "enter" || action.mode === "toggle" && !active;
+      if (!!active === enter) return success(name + (enter ? " is already active." : " is already closed."));
+      var element = enter ? (fullscreen ? player : video) : document;
+      var method = fullscreen ? (enter ? "requestFullscreen" : "exitFullscreen") :
+        (enter ? "requestPictureInPicture" : "exitPictureInPicture");
+      if (typeof element[method] !== "function") return failure(name + " is unavailable on this browser.");
+      return Promise.resolve().then(function () { return element[method](); }).then(function () {
+        var now = fullscreen ? document.fullscreenElement : document.pictureInPictureElement;
+        return !!now === enter ? success(name + (enter ? " opened." : " closed.")) : failure(name + " did not change.");
+      }).catch(function () { return failure(name + " requires using the control on the player in this browser."); });
+    }
+    return failure("That player action isn't supported.");
+  }
+  async function runPimcActions(actions, canStart, deadline) {
+    var messages = [];
+    for (var action of actions) {
+      if (!canStart()) return { ok: false, message: messages.concat("The remaining actions expired.").join(" ") };
+      var result = await pimcAction(action, canStart, deadline);
+      messages.push(result.message);
+      if (!result.ok) return { ok: false, message: messages.join(" ") };
+    }
+    return { ok: true, message: messages.join(" ") };
+  }
+  async function pimcAction(action, canStart, deadline) {
+    function result(ok, message) { return { ok: ok, message: message }; }
+    if (action.id.indexOf("player.") === 0) return pimcPlayerAction(action);
+    if (action.id === "library.open") {
+      if (action.view === "continue") {
+        var deck = await stateDeck();
+        if (!canStart()) return result(false, "The command expired.");
+        renderDiscoveryView("Continue Watching", deck.items, "Your current profile's saved progress.");
+        return result(true, "Continue Watching has " + deck.items.length + " titles.");
+      }
+      if (!["movies", "shows", "watchlist", "playlists", "home"].includes(action.view)) return result(false, "That history view is available from PLEXLA Home.");
+      go(action.view);
+      return result(true, "Opened " + action.view + ".");
+    }
+    if (action.id === "library.search") {
+      $("#searchInput").value = action.query;
+      var count = await runSearch();
+      return count == null ? result(false, "The library search couldn't complete.") : result(true, "Found " + count + " results for " + action.query + ".");
+    }
+    if (["library.filter", "library.sort", "library.clear"].includes(action.id)) {
+      if (!pimcLibrary || !pimcLibrary.active()) go("movies");
+      return pimcLibrary.apply(action);
+    }
+    if (action.id === "library.playResult") {
+      var item = pimcLibrary && pimcLibrary.active() && pimcLibrary.result(action.index);
+      if (!item || item.type === "show") return result(false, "There's no playable title at that position in the current results.");
+      var target = await mdm(item.ratingKey);
+      if (!canStart()) return result(false, "The playback request expired.");
+      if (target.status !== "ok" || !target.item) return result(false, "I couldn't load playback details for " + item.title + ".");
+      return new Promise(function (finish) {
+        if (!openPlayer(target.item, { phone: {
+          deadline: deadline || Date.now() + 12000,
+          canStart: canStart,
+          finish: function (status, message) { finish(result(status === "executed", message || phonePlaybackMessage(status))); }
+        } })) finish(result(false, "This title has no playable file."));
+      });
+    }
+    if (action.id === "playlist.create") {
+      if (!action.name) return result(false, "Give the playlist a name.");
+      if (playlists().some(function (list) { return list.name.toLowerCase() === action.name.toLowerCase(); })) {
+        return result(false, "A playlist with that name already exists.");
+      }
+      var list = playlistById(playlistCreate(action.name));
+      return list ? result(true, "Created " + list.name + " in this PLEXLA profile.") : result(false, "The playlist could not be verified.");
+    }
+    if (action.id !== "watchlist.change" && action.id !== "media.info") return result(false, "That PLEXLA action isn't available.");
+    var entry = detailTrail[detailTrail.length - 1];
+    var selected = current && current.item;
+    if (!selected && entry && !$("#detailOverlay").hidden) {
+      var details = await mdm(entry.key);
+      selected = details.status === "ok" ? details.item : null;
+    }
+    if (!selected) return result(false, "Open a movie's details or player first.");
+    if (!canStart()) return result(false, "The command expired.");
+    if (action.id === "watchlist.change") {
+      if (!["movie", "show"].includes(selected.type)) return result(false, "The watchlist accepts movie and series entries.");
+      if (inWatchlist(selected) !== action.add) toggleWatchlist(selected);
+      return inWatchlist(selected) === action.add ? result(true, selected.title + (action.add ? " is in your watchlist." : " was removed from your watchlist.")) :
+        result(false, "I couldn't verify that watchlist change.");
+    }
+    var field = action.field === "director" ? (selected.Director || []).map(function (person) { return person.tag || person.name; }).filter(Boolean).join(", ") :
+      action.field === "duration" ? (selected.duration ? fmtDur(selected.duration) : "") :
+      (selected.originallyAvailableAt || selected.year || "");
+    return field ? result(true, selected.title + " " + (action.field === "director" ? "was directed by " : action.field === "duration" ? "runs for " : "was released in ") + field + ".") :
+      result(false, "That information is unavailable in the Plex metadata.");
+  }
   function siniPlayFromCmd(cmd) {
     var deadline = Number(cmd.phone ? cmd.phone.deadline : cmd.phoneDeadline) || 0;
     function finish(status, message) {
@@ -6956,6 +7172,7 @@ function clearArtCache() {
     try { sessionStorage.removeItem("sevt.sini.cmd"); } catch (e) {}
     if (String(cmd.uid) !== SINI_UID() || (Date.now() - Number(cmd.at || 0)) > 120000) return;
     if (cmd.action === "play") siniPlayFromCmd(cmd);
+    if (cmd.action === "pimc" && typeof cmd.text === "string") siniPlexProcess(cmd.text, null);
   }
   var SINI_BUS = null;
   function siniBusInit() {
@@ -7083,6 +7300,13 @@ function clearArtCache() {
   function siniPlexProcess(text, done) {
     text = String(text || "").trim();
     if (!text) { if (done) done(); return; }
+    var actions = window.PlexlaPimc && window.PlexlaPimc.parseSequence(text);
+    if (actions) {
+      runPimcActions(actions, function () { return true; }).then(function (result) { siniPlexSay(result.message); })
+        .catch(function () { siniPlexSay("PLEXLA couldn't complete that action."); })
+        .finally(function () { if (done) done(); });
+      return;
+    }
     if (window.SevtPhoneVoice && window.SevtPhoneVoice.movieRequest(text)) {
       var deadline = Date.now() + window.SevtPhoneVoice.timeoutMs;
       phonePlexCommand(text, deadline, function () { return !document.hidden && Date.now() < deadline; })
@@ -7253,6 +7477,22 @@ function clearArtCache() {
   }
 
   async function phoneMoviePool(request, canStart) {
+    if (request.unsupported) throw new Error("That combination includes a filter PLEXLA can't verify by voice yet.");
+    function eligible(item) {
+      if (item.type !== "movie" || !item.ratingKey || (request.year && Number(item.year) !== request.year)) return false;
+      if (request.genre && !genresOf(item).some(function (genre) { return genre.toLowerCase() === request.genre; })) return false;
+      if (request.unwatched && isWatchedItem(applyState(item))) return false;
+      return !request.resolution || (item.Media || []).some(function (media) {
+        return String(media.videoResolution).toLowerCase() === request.resolution;
+      });
+    }
+    if (request.watchlist) {
+      var watched = await Promise.all(watchlistItems().filter(function (item) { return item.type === "movie"; }).map(function (item) {
+        return mdm(item.ratingKey);
+      }));
+      return watched.filter(function (entry) { return entry.status === "ok" && entry.item && eligible(entry.item); })
+        .map(function (entry) { return entry.item; });
+    }
     var libraries = state.libs;
     if (!libraries.length) {
       var sections = await pmde("/library/sections");
@@ -7262,41 +7502,72 @@ function clearArtCache() {
     var movieLibraries = libraries.filter(function (library) { return library.type === "movie"; });
     var available = await Promise.allSettled(movieLibraries.map(async function (library) {
       var url = "/library/sections/" + encodeURIComponent(library.key) + "/all?type=1" +
-        (request.year ? "&year=" + request.year : "");
+        (request.year ? "&year=" + request.year : "") +
+        (request.genre ? "&genre=" + encodeURIComponent(request.genre.replace(/(^| )\w/g, function (ch) { return ch.toUpperCase(); })) : "") +
+        (request.unwatched ? "&unwatched=1" : "") +
+        (request.resolution ? "&resolution=" + encodeURIComponent(request.resolution) : "");
       var first = await pmde(url + "&X-Plex-Container-Start=0&X-Plex-Container-Size=1");
-      if (first.status === "empty" || !canStart()) return [];
+      if (first.status === "empty" || !canStart()) return null;
       if (first.status !== "ok") throw new Error("I couldn't search your Plex library.");
       var container = first.data.MediaContainer || {};
+      if (request.play && Number.isInteger(container.totalSize)) {
+        return { url: url, count: container.totalSize };
+      }
+      if (request.play) throw new Error("Plex didn't return a full result count for random playback.");
       var total = Number(container.totalSize) || 0;
       var size = 24;
       var offset = Math.floor(Math.random() * Math.max(1, total - size + 1));
       var result = await pmde(url + "&X-Plex-Container-Start=" + offset + "&X-Plex-Container-Size=" + size);
-      if (result.status === "empty") return [];
+      if (result.status === "empty") return null;
       if (result.status !== "ok") throw new Error("I couldn't search your Plex library.");
-      return (result.data.MediaContainer || {}).Metadata || [];
+      return { items: (result.data.MediaContainer || {}).Metadata || [] };
     }));
     if (available.length && available.every(function (entry) { return entry.status === "rejected"; })) {
       throw new Error("I couldn't search your Plex libraries.");
     }
     var candidates = new Map();
-    available.forEach(function (entry) {
-      if (entry.status !== "fulfilled") return;
-      entry.value.forEach(function (item) {
-        if (item.type !== "movie" || !item.ratingKey || (request.year && Number(item.year) !== request.year)) return;
-        if (request.genre && !genresOf(item).some(function (genre) { return genre.toLowerCase() === request.genre; })) return;
+    function collect(items) {
+      items.filter(eligible).forEach(function (item) {
         var identity = siniNormTitle(item.title) + ":" + item.year;
         if (!candidates.has(identity)) candidates.set(identity, item);
       });
+    }
+    var ranges = [];
+    available.forEach(function (entry) {
+      if (entry.status !== "fulfilled" || !entry.value) return;
+      if (entry.value.items) collect(entry.value.items);
+      else if (entry.value.count > 0) ranges.push(entry.value);
     });
+    var total = ranges.reduce(function (sum, range) { return sum + range.count; }, 0);
+    if (total && canStart()) {
+      var offsets = new Set();
+      var limit = Math.min(total, 8);
+      // Sample unique slots from the combined server-reported result space.
+      for (var end = total - limit; end < total; end++) {
+        var slot = Math.floor(Math.random() * (end + 1));
+        offsets.add(offsets.has(slot) ? end : slot);
+      }
+      await Promise.all(Array.from(offsets, async function (slot) {
+        for (var range of ranges) {
+          if (slot < range.count) {
+            var page = await pmde(range.url + "&X-Plex-Container-Start=" + slot + "&X-Plex-Container-Size=1");
+            if (page.status === "ok") collect((page.data.MediaContainer || {}).Metadata || []);
+            return;
+          }
+          slot -= range.count;
+        }
+      }));
+    }
     return Array.from(candidates.values());
   }
 
   async function phonePlexCommand(command, deadline, canStart, payload, row, deviceId) {
     var voice = window.SevtPhoneVoice;
+    var actions = window.PlexlaPimc && window.PlexlaPimc.parseSequence(command);
     var control = voice.playbackControl(command);
     var request = voice.movieRequest(command);
     var title = siniIsPlayIntent(command) && /^(?:please\s+)?(?:can you\s+)?(?:play|watch|put on|start)\s+/i.test(command);
-    if (!control && !request && !title && voice.launcherCommand(command)) {
+    if (!actions && !control && !request && !title && voice.launcherCommand(command)) {
       return voice.forward("launcher", SINI_UID(), deviceId, payload, row, deadline, function () {
         if (current) closePlayer();
         location.assign("../");
@@ -7313,6 +7584,11 @@ function clearArtCache() {
       return { status: status, message: text };
     }
     if (!canStart()) return report("expired");
+    if (actions) {
+      var applied = await runPimcActions(actions, canStart, deadline);
+      siniPlexSay(applied.message);
+      return report(applied.ok ? "executed" : "execution-error", applied.message);
+    }
     if (control) {
       var result = await siniApplyControl({ op: control });
       siniPlexSay(result.message);

@@ -175,16 +175,20 @@
     var spokenYear = value.match(/\btwo thousand(?:[ -]+and)?[ -]+(one|two|three|four|five|six|seven|eight|nine|ten)\b/);
     var when = year ? Number(year[0]) : spokenYear ?
       2001 + ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(spokenYear[1]) : null;
+    var genre = value.match(/\b(action|adventure|animation|comedy|documentary|drama|family|fantasy|horror|romance|science fiction|thriller|western)\b/);
+    var playback = { play: true, year: when, genre: genre ? genre[1] : "",
+      unwatched: /\bunwatched\b/.test(value), resolution: /\b4k\b/.test(value) ? "4k" : "",
+      watchlist: /\bwatchlist\b/.test(value),
+      unsupported: /\b(?:dolby|atmos|hdr|sdr|between|after|before|above|under|except)\b/.test(value) };
     if (/\b(?:play|start|put on|choose|pick)\b/.test(value) && (
         /\b(?:random|any|surprise me)\b/.test(value) &&
         /\b(?:movies?|films?|something)\b/.test(value) ||
         when && /\b(?:play|start|put on)\s+(?:me\s+)?(?:a|one)\s+(?:movie|film)\b/.test(value))) {
-      return { play: true, year: when };
+      return playback;
     }
-    if (/\bsurprise me\b|\bplay (?:anything|whatever)\b/.test(value)) return { play: true, year: when };
+    if (/\bsurprise me\b|\bplay (?:anything|whatever)\b|\bplay (?:something else|another movie)\b/.test(value)) return playback;
     if (/\b(should i watch|should watch|do you think.+watch|what (?:movie|film|kind of movies))\b/.test(value) ||
         /\b(recommend|suggest|recommendations?)\b/.test(value) && /\b(movies?|films?|watch|plexla)\b/.test(value)) {
-      var genre = value.match(/\b(action|adventure|animation|comedy|documentary|drama|family|fantasy|horror|romance|science fiction|thriller|western)\b/);
       return { play: false, year: when, genre: genre ? genre[1] : "" };
     }
     return null;

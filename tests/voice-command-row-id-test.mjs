@@ -37,6 +37,7 @@ test("the Android command ID correlates acknowledgements while the row ID addres
     ivsaRecordExecution() {},
     siniParseIntent: () => ({ isMedia: false }),
     siniPendingGet: () => null,
+    pimcLauncherIntent: () => false,
     uvrsAck: (id, status) => acknowledgements.push([id, status]),
     siniDockAppend() {},
     respond: (command, _message, done) => {
@@ -89,6 +90,7 @@ test("a failed phone movie lookup is shown as failure and never marked executed"
     ivsaRecordExecution() {},
     siniParseIntent: () => ({ isMedia: true }),
     siniPendingGet: () => null,
+    pimcLauncherIntent: () => false,
     siniDockAppend() {},
     vcmdLog() {},
     uvrsRefreshSettings() {},
