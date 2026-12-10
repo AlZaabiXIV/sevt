@@ -1078,7 +1078,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/assistant-config.js?v=1"></script>
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
-<script src="../src/phone-voice.js?v=2"></script>
+<script src="../src/phone-voice.js?v=3"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -7476,10 +7476,17 @@ function clearArtCache() {
     });
   }
 
+  function phoneMovieYear(item) {
+    var year = Number(item.year);
+    if (Number.isInteger(year) && year >= 1800 && year <= 2200) return year;
+    var date = String(item.originallyAvailableAt || "").match(/^(\d{4})-\d{2}-\d{2}$/);
+    return date ? Number(date[1]) : null;
+  }
+
   async function phoneMoviePool(request, canStart) {
     if (request.unsupported) throw new Error("That combination includes a filter PLEXLA can't verify by voice yet.");
     function eligible(item) {
-      if (item.type !== "movie" || !item.ratingKey || (request.year && Number(item.year) !== request.year)) return false;
+      if (item.type !== "movie" || !item.ratingKey || (request.year && phoneMovieYear(item) !== request.year)) return false;
       if (request.genre && !genresOf(item).some(function (genre) { return genre.toLowerCase() === request.genre; })) return false;
       if (request.unwatched && isWatchedItem(applyState(item))) return false;
       return !request.resolution || (item.Media || []).some(function (media) {
@@ -7506,14 +7513,20 @@ function clearArtCache() {
         (request.genre ? "&genre=" + encodeURIComponent(request.genre.replace(/(^| )\w/g, function (ch) { return ch.toUpperCase(); })) : "") +
         (request.unwatched ? "&unwatched=1" : "") +
         (request.resolution ? "&resolution=" + encodeURIComponent(request.resolution) : "");
-      var first = await pmde(url + "&X-Plex-Container-Start=0&X-Plex-Container-Size=1");
+      var firstPageSize = request.play && request.year ? 16 : 1;
+      var first = await pmde(url + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + firstPageSize);
       if (first.status === "empty" || !canStart()) return null;
       if (first.status !== "ok") throw new Error("I couldn't search your Plex library.");
       var container = first.data.MediaContainer || {};
-      if (request.play && Number.isInteger(container.totalSize)) {
-        return { url: url, count: container.totalSize };
+      if (request.play) {
+        var firstItems = container.Metadata || [];
+        var count = Number(container.totalSize);
+        if (Number.isInteger(count) && count >= firstItems.length && count > 0) {
+          return { url: url, count: count, firstItems: firstItems };
+        }
+        // Some Plex responses omit the total even when they return playable matches.
+        return { items: firstItems };
       }
-      if (request.play) throw new Error("Plex didn't return a full result count for random playback.");
       var total = Number(container.totalSize) || 0;
       var size = 24;
       var offset = Math.floor(Math.random() * Math.max(1, total - size + 1));
@@ -7528,7 +7541,7 @@ function clearArtCache() {
     var candidates = new Map();
     function collect(items) {
       items.filter(eligible).forEach(function (item) {
-        var identity = siniNormTitle(item.title) + ":" + item.year;
+        var identity = siniNormTitle(item.title) + ":" + phoneMovieYear(item);
         if (!candidates.has(identity)) candidates.set(identity, item);
       });
     }
@@ -7550,6 +7563,10 @@ function clearArtCache() {
       await Promise.all(Array.from(offsets, async function (slot) {
         for (var range of ranges) {
           if (slot < range.count) {
+            if (slot < range.firstItems.length) {
+              collect([range.firstItems[slot]]);
+              return;
+            }
             var page = await pmde(range.url + "&X-Plex-Container-Start=" + slot + "&X-Plex-Container-Size=1");
             if (page.status === "ok") collect((page.data.MediaContainer || {}).Metadata || []);
             return;
@@ -7558,6 +7575,7 @@ function clearArtCache() {
         }
       }));
     }
+    if (!candidates.size) ranges.forEach(function (range) { collect(range.firstItems); });
     return Array.from(candidates.values());
   }
 
@@ -7601,6 +7619,11 @@ function clearArtCache() {
         }, { deadline: deadline, canStart: canStart });
       });
     }
+    if (request && request.needsYear) {
+      var question = "Which release year? Try saying ‘Play a random movie from 2023.’";
+      siniPlexSay(question);
+      return report("needs-selection", question);
+    }
     if (!BRIDGE) return report("target-not-ready", "Connect PLEXLA to your Plex library first.");
     if (!request) {
       return new Promise(function (finish) {
@@ -7620,12 +7643,19 @@ function clearArtCache() {
       movies = [pick];
     } else {
       try { movies = await phoneMoviePool(request, canStart); }
-      catch (error) { return report("execution-error", error.message); }
+      catch (error) {
+        if (!canStart()) return report("expired");
+        siniPlexSay(error.message);
+        return report("execution-error", error.message);
+      }
     }
     if (!canStart()) return report("expired");
-    if (!movies.length) return report("not-found", request.year ?
-      "I couldn't find a matching movie from " + request.year + " in your Plex library." :
-      "I couldn't find a matching movie in your Plex library.");
+    if (!movies.length) {
+      var noMatch = request.year ? "I couldn't find a movie from " + request.year + " in your Plex library." :
+        "I couldn't find a matching movie in your Plex library.";
+      siniPlexSay(noMatch);
+      return report("not-found", noMatch);
+    }
     if (!request.play) {
       var unwatched = movies.filter(function (movie) { return !isWatchedItem(movie); });
       var picks = (unwatched.length ? unwatched : movies).slice().sort(function (a, b) {
@@ -7653,6 +7683,10 @@ function clearArtCache() {
         lastResult = { status: "execution-error", message: "I couldn't load " + movie.title + "." };
         continue;
       }
+      if (request.year && phoneMovieYear(metadata.item) !== request.year) {
+        lastResult = { status: "not-found", message: "I couldn't verify " + movie.title + " was released in " + request.year + "." };
+        continue;
+      }
       const attemptDeadline = i + 1 < attempts ? Math.min(deadline, Date.now() + 3500) : deadline;
       lastResult = await new Promise(function (finish) {
         if (!openPlayer(metadata.item, { phone: {
@@ -7662,14 +7696,19 @@ function clearArtCache() {
         } })) finish({ status: "execution-error", message: "No playable file was found for " + movie.title + "." });
       });
       if (lastResult.status === "executed") {
-        var reply = "I picked " + movie.title + (movie.year ? " (" + movie.year + ")" : "") + ".";
+        var pickedYear = phoneMovieYear(metadata.item) || phoneMovieYear(movie);
+        var reply = "I picked " + movie.title + (pickedYear ? " (" + pickedYear + ")" : "") + ".";
         siniPlexSay(reply);
         return report("executed", reply);
       }
       if (lastResult.status !== "expired" && lastResult.status !== "execution-error") break;
     }
     if (!canStart() || !lastResult) return report("expired");
-    return report(lastResult.status, lastResult.message);
+    var failure = lastResult.message || (request.year
+      ? "I found movies from " + request.year + ", but couldn't start playback."
+      : phonePlaybackMessage(lastResult.status));
+    siniPlexSay(failure);
+    return report(lastResult.status, failure);
   }
 
   function startPhonePlaybackReceiver() {

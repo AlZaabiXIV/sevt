@@ -235,7 +235,7 @@ test("a casual year request picks a matching movie and recommendations only repl
       assert.ok(url.includes("year=2006"));
       return { status: "ok", data: { MediaContainer: { Metadata: [wrong, existing], totalSize: 2 } } };
     },
-    mdm: async (id) => ({ status: "ok", item: { ratingKey: id } }),
+    mdm: async (id) => ({ status: "ok", item: { ratingKey: id, year: 2006 } }),
     openPlayer(item, opts) { effects.push(item.ratingKey); opts.phone.finish("executed"); return true; },
     siniPlexLog() {}, showToast() {}, siniPlexSay() {},
   };
@@ -263,7 +263,7 @@ test("random playback can try another matching movie after a failed stream", asy
     siniIsPlayIntent: () => true,
     siniNormTitle: (title) => title.toLowerCase(),
     pmde: async () => ({ status: "ok", data: { MediaContainer: { Metadata: items, totalSize: 2 } } }),
-    mdm: async (id) => ({ status: "ok", item: { ratingKey: id } }),
+    mdm: async (id) => ({ status: "ok", item: { ratingKey: id, year: 2006 } }),
     openPlayer(item, opts) {
       effects.push(item.ratingKey);
       opts.phone.finish(item.ratingKey === "1" ? "execution-error" : "executed");
@@ -276,4 +276,74 @@ test("random playback can try another matching movie after a failed stream", asy
   assert.equal(result.status, "executed");
   assert.match(result.message, /Good stream \(2006\)/);
   assert.deepEqual(effects, ["1", "2"]);
+});
+
+test("short spoken and typed year requests preserve the exact release year", () => {
+  const context = { window: {} };
+  runInNewContext(receiver, context);
+  const parse = context.window.SevtPhoneVoice.movieRequest;
+  assert.equal(parse("Play a random movie from 2023").year, 2023);
+  assert.equal(parse("Play a random movie from twenty twenty-three").year, 2023);
+  assert.equal(parse("Play a movie from twenty twenty four.").year, 2024);
+  assert.equal(parse("Play a movie released in two thousand and twenty-four please").year, 2024);
+  assert.equal(parse("Play a random movie from nineteen ninety-nine").year, 1999);
+  assert.equal(parse("Play a random movie from twenty twenty for").needsYear, true);
+  assert.equal(parse("Play a random movie from").needsYear, true);
+  assert.equal(parse("Play a random movie from my watchlist").needsYear, false);
+  assert.equal(parse("Play 2012"), null);
+});
+
+test("a year request can use a filtered page without a count and rechecks the actual movie before playback", async () => {
+  const candidates = [
+    { ratingKey: "drift", title: "Stale metadata", type: "movie", year: 2024 },
+    { ratingKey: "other", title: "Wrong year", type: "movie", year: 2010 },
+    { ratingKey: "match", title: "Exact release", type: "movie", originallyAvailableAt: "2024-06-03" }
+  ];
+  const queries = [];
+  const reads = [];
+  const played = [];
+  const replies = [];
+  let returned = candidates;
+  const context = {
+    window: {},
+    state: { libs: [{ key: "authorized", type: "movie" }] },
+    BRIDGE: "configured",
+    SINI_LAST_ITEM: null,
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    siniIsPlayIntent: () => true,
+    siniPlayIntent: () => assert.fail("A constrained request reached title fallback"),
+    siniNormTitle: title => title.toLowerCase(),
+    pmde: async (url) => {
+      queries.push(url);
+      return { status: "ok", data: { MediaContainer: { Metadata: returned } } };
+    },
+    mdm: async (id) => {
+      reads.push(id);
+      return { status: "ok", item: id === "match" ? candidates[2] : { ratingKey: id, year: 2010 } };
+    },
+    openPlayer(item, opts) {
+      played.push(item.ratingKey);
+      opts.phone.finish("executed");
+      return true;
+    },
+    siniPlexLog() {}, showToast() {}, siniPlexSay: message => replies.push(message),
+  };
+  runInNewContext(receiver + plexlaAdapter, context);
+  const send = text => context.phonePlexCommand(text, Date.now() + 12000, () => true);
+  const result = await send("Play a movie from twenty twenty four");
+  assert.equal(result.status, "executed");
+  assert.match(result.message, /Exact release \(2024\)/);
+  assert.ok(queries.every(query => query.includes("year=2024")));
+  assert.deepEqual(reads, ["drift", "match"]);
+  assert.deepEqual(played, ["match"]);
+
+  returned = [candidates[1]];
+  const noMatch = await send("Play a random movie from 2023");
+  assert.equal(noMatch.status, "not-found");
+  assert.match(replies.at(-1), /couldn't find a movie from 2023/);
+  assert.ok(queries.at(-1).includes("year=2023"));
+  assert.equal((await send("Play a random movie from twenty twenty for")).status, "needs-selection");
+  assert.match(replies.at(-1), /Which release year/);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(played, ["match"]);
 });

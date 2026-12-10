@@ -167,29 +167,47 @@
     poll();
   }
 
+  var yearUnits = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+  var yearTens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
+  function movieReleaseYear(value) {
+    var digits = value.match(/\b(?:19\d{2}|20\d{2})\b/);
+    if (digits) return Number(digits[0]);
+    var pair = "(?:" + yearTens.slice(2).join("|") + ")(?: (?:"
+      + yearUnits.slice(1, 10).join("|") + "))?";
+    var suffix = "(?:" + pair + "|" + yearUnits.join("|") + ")";
+    var spoken = value.match(new RegExp("\\b(two thousand|twenty|nineteen) (?:(?:and|oh) )?(" + suffix +
+      ")(?=$|[.!?,]| (?:please|and|with|from|on)\\b)"));
+    if (!spoken) return /\btwo thousand(?:[.!?]*$|\s+please[.!?]*$)/.test(value) ? 2000 : null;
+    var words = spoken[2].split(" ");
+    var first = yearUnits.indexOf(words[0]);
+    var base = spoken[1] === "nineteen" ? 1900 : 2000;
+    return base + (first >= 0 ? first : yearTens.indexOf(words[0]) * 10 + (words[1] ? yearUnits.indexOf(words[1]) : 0));
+  }
+
   function movieRequest(text) {
-    var value = String(text || "").toLowerCase();
+    var value = String(text || "").toLowerCase().replace(/[-–—]/g, " ").replace(/\s+/g, " ").trim();
     var choice = value.trim().match(/^(?:please\s+)?play\s+(?:the\s+)?(first|second|third)(?:\s+(?:one|movie|film))?[.!?]*$/);
     if (choice) return { play: true, choice: ["first", "second", "third"].indexOf(choice[1]) };
-    var year = value.match(/\b(?:19\d{2}|20\d{2})\b/);
-    var spokenYear = value.match(/\btwo thousand(?:[ -]+and)?[ -]+(one|two|three|four|five|six|seven|eight|nine|ten)\b/);
-    var when = year ? Number(year[0]) : spokenYear ?
-      2001 + ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(spokenYear[1]) : null;
+    var when = movieReleaseYear(value);
+    var releasePhrase = value.match(/\b(?:movies?|films?|something)\s+(?:(?:that (?:was|were) )?released(?:\s+(?:in|during))?(?:\s+|$)|from(?:\s+|$)|in\s+(?=(?:the year|\d|twenty|nineteen|two thousand))|(?=\d{2,3}[.!?]*$))(.*)$/);
+    var needsYear = !when && !!releasePhrase &&
+      !/^(?:(?:my|your|the)\s+)?(?:watchlist|library|plex(?:la)?)\b/.test(releasePhrase[1]);
     var genre = value.match(/\b(action|adventure|animation|comedy|documentary|drama|family|fantasy|horror|romance|science fiction|thriller|western)\b/);
-    var playback = { play: true, year: when, genre: genre ? genre[1] : "",
+    var playback = { play: true, year: when, needsYear: needsYear, genre: genre ? genre[1] : "",
       unwatched: /\bunwatched\b/.test(value), resolution: /\b4k\b/.test(value) ? "4k" : "",
       watchlist: /\bwatchlist\b/.test(value),
       unsupported: /\b(?:dolby|atmos|hdr|sdr|between|after|before|above|under|except)\b/.test(value) };
     if (/\b(?:play|start|put on|choose|pick)\b/.test(value) && (
         /\b(?:random|any|surprise me)\b/.test(value) &&
         /\b(?:movies?|films?|something)\b/.test(value) ||
-        when && /\b(?:play|start|put on)\s+(?:me\s+)?(?:a|one)\s+(?:movie|film)\b/.test(value))) {
+        (when || needsYear) && /\b(?:play|start|put on)\s+(?:me\s+)?(?:a|one)\s+(?:movie|film)\b/.test(value))) {
       return playback;
     }
     if (/\bsurprise me\b|\bplay (?:anything|whatever)\b|\bplay (?:something else|another movie)\b/.test(value)) return playback;
     if (/\b(should i watch|should watch|do you think.+watch|what (?:movie|film|kind of movies))\b/.test(value) ||
         /\b(recommend|suggest|recommendations?)\b/.test(value) && /\b(movies?|films?|watch|plexla)\b/.test(value)) {
-      return { play: false, year: when, genre: genre ? genre[1] : "" };
+      return { play: false, year: when, needsYear: needsYear, genre: genre ? genre[1] : "" };
     }
     return null;
   }
