@@ -3226,12 +3226,11 @@ function clearArtCache() {
     var ac = (media.audioCodec || "").toLowerCase();
     return c === "mp4" && vc === "h264" && (ac === "aac" || ac === "mp3");
   }
-  function buildTranscodeUrl(it, sessionOverride, mediaIndex) {
+  function buildTranscodeQuery(it, sessionId, mediaIndex) {
     var prof = "append-transcode-target-codec%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%29%2Bappend-transcode-target-audio-codec%28type%3DaudioProfile%26context%3Dstreaming%26protocol%3Dhls%29";
     var itemPath = it.ratingKey ? "/library/metadata/" + encodeURIComponent(it.ratingKey) : it.key;
-    var session = encodeURIComponent(sessionOverride || uuid());
-    return BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" +
-      "?hasMDE=1&path=" + encodeURIComponent(itemPath) +
+    var session = encodeURIComponent(sessionId);
+    return "?hasMDE=1&path=" + encodeURIComponent(itemPath) +
       "&mediaIndex=" + (mediaIndex || 0) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&directStreamAudio=1" +
       "&subtitleSize=100&audioBoost=100&location=lan" +
       "&session=" + session +
@@ -3398,9 +3397,8 @@ function clearArtCache() {
     try { $("#player").classList.remove("has-error"); } catch (e) {}
   }
 
-  // Starts or restarts the stream for the current session. A retry is a new
-  // attempt with a new session id, never a reuse of the failed one.
-  function beginPlayback(playback) {
+  // Start each attempt with a signed-in Plex media decision before loading HLS.
+  async function beginPlayback(playback) {
     if (current !== playback || playback.sessionId) return;
     if (current.phone && !current.phone.canStart()) {
       current.phone.finish("expired");
@@ -3419,7 +3417,29 @@ function clearArtCache() {
       if (playback.phone) playback.phone.finish("execution-error");
       return;
     }
-    var offsetNow = current.attempts === 1 ? current.offset : 0;
+    var attempt = playback.attempts;
+    // A server that kept an old slot can accept one restart of that same
+    // edition after refusing the fresh session.
+    var retained = attempt === 2 && playback.retryRetainedSession;
+    var sessionId = playback.sessionId = retained ? playback.replaySessionId : uuid();
+    var query = buildTranscodeQuery(it, sessionId, playback.mediaIndex);
+    // Plex associates the decision and the manifest with the same session
+    // and client parameters. Complete the decision before requesting HLS.
+    var decision = playback.preparation = Promise.resolve().then(function () {
+      return pmde("/video/:/transcode/universal/decision" + query, "GET", 3500);
+    }).catch(function () { return { status: "network" }; });
+    var decisionResult = await decision;
+    if (current !== playback || playback.preparation !== decision) return;
+    playback.preparation = null;
+    if (playback.phone && !playback.phone.canStart()) {
+      playback.phone.finish("expired");
+      closePlayer();
+      return;
+    }
+    if (decisionResult.status !== "ok" && decisionResult.status !== "empty" && decisionResult.status !== "invalid") {
+      console.warn("[PLEXLA] Transcode preparation returned " + decisionResult.status);
+    }
+    var offsetNow = attempt === 1 ? playback.offset : 0;
     var hls = new H({
       startPosition: offsetNow,
       capLevelToPlayerSize: true,
@@ -3434,12 +3454,6 @@ function clearArtCache() {
       }
     });
     v._hls = hls;
-    var attempt = playback.attempts;
-    // If the server refused a fresh session, allow one same-edition restart
-    // for Plex servers that retain an old transcode slot despite a stop.
-    var resumeSession = playback.attempts === 2 && playback.retryRetainedSession;
-    var sessionId = playback.sessionId = resumeSession ? playback.replaySessionId : uuid();
-
     function stale() { return current !== playback || v._hls !== hls; }
     hls.on(H.Events.MANIFEST_PARSED, function () {
       if (stale()) return;
@@ -3466,8 +3480,7 @@ function clearArtCache() {
         current.mediaRecovered = attempt;
         try { hls.recoverMediaError(); return; } catch (e) {}
       }
-      // A refused or dropped transcode is retried at most twice, each on a
-      // fresh session; after that the owner gets a real message and Retry.
+      // Retry twice at most before showing the playback error and Retry.
       playback.retryRetainedSession = attempt === 1 && data.type === H.ErrorTypes.NETWORK_ERROR &&
         (code === 400 || code === 409 || code === 503) && !!playback.replaySessionId;
       teardownPlaybackAttempt(playback);
@@ -3486,7 +3499,7 @@ function clearArtCache() {
       showPlayerError(reason + " Retry starts a new playback session.");
       if (playback.phone) playback.phone.finish("execution-error", reason);
     });
-    hls.loadSource(buildTranscodeUrl(it, sessionId, playback.mediaIndex));
+    hls.loadSource(BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" + query);
     if (!stale()) hls.attachMedia(v);
   }
 
@@ -3528,6 +3541,8 @@ function clearArtCache() {
     playback.retryTimer = null;
     var sessionId = playback.sessionId;
     playback.sessionId = null;
+    var preparation = playback.preparation;
+    playback.preparation = null;
     if (!sessionId) return;
 
     var video = $("#video");
@@ -3537,7 +3552,9 @@ function clearArtCache() {
     try { video.pause(); } catch (e) {}
     video.removeAttribute("src");
     try { video.load(); } catch (e) {}
-    pendingRelease = releaseTranscode(sessionId);
+    pendingRelease = preparation
+      ? preparation.then(function () { return releaseTranscode(sessionId); })
+      : releaseTranscode(sessionId);
   }
 
   function closePlayer() {

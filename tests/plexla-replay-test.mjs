@@ -4,11 +4,14 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const page = readFileSync(new URL('../website/apps/plexla.html', import.meta.url), 'utf8');
+const transcode = page.slice(page.indexOf('  function buildTranscodeQuery('), page.indexOf('  function addSubtitleTracks('));
 const player = page.slice(page.indexOf('  // ---- Player ----'), page.indexOf('  function onGenuineTick()'));
 
-function createPlayer() {
+function createPlayer({ waitForDecision = false } = {}) {
   const streams = [];
   const requests = [];
+  const decisions = [];
+  const pendingDecisions = [];
   const events = [];
   const scheduled = new Set();
   const video = {
@@ -24,7 +27,13 @@ function createPlayer() {
     static ErrorTypes = { MEDIA_ERROR: 'media', NETWORK_ERROR: 'network' };
     static isSupported() { return true; }
     callbacks = {};
-    loadSource(session) { this.session = session; streams.push(this); events.push('start ' + session); }
+    loadSource(url) {
+      this.query = new URL(url).search;
+      this.session = new URL(url).searchParams.get('session');
+      assert.equal(this.query, decisions.at(-1));
+      streams.push(this);
+      events.push('start ' + this.session);
+    }
     attachMedia() {}
     on(event, callback) { this.callbacks[event] = callback; }
     destroy() { events.push('destroy ' + this.session); }
@@ -40,9 +49,15 @@ function createPlayer() {
     },
     clientId: () => 'browser',
     uuid: () => 'session-' + ++serial,
-    buildTranscodeUrl: (_item, session) => session,
+    BRIDGE: 'https://plex.test',
     pmde(path) {
-      const session = new URL(path, 'http://local').searchParams.get('session');
+      const url = new URL(path, 'https://plex.test');
+      if (url.pathname.endsWith('/decision')) {
+        decisions.push(url.search);
+        if (waitForDecision) return new Promise(resolve => pendingDecisions.push(() => resolve({ status: 'ok' })));
+        return Promise.resolve({ status: 'ok' });
+      }
+      const session = url.searchParams.get('session');
       events.push('stop ' + session);
       return new Promise(resolve => requests.push(() => resolve({ status: 'empty' })));
     },
@@ -53,9 +68,9 @@ function createPlayer() {
     setTimeout: callback => { scheduled.add(callback); return callback; },
     clearTimeout: callback => scheduled.delete(callback)
   });
-  vm.runInContext(player, context);
+  vm.runInContext(transcode + player, context);
   const movie = { ratingKey: '7', title: 'Seventh Son', Media: [{ Part: [{ key: '/part' }] }] };
-  return { context, movie, streams, requests, events, scheduled };
+  return { context, movie, streams, requests, events, scheduled, pendingDecisions };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -73,7 +88,7 @@ test('closing and immediately replaying the same title waits for stop and starts
   await flush();
   streams[0].manifest();
   streams[1].manifest();
-  assert.deepEqual(events.slice(5), ['start session-2', 'play']);
+  assert.deepEqual(events.slice(5), ['start session-3', 'play']);
 });
 
 test('retry tears down the failed attempt and closing while waiting prevents a late start', async () => {
@@ -87,7 +102,7 @@ test('retry tears down the failed attempt and closing while waiting prevents a l
   assert.equal(streams.length, 1);
   requests[0]();
   await flush();
-  assert.equal(streams[1].session, 'session-2');
+  assert.equal(streams[1].session, 'session-3');
 
   context.retryPlayback();
   context.closePlayer();
@@ -97,7 +112,7 @@ test('retry tears down the failed attempt and closing while waiting prevents a l
   requests[1]();
   await flush();
   assert.equal(streams.length, 3);
-  assert.equal(streams[2].session, 'session-3');
+  assert.equal(streams[2].session, 'session-5');
 });
 
 
@@ -110,10 +125,33 @@ test('a rejected fresh start can reuse the last playable session for the same ed
   context.openPlayer(movie);
   requests[0]();
   await flush();
-  assert.equal(streams[1].session, 'session-2');
+  assert.equal(streams[1].session, 'session-3');
   streams[1].fail();
   for (const callback of [...scheduled]) { scheduled.delete(callback); callback(); }
   requests[1]();
   await flush();
   assert.equal(streams[2].session, 'session-1');
+});
+
+
+test('stopping during media preparation prevents a late manifest and releases the attempted session', async () => {
+  const { context, movie, streams, requests, pendingDecisions, events } = createPlayer({ waitForDecision: true });
+  context.openPlayer(movie);
+  await flush();
+  assert.equal(pendingDecisions.length, 1);
+  assert.equal(streams.length, 0);
+  context.closePlayer();
+  context.openPlayer(movie);
+  await flush();
+  assert.equal(pendingDecisions.length, 1);
+  pendingDecisions[0]();
+  await flush();
+  assert.deepEqual(events, ['stopped', 'stop session-1']);
+  requests[0]();
+  await flush();
+  assert.equal(pendingDecisions.length, 2);
+  assert.equal(streams.length, 0);
+  pendingDecisions[1]();
+  await flush();
+  assert.equal(streams[0].session, 'session-3');
 });

@@ -25,6 +25,7 @@ const SLOTS = 1;
 let active = [];               // [{session,key,at}]
 let honourStop = true;         // when false, stop requests are ignored (a real server limitation)
 const events = [];
+const decisions = new Map();
 function slotFor(session, key) {
   // Plex semantics modelled here: restarting the SAME session identifier is an
   // update of that session; a NEW identifier is a second client and needs a
@@ -68,7 +69,15 @@ const server = http.createServer((req, res) => {
     if (honourStop) active = active.filter((x) => x.session !== sid);
     return json({ ok: true });
   }
+  if (p.endsWith('/transcode/universal/decision')) {
+    decisions.set(u.searchParams.get('session'), u.search);
+    return json({ MediaContainer: {} });
+  }
   if (p.includes('/transcode/universal/start.m3u8')) {
+    if (decisions.get(u.searchParams.get('session')) !== u.search) {
+      res.statusCode = 400;
+      return res.end('session lacking decision');
+    }
     const key = String(u.searchParams.get('path') || '');
     const sid = String(u.searchParams.get('session') || '');
     const r = slotFor(sid, key);
