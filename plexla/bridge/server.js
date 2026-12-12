@@ -18,6 +18,7 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { isIP } = require("net");
 const { URL } = require("url");
 const TM = require("./trailer-match");
 const normTitle = TM.normTitle, titleMatch = TM.titleMatch, guidOf = TM.guidOf, firstPlexTrailer = TM.firstPlexTrailer, pickTmdbVideo = TM.pickTmdbVideo;
@@ -78,6 +79,8 @@ function resolveMediaAccess() {
 const MEDIA_LIST = resolveMediaAccess();
 const MEDIA_ALL = MEDIA_LIST.length === 1 && MEDIA_LIST[0].toLowerCase() === "all";
 const MANAGEMENT_KEY = String(pick("PLEXLA_MANAGEMENT_KEY", "managementKey", "") || "");
+const ACTIVITY_NETWORK = String(pick("ACTIVITY_NETWORK", "activityNetwork", "false")) === "true";
+const TRUST_ACTIVITY_CLOUDFLARE = String(pick("ACTIVITY_TRUST_CLOUDFLARE", "activityTrustCloudflare", "false")) === "true";
 const PUBLIC_HOSTNAME = String(pick("PUBLIC_HOSTNAME", "publicHostname", "") || "");
 
 function readToken() {
@@ -251,13 +254,98 @@ async function releaseStaleTranscode(pathOnly, query) {
   }
 }
 
-function proxy(req, res, plexPath, origin) {
+// These counters cover authenticated Plex proxy response/request bodies only.
+const activityNetwork = new Map();
+let activityCapture = { until: 0, active: false, pending: null };
+
+async function activityRpc(name, token) {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: SUPABASE_ANON, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: "{}",
+    signal: AbortSignal.timeout(3500)
+  });
+  return response.ok ? response.json() : null;
+}
+
+function activityCollecting(token) {
+  if (!ACTIVITY_NETWORK) return Promise.resolve(false);
+  if (activityCapture.until > Date.now()) return Promise.resolve(activityCapture.active);
+  if (!activityCapture.pending) {
+    activityCapture.pending = activityRpc("sevt_activity_capture_enabled", token)
+      .then(function (enabled) { return enabled === true; }).catch(function () { return false; })
+      .then(function (enabled) {
+        activityCapture = { until: Date.now() + 10000, active: enabled, pending: null };
+        if (!enabled) activityNetwork.clear();
+        return enabled;
+      });
+  }
+  return activityCapture.pending;
+}
+
+function activityClientIp(req) {
+  const peer = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+  const local = peer === "::1" || peer === "127.0.0.1";
+  if (!isIP(peer)) return null;
+  if (!local) return peer;
+  const cloudflare = req.headers["cf-connecting-ip"];
+  return TRUST_ACTIVITY_CLOUDFLARE && typeof cloudflare === "string" && isIP(cloudflare) ? cloudflare : null;
+}
+
+function activityNetworkBody(req, auth, received, sent) {
+  activityCollecting(auth.token).then(function (enabled) {
+    if (!enabled) return;
+    const now = Date.now();
+    const minute = Math.floor(now / 60000);
+    const id = auth.user.id;
+    const entry = activityNetwork.get(id) || { bins: new Map() };
+    const bin = entry.bins.get(minute) || { sent: 0, received: 0 };
+    bin.sent += sent;
+    bin.received += received;
+    entry.bins.set(minute, bin);
+    entry.ip = activityClientIp(req);
+    entry.seen_at = now;
+    activityNetwork.delete(id);
+    activityNetwork.set(id, entry);
+    for (const at of entry.bins.keys()) if (at <= minute - 60) entry.bins.delete(at);
+    if (activityNetwork.size > 256) activityNetwork.delete(activityNetwork.keys().next().value);
+  });
+}
+
+async function activityNetworkReply(req, res, origin, token) {
+  const permissions = await activityRpc("sevt_activity_access_status", token).catch(function () { return null; });
+  if (!permissions || !permissions.viewer) return json(res, 403, { error: "dashboard access required" }, origin);
+  if (!permissions.capture || !ACTIVITY_NETWORK) {
+    if (!permissions.capture) activityNetwork.clear();
+    return json(res, 200, { enabled: false, rows: [] }, origin);
+  }
+  const minute = Math.floor(Date.now() / 60000);
+  const rows = [];
+  for (const [userId, entry] of activityNetwork) {
+    const totals = { user_id: userId, ip: entry.ip, seen_at: new Date(entry.seen_at).toISOString(), sent: 0, received: 0 };
+    for (const [at, bin] of entry.bins) {
+      if (at <= minute - 60) continue;
+      totals.sent += bin.sent;
+      totals.received += bin.received;
+    }
+    if (totals.sent || totals.received) rows.push(totals);
+  }
+  return json(res, 200, { enabled: true, rows: rows }, origin);
+}
+
+function proxy(req, res, plexPath, origin, activityAuth) {
   var target;
   try { target = new URL(plexPath, PLEX_URL + "/"); } catch (e) { return json(res, 400, { error: "invalid request path" }, origin); }
   var lib = target.protocol === "https:" ? https : http;
   var headers = { host: target.host, "X-Plex-Token": PLEX_TOKEN, accept: req.headers.accept || "application/json" };
   FORWARD_HEADERS.forEach(function (h) { if (req.headers[h]) headers[h] = req.headers[h]; });
+  var sent = 0, received = 0;
+  if (activityAuth && ACTIVITY_NETWORK) {
+    req.on("data", function (chunk) { received += chunk.length; });
+    res.once("finish", function () { activityNetworkBody(req, activityAuth, received, sent); });
+  }
   var upstream = lib.request(target, { method: "GET", headers: headers }, function (up) {
+    if (activityAuth && ACTIVITY_NETWORK) up.on("data", function (chunk) { sent += chunk.length; });
     var h = Object.assign({}, cors(origin));
     ["content-type", "content-length", "content-range", "accept-ranges", "content-disposition", "cache-control", "etag", "last-modified"].forEach(function (k) {
       if (up.headers[k]) h[k] = up.headers[k];
@@ -858,6 +946,7 @@ var server = http.createServer(function (req, res) {
   var token = auth.indexOf("Bearer ") === 0 ? auth.slice(7) : "";
   verifySupabase(token).then(function (user) {
     if (!user) return json(res, 401, { error: "authentication required" }, origin);
+    if (pathOnly === "/activity/network") return activityNetworkReply(req, res, origin, token);
     if (!userAllowed(user)) return json(res, 403, { error: "not authorized" }, origin);
 
     if (pathOnly === "/health") {
@@ -887,16 +976,17 @@ var server = http.createServer(function (req, res) {
 
     if (!pathAllowed(pathOnly)) return json(res, 403, { error: "endpoint not permitted" }, origin);
     var upstreamPath = req.url.indexOf("/plex") === 0 ? req.url.slice(5) : req.url;
+    var activityAuth = { user: user, token: token };
 
     // A new transcode start releases the session this connector previously held
     // for the same media, so replaying a title does not need a free slot first.
     if (/^\/video\/:\/transcode\/universal\/start\.[A-Za-z0-9]+$/.test(pathOnly)) {
       var tq2 = new URL(req.url, "http://x").searchParams;
       return releaseStaleTranscode(pathOnly, tq2).then(function () {
-        proxy(req, res, upstreamPath, origin);
-      }).catch(function () { proxy(req, res, upstreamPath, origin); });
+        proxy(req, res, upstreamPath, origin, activityAuth);
+      }).catch(function () { proxy(req, res, upstreamPath, origin, activityAuth); });
     }
-    return proxy(req, res, upstreamPath, origin);
+    return proxy(req, res, upstreamPath, origin, activityAuth);
   }).catch(function () {
     json(res, 401, { error: "authentication required" }, origin);
   });

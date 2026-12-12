@@ -833,6 +833,7 @@ body.ine-immersive .sini-panel{bottom:66px}
 .aih-r-sub{color:var(--muted);font-size:.72rem}
 .aih-empty{padding:16px;color:var(--muted);font-size:.82rem}
 body.aih-modal-open{overflow:hidden}
+#activityDashboardLink[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -848,6 +849,7 @@ body.aih-modal-open{overflow:hidden}
   </div>
   <div class="topbar-right" style="display:flex;align-items:center;gap:10px">
     <button id="autoSync" class="autosync" type="button" hidden aria-live="polite" aria-label="Account sync status"><span class="as-ico"></span><span class="as-lbl">Synced</span></button>
+    <a class="acct-btn" id="activityDashboardLink" href="apps/activity.html" hidden>Activity</a>
     <button class="acct-btn" id="signinBtn">Sign in</button>
     <button class="acct-btn gold" id="signupBtn">Sign up</button>
     <button class="acct-btn" id="accountBtn" hidden></button>
@@ -1008,6 +1010,7 @@ body.aih-modal-open{overflow:hidden}
 </style>
 <script src="src/phone-voice.js?v=4"></script>
 <script src="src/plexla-pimc.js?v=1"></script>
-<script src="src/main.js?v=96"></script>
+<script src="src/sevt-activity.js?v=1"></script>
+<script src="src/main.js?v=97"></script>
 </body>
 </html>

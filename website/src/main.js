@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=57"); });
+        function () { launchPlexla("apps/plexla.html?v=58"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1399,10 +1399,28 @@
   setInterval(function () { try { uvrsRefreshSettings(); } catch (e) {} }, 8000);
 
   /* ---------- Tabs / routing ---------- */
+  var activityUsage;
+  function startActivityUsage() {
+    if (activityUsage || !window.SevtActivity || !sb) return;
+    activityUsage = window.SevtActivity.start({
+      link: $("#activityDashboardLink"),
+      uid: function () { return currentUser ? currentUser.id : ""; },
+      request: async function (name, args) {
+        var result = await sb.rpc(name, args);
+        if (result.error) throw result.error;
+        return result.data;
+      },
+      state: function () {
+        var view = state.view === "navigate" ? "gps" : state.view;
+        return { p_page: ["home", "gps", "media", "car", "assistant", "settings"].includes(view) ? view : "home" };
+      }
+    });
+  }
   function switchView(name) {
     if (name === "youtube") { openYoutubeNormal(); return; }
     var leavingNav = state.view === "navigate" && name !== "navigate";
     state.view = name;
+    if (activityUsage) activityUsage.changed();
     if (name !== "car" && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (name !== "home" && gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
     if (leavingNav) { try { ineStopWatch(); } catch (e) {} }
@@ -1420,7 +1438,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=57"); } catch (e) { window.location.href = "apps/plexla.html?v=57"; }
+    try { launchPlexla("apps/plexla.html?v=58"); } catch (e) { window.location.href = "apps/plexla.html?v=58"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2509,13 +2527,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=57";
+    location.href = url || "apps/plexla.html?v=58";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=57", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=58", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3028,7 +3046,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=57&sini=1";
+      window.location.href = "apps/plexla.html?v=58&sini=1";
     }, 260);
     return true;
   }
@@ -3647,7 +3665,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=57");
+      launchPlexla("apps/plexla.html?v=58");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3709,7 +3727,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=57", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=58", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6574,9 +6592,11 @@
     wireAuthUI();
     applyTheme(currentTheme);
     if (sb) {
+      startActivityUsage();
       sb.auth.onAuthStateChange(function (event, session) {
         var prevId = currentUser ? currentUser.id : null;
         currentUser = session && session.user ? session.user : null;
+        if (activityUsage) setTimeout(activityUsage.refresh, 0);
         updateAuthUI();
         if (!currentUser) { resetSyncSession(); unsubscribeNav(); return; }
         if (prevId && currentUser && prevId !== currentUser.id) {
@@ -6605,6 +6625,7 @@
       setInterval(function () { if (!document.hidden && sb && currentUser && syncState.hydrated && syncState.realtime !== "live") { reconcileFromCloud(); if (syncPendingCount()) flushPatch(); } }, 15000);
       return sb.auth.getSession().then(function (r) {
         currentUser = r.data && r.data.session && r.data.session.user ? r.data.session.user : null;
+        if (activityUsage) activityUsage.refresh();
         updateAuthUI();
         if (currentUser) {
           itdmBoot();

@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const { PGlite } = await import(pathToFileURL(process.env.SEVT_ACTIVITY_PGLITE));
+const db = new PGlite();
+const owner = "11111111-1111-4111-8111-111111111111";
+const viewer = "22222222-2222-4222-8222-222222222222";
+const visitor = "33333333-3333-4333-8333-333333333333";
+const tab = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+async function as(role, account) {
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [account ?? ""]);
+  await db.exec("set role " + role);
+}
+async function sql(query, parameters = []) {
+  return (await db.query(query, parameters)).rows;
+}
+function activity(page, media = null, playback = "idle", position = null, duration = null) {
+  return sql("select public.sevt_activity_record($1,$2,$3,$4,$5,$6)", [tab, page, media, playback, position, duration]);
+}
+async function snapshot() {
+  return (await sql("select public.sevt_activity_snapshot() as data"))[0].data;
+}
+
+try {
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create table public.profiles (id uuid primary key references auth.users(id), username text unique);
+    grant usage on schema auth to anon, authenticated;
+  `);
+  for (const [id, username] of [[owner,"owner"],[viewer,"developer"],[visitor,"visitor"]]) {
+    await sql("insert into auth.users values ($1)", [id]);
+    await sql("insert into public.profiles values ($1,$2)", [id, username]);
+  }
+  await db.exec(await readFile(new URL("../supabase/migrations/0027_activity_dashboard.sql", import.meta.url), "utf8"));
+  await sql("insert into public.sevt_activity_access (owner_id) values ($1)",[owner]);
+
+  await as("anon");
+  await assert.rejects(snapshot(), { code: "42501" });
+  await assert.rejects(activity("gps"), { code: "42501" });
+  await as("authenticated", visitor);
+  await activity("gps");
+  await assert.rejects(snapshot(), { code: "42501" });
+  await assert.rejects(sql("select * from public.sevt_activity_sessions"), { code: "42501" });
+  await assert.rejects(sql("select public.sevt_activity_configure('visitor',true)"), { code: "42501" });
+  console.log("PASS roles default off; anonymous and ordinary accounts cannot read or assign");
+
+  await as("authenticated", owner);
+  await assert.rejects(sql("select public.sevt_activity_configure('missing',true)"), { code: "22023" });
+  await sql("select public.sevt_activity_configure('developer',true)");
+  await assert.rejects(snapshot(), { code: "42501" });
+  await as("authenticated", viewer);
+  assert.deepEqual((await snapshot()).active, []);
+  const permissions = (await sql("select public.sevt_activity_access_status() as data"))[0].data;
+  assert.equal(permissions.username, "developer");
+  assert.equal(permissions.manager, false);
+  console.log("PASS owner assigns an exact username and only that account receives data");
+
+  await as("authenticated", visitor);
+  await assert.rejects(activity("https://external.example"), { code: "22023" });
+  await activity("plexla","Example film","playing",122,600);
+  await activity("gps"); // Rate limiting rejects a second write within one second.
+  await as("authenticated", viewer);
+  let data = await snapshot();
+  assert.equal(data.active[0].user_id, visitor);
+  assert.equal(data.active[0].username, "visitor");
+  assert.equal(data.active[0].position_seconds, 122);
+  assert.equal(data.active[0].media, "Example film");
+  assert.equal(data.recent.length, 1);
+  await db.exec("reset role; update public.sevt_activity_sessions set seen_at = seen_at - interval '3 seconds'");
+  await as("authenticated", visitor);
+  await activity("gps");
+  await as("authenticated", viewer);
+  data = await snapshot();
+  assert.equal(data.active[0].page, "gps");
+  assert.equal(data.active[0].media, null);
+  assert.deepEqual(data.recent.map(row => row.page), ["gps","plexla"]);
+  console.log("PASS live position, GPS transitions, ordered history and write rate limit");
+
+  await as("authenticated", owner);
+  await sql("select public.sevt_activity_configure('owner',false)");
+  await as("authenticated", viewer);
+  await assert.rejects(snapshot(), { code: "42501" });
+  await as("authenticated", visitor);
+  await activity("home");
+  await as("authenticated", owner);
+  data = await snapshot();
+  assert.equal(data.capture, false);
+  assert.deepEqual(data.active, []);
+  assert.equal(data.recent.length, 2);
+  console.log("PASS assignment revokes former viewer and disabling clears live sessions");
+} finally { await db.close(); }

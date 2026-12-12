@@ -783,6 +783,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 .poster-avail{position:absolute;left:8px;bottom:8px;z-index:4;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.75rem;color:#111;background:#e0a020}
 .poster-avail.unavailable{background:#e05252;color:#fff}
 .poster-avail.partial{background:#e0a020;color:#111}
+#activityDashboardLink[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -828,6 +829,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
       <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
+      <a class="back-sevt" id="activityDashboardLink" href="activity.html" hidden>Activity</a>
       <div class="account-chip" id="accountChip" title="Signed in to SEVT">
         <span class="pav" id="accountAvatar">?</span>
         <span class="pname" id="accountName">Guest</span>
@@ -1079,6 +1081,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
+<script src="../src/sevt-activity.js?v=1"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -7866,6 +7869,27 @@ function clearArtCache() {
     siniBusInit();
     siniConsumeCmd();
     startPhonePlaybackReceiver();
+    if (window.SevtActivity) {
+      var activityVideo = $("#video");
+      var activity = window.SevtActivity.start({
+        link: $("#activityDashboardLink"),
+        uid: SINI_UID,
+        activeWhenHidden: function () { return !!current && !activityVideo.paused && !activityVideo.ended; },
+        request: function (name, args) { return phoneVoiceRequest("rpc/" + name, args); },
+        state: function () {
+          if (!current || activityVideo.ended) return { p_page: "plexla" };
+          return {
+            p_page: "plexla", p_media: siniPlayerTitle(),
+            p_playback: !current.started || activityVideo.readyState < 2 ? "buffering" : activityVideo.paused ? "paused" : "playing",
+            p_position: Math.round(activityVideo.currentTime || 0),
+            p_duration: Number.isFinite(activityVideo.duration) ? Math.round(activityVideo.duration) : null
+          };
+        }
+      });
+      ["playing", "pause", "waiting", "seeked", "ended", "emptied"].forEach(function (event) {
+        activityVideo.addEventListener(event, activity.changed);
+      });
+    }
     updateProfileUI();
     setConn("busy", "Checking connection…");
     // Identity and preferences initialize independently of media availability.

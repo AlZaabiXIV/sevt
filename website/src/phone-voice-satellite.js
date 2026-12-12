@@ -1,6 +1,7 @@
 (async function () {
   "use strict";
 
+  var usagePage = document.currentScript && document.currentScript.dataset.activity;
   var voice = window.SevtPhoneVoice;
   if (!voice || !window.supabase) return;
   var endpoint = "https://hambdrilihbarknynxic.supabase.co";
@@ -10,6 +11,15 @@
   if (!session) return;
   var uid = session.user.id;
   client.auth.onAuthStateChange(function (_event, next) { session = next; });
+  if (usagePage && window.SevtActivity) window.SevtActivity.start({
+    uid: function () { return session ? session.user.id : ""; },
+    request: async function (name, args) {
+      var result = await client.rpc(name, args);
+      if (result.error) throw result.error;
+      return result.data;
+    },
+    state: function () { return { p_page: usagePage }; }
+  });
   voice.start({
     uid: function () { return session ? session.user.id : ""; },
     dispatch: function (_command, deadline, _canStart, payload, row, deviceId) {
