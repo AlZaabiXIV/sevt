@@ -187,8 +187,11 @@
 
   function movieRequest(text) {
     var value = String(text || "").toLowerCase().replace(/[-–—]/g, " ").replace(/\s+/g, " ").trim();
-    var choice = value.trim().match(/^(?:please\s+)?play\s+(?:the\s+)?(first|second|third)(?:\s+(?:one|movie|film))?[.!?]*$/);
-    if (choice) return { play: true, choice: ["first", "second", "third"].indexOf(choice[1]) };
+    var spokenChoice = value.replace(/\b(number|option) (won|to|too|tree)\b/g, function (_, prefix, word) {
+      return prefix + " " + ({ won: "one", to: "two", too: "two", tree: "three" })[word];
+    });
+    var choice = spokenChoice.match(/^(?:please\s+)?(?:(?:i mean|i meant|i choose)\s+|(?:(?:play|pick|choose|go with|select)\s+)?(?=(?:the\s+)?(?:number\s+|option\s+|first\b|second\b|third\b))|(?=(?:1|2|3|one|two|three)[.!?]*$))(?:the\s+)?(?:number\s+|option\s+)?(1|2|3|one|two|three|first|second|third)(?:\s+(?:one|movie|film|please))?[.!?]*$/);
+    if (choice) return { play: true, choice: ["1", "2", "3", "one", "two", "three", "first", "second", "third"].indexOf(choice[1]) % 3 };
     var when = movieReleaseYear(value);
     var releasePhrase = value.match(/\b(?:movies?|films?|something)\s+(?:(?:that (?:was|were) )?released(?:\s+(?:in|during))?(?:\s+|$)|from(?:\s+|$)|in\s+(?=(?:the year|\d|twenty|nineteen|two thousand))|(?=\d{2,3}[.!?]*$))(.*)$/);
     var needsYear = !when && !!releasePhrase &&

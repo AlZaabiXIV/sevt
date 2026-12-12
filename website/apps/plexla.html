@@ -1078,7 +1078,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/assistant-config.js?v=1"></script>
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
-<script src="../src/phone-voice.js?v=3"></script>
+<script src="../src/phone-voice.js?v=4"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -7356,7 +7356,7 @@ function clearArtCache() {
   }
 
   function siniNormTitle(v) {
-    return String(v || "").toLowerCase()
+    return String(v || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[‘’“”"'`]/g, "")
       .replace(/[^a-z0-9 :\-]+/g, " ")
       .replace(/\s+/g, " ")
@@ -7364,22 +7364,111 @@ function clearArtCache() {
   }
   function siniStripQuery(q) {
     var v = siniNormTitle(q);
-    v = v.replace(/^(?:please\s+)?(?:can you\s+)?(?:play|watch|start|put on|open)\s+/, "");
+    v = v.replace(/^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:play|watch|start|put on|open)\s+/, "");
     v = v.replace(/^(?:the\s+)?(?:movie|film|episode|show|series)\s+/, "");
     v = v.replace(/\s+(?:for me|please|now|in plexla|on plexla|in the car)$/, "");
     v = v.replace(/^(?:the\s+)?(?:movie|film|episode|show|series)\s+/, "");
     return v.trim();
   }
-  function siniScoreTitle(title, q) {
-    var t = siniNormTitle(title), qq = siniNormTitle(q);
-    if (!t || !qq) return 0;
-    if (t === qq) return 100;
-    if (t.indexOf(qq) === 0) return 80;
-    if (t.indexOf(qq) !== -1) return 60;
-    var toks = qq.split(" ").filter(function (x) { return x.length > 1; });
-    if (!toks.length) return 0;
-    var hit = toks.filter(function (x) { return t.indexOf(x) !== -1; }).length;
-    return (hit === toks.length) ? 45 : (hit >= 2 ? 30 : 0);
+  function siniTitleWords(text) {
+    return siniNormTitle(text).split(/[\s:\-]+/).filter(function (word) {
+      return word && !/^(?:a|an|the|of|and|in|on|to|for)$/.test(word);
+    });
+  }
+  function siniTitleDistance(a, b) {
+    var previous = Array.from({ length: b.length + 1 }, function (_, i) { return i; });
+    for (var i = 0; i < a.length; i++) {
+      var row = [i + 1];
+      for (var j = 0; j < b.length; j++) {
+        row.push(Math.min(row[j] + 1, previous[j + 1] + 1, previous[j] + (a[i] === b[j] ? 0 : 1)));
+      }
+      previous = row;
+    }
+    return previous[b.length];
+  }
+  function siniScoreTitle(title, query) {
+    var t = siniTitleWords(title);
+    var q = siniTitleWords(query);
+    var left = t.join("");
+    var right = q.join("");
+    if (!left || !right) return 0;
+    if (siniNormTitle(title) === siniNormTitle(query)) return 100;
+    if (left === right) return 98;
+    if (Math.min(left.length, right.length) < 4) return 0;
+    var distance = siniTitleDistance(left, right);
+    var similarity = 1 - distance / Math.max(left.length, right.length);
+    var shared = new Set(q.filter(function (word) { return word.length > 2 && t.includes(word); })).size;
+    var partial = q.length >= 2 && shared === q.length && t.length > q.length;
+    if (similarity >= 0.66) return Math.round(96 * similarity);
+    return partial ? 66 : shared >= 2 ? 60 : 0;
+  }
+  function siniTitleAliases(title) {
+    return String(title || "").split(/\s+(?:a\.?k\.?a\.?|also known as)\s+/i);
+  }
+  function siniRankTitles(items, query) {
+    var editions = new Map();
+    items.forEach(function (item) {
+      if (!item || !item.ratingKey || !["movie", "episode", "show"].includes(item.type)) return;
+      var aliases = siniTitleAliases(item.title).concat(siniTitleAliases(item.originalTitle));
+      var score = Math.max.apply(null, aliases.map(function (title) { return siniScoreTitle(title, query); }));
+      if (score < 60 || item.type !== "movie" && score < 98) return;
+      var key = item.type === "movie" && item.year ? siniNormTitle(item.title) + ":" + item.year : String(item.ratingKey);
+      var prior = editions.get(key);
+      var ready = item.Media && item.Media[0] && item.Media[0].Part && item.Media[0].Part[0] && item.Media[0].Part[0].key;
+      if (!prior || (ready && !prior.ready)) editions.set(key, { item: item, score: score, ready: ready });
+    });
+    return Array.from(editions.values()).sort(function (a, b) {
+      return b.score - a.score || a.item.title.localeCompare(b.item.title) || Number(a.item.year || 0) - Number(b.item.year || 0);
+    });
+  }
+  async function siniResolveTitles(query, phone) {
+    async function search(term) {
+      if (phone && !phone.canStart()) return [];
+      var timeout = phone ? Math.min(2600, Math.max(1, phone.deadline - Date.now())) : 3500;
+      var result = await pmde("/hubs/search?query=" + encodeURIComponent(term) + "&limit=30", "GET", timeout);
+      if (result.status === "empty") return [];
+      if (result.status !== "ok") return null;
+      var hubs = (result.data && result.data.MediaContainer && result.data.MediaContainer.Hub) || [];
+      return hubs.flatMap(function (hub) { return hub.Metadata || []; });
+    }
+    var initial = await search(query);
+    var ranked = siniRankTitles(initial || [], query);
+    if (ranked.length && ranked[0].score >= 98) return ranked;
+
+    // Plex text search can return no hits for one misheard word in a long title.
+    var words = siniTitleWords(query);
+    var prefix = words[1] && words[1].length >= 4 ? words[0] + " " + words[1].slice(0, -1) : words[0];
+    var anchors = Array.from(new Set([prefix, words[0], words[words.length - 1]]))
+      .filter(function (term) { return term && term.length >= 4 && term !== query; });
+    var extra = await Promise.all(anchors.map(search));
+    if (!initial && extra.every(function (items) { return items === null; })) throw new Error("Library search failed");
+    return siniRankTitles((initial || []).concat(extra.flatMap(function (items) { return items || []; })), query);
+  }
+  function siniChoiceKey(scope) {
+    return "sevt.plexla.choices." + JSON.stringify([SINI_UID(), scope]);
+  }
+  function siniReadChoices(scope) {
+    var key = siniChoiceKey(scope);
+    var entry;
+    try { entry = JSON.parse(sessionStorage.getItem(key)); } catch (_) { return null; }
+    if (!entry || !Array.isArray(entry.items) || Date.now() >= entry.expires) {
+      siniClearChoices(scope);
+      return null;
+    }
+    return entry;
+  }
+  function siniClearChoices(scope) {
+    try { sessionStorage.removeItem(siniChoiceKey(scope)); } catch (_) {}
+  }
+  function siniOfferChoices(items, scope, introduction) {
+    var options = items.slice(0, 3).map(function (item) {
+      return { ratingKey: item.ratingKey, title: siniTitleAliases(item.title)[0], year: item.year, type: item.type };
+    });
+    sessionStorage.setItem(siniChoiceKey(scope), JSON.stringify({ items: options, expires: Date.now() + 120000 }));
+    var numbers = ["one", "two", "three"];
+    return introduction + " " + options.map(function (item, index) {
+      return "Number " + numbers[index] + ", " + item.title.slice(0, 120) + (item.year ? ", " + item.year : "") + ".";
+    }).join(" ") + " Say which number you mean.";
   }
   /**
    * Deterministic media fast path. A spoken "play X" must resolve to actual
@@ -7407,55 +7496,41 @@ function clearArtCache() {
     }
     function play(item, restart) {
       if (phone && !phone.canStart()) { phone.finish("expired"); return; }
-      if (!openPlayer(item, { restart: restart, phone: phone })) {
+      var scopedPhone = phone && { deadline: phone.deadline, canStart: phone.canStart, finish: function (status, message) {
+        phone.finish(status, status === "executed" ? "Playing " + siniTitleAliases(item.title)[0] + (item.year ? " (" + item.year + ")" : "") + "." : message);
+      } };
+      if (!openPlayer(item, { restart: restart, phone: scopedPhone })) {
         fail("execution-error", "No playable file was found for that title.");
         return;
       }
-      siniPlexSay((phone ? "Opening “" : "Playing “") + (item.title || "that title") + "”.");
+      siniPlexSay((phone ? "Opening “" : "Playing “") + (siniTitleAliases(item.title)[0] || "that title") + "”.");
     }
 
     // "play it again" / "replay that" refers to the last resolved title.
-    if (/\b(again|replay|from the start|from beginning)\b/.test(low) && SINI_LAST_ITEM) {
+    if (/^\s*(?:please\s+)?(?:play (?:it|that|the same (?:movie|film)) again|replay (?:it|that)|play (?:it )?from (?:the )?(?:start|beginning))[.!?\s]*$/.test(low) && SINI_LAST_ITEM) {
       play(SINI_LAST_ITEM, /\b(start|beginning)\b/.test(low));
       return true;
     }
     var q = siniStripQuery(raw);
     if (!q) return false;
     if (!BRIDGE) { fail("target-not-ready", "The media connector is not configured."); return true; }
-    var searchTimeout = phone ? Math.max(1, phone.deadline - Date.now()) : undefined;
-    pmde("/hubs/search?query=" + encodeURIComponent(q) + "&limit=30", "GET", searchTimeout).then(function (res) {
+    var scope = phone && phone.scope || "browser";
+    siniClearChoices(scope);
+    siniResolveTitles(q, phone).then(function (ranked) {
       if (phone && !phone.canStart()) { phone.finish("expired"); return; }
-      if (res.status !== "ok") { fail("execution-error", "I couldn't search your media library."); return; }
-      var hubs = (res.data && res.data.MediaContainer && res.data.MediaContainer.Hub) || [];
-      var all = [];
-      hubs.forEach(function (h) { (h.Metadata || []).forEach(function (x) { if (x && (x.type === "movie" || x.type === "episode" || x.type === "show")) all.push(x); }); });
-      var scored = all.map(function (x) {
-        var title = x.type === "episode" ? (x.grandparentTitle || x.title) : x.title;
-        return { item: x, score: siniScoreTitle(title, q) };
-      }).filter(function (x) { return x.score >= 45; }).sort(function (a, b) { return b.score - a.score; });
-
-      if (!scored.length) {
-        // No media match: answer the question instead of pretending to play.
-        fail("not-found", "I couldn't find “" + q + "” in your authorized libraries.");
+      if (!ranked.length) {
+        fail("not-found", "I couldn't find a close match for “" + q + "” in your Plex library.");
         return;
       }
-      var best = scored[0];
-      var tie = scored.filter(function (x) { return x.score === best.score && String(x.item.ratingKey) !== String(best.item.ratingKey); });
-      var duplicateEditions = best.item.type === "movie" && best.item.year && tie.every(function (match) {
-        return match.item.type === "movie" && match.item.year === best.item.year &&
-          siniNormTitle(match.item.title) === siniNormTitle(best.item.title);
+      var best = ranked[0];
+      var plausible = ranked.filter(function (match) {
+        return best.score === 100 ? match.score === 100 : match.score >= best.score - 12;
       });
-      if (tie.length && !duplicateEditions) {
-        var names = [best].concat(tie).slice(0, 3).map(function (x) { return (x.item.title || "") + (x.item.year ? " (" + x.item.year + ")" : ""); });
-        fail("needs-selection", "I found more than one match: " + names.join(", ") + ". Say the year to choose.");
+      if (plausible.length > 1 || best.score < 75) {
+        fail("needs-selection", siniOfferChoices(plausible.map(function (match) { return match.item; }), scope, "I found these possible matches."));
         return;
       }
       var it = best.item;
-      if (duplicateEditions) {
-        it = [best].concat(tie).map(function (match) { return match.item; }).find(function (item) {
-          return item.Media && item.Media.some(function (media) { return media.Part && media.Part[0] && media.Part[0].key; });
-        }) || it;
-      }
       SINI_LAST_ITEM = it;
       if (it.type === "show") {
         fail("needs-selection", "“" + (it.title || q) + "” is a series. Open it to choose a season or episode.");
@@ -7601,8 +7676,10 @@ function clearArtCache() {
     var actions = window.PlexlaPimc && window.PlexlaPimc.parseSequence(command);
     var control = voice.playbackControl(command);
     var request = voice.movieRequest(command);
-    var title = siniIsPlayIntent(command) && /^(?:please\s+)?(?:can you\s+)?(?:play|watch|put on|start)\s+/i.test(command);
-    if (!actions && !control && !request && !title && voice.launcherCommand(command)) {
+    var scope = payload ? JSON.stringify([deviceId || payload.targetDeviceId || "", payload.deviceId || ""]) : "browser";
+    var title = siniIsPlayIntent(command) && /^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:play|watch|put on|start)\s+/i.test(command);
+    var cancel = /^(?:cancel|never mind|nevermind)[.!?]*$/i.test(String(command).trim()) && siniReadChoices(scope);
+    if (!cancel && !actions && !control && !request && !title && voice.launcherCommand(command)) {
       return voice.forward("launcher", SINI_UID(), deviceId, payload, row, deadline, function () {
         if (current) closePlayer();
         location.assign("../");
@@ -7619,6 +7696,43 @@ function clearArtCache() {
       return { status: status, message: text };
     }
     if (!canStart()) return report("expired");
+    if (request && request.choice != null) {
+      var choices = siniReadChoices(scope);
+      var selected = choices && choices.items[request.choice];
+      if (!selected) {
+        var prompt = choices ? "Choose a number between one and " + ["one", "two", "three"][choices.items.length - 1] + "." :
+          "I don't have a current list of choices. Ask me for the movie again.";
+        siniPlexSay(prompt);
+        return report("needs-selection", prompt);
+      }
+      siniClearChoices(scope);
+      if (selected.type === "show") {
+        var series = selected.title + " is a series. Open it to choose an episode.";
+        siniPlexSay(series);
+        return report("needs-selection", series);
+      }
+      var chosen = await mdm(selected.ratingKey);
+      if (!canStart()) return report("expired");
+      var label = selected.title + (selected.year ? " (" + selected.year + ")" : "");
+      if (chosen.status !== "ok" || !chosen.item) return report("execution-error", "I couldn't load " + label + ".");
+      return new Promise(function (finish) {
+        var reply = "Playing " + label + ".";
+        if (!openPlayer(chosen.item, { phone: {
+          deadline: deadline, canStart: canStart,
+          finish: function (status, detail) {
+            if (status === "executed") siniPlexSay(reply);
+            finish(report(status, status === "executed" ? reply : detail));
+          }
+        } })) finish(report("execution-error", "No playable file was found for " + label + "."));
+      });
+    }
+    if (cancel) {
+      siniClearChoices(scope);
+      var cancelled = "I cleared those choices.";
+      siniPlexSay(cancelled);
+      return report("executed", cancelled);
+    }
+    if (request) siniClearChoices(scope);
     if (actions) {
       var applied = await runPimcActions(actions, canStart, deadline);
       siniPlexSay(applied.message);
@@ -7644,27 +7758,18 @@ function clearArtCache() {
     if (!BRIDGE) return report("target-not-ready", "Connect PLEXLA to your Plex library first.");
     if (!request) {
       return new Promise(function (finish) {
-        if (!siniPlayIntent(command, { deadline: deadline, canStart: canStart, finish: function (status, message) {
+        if (!siniPlayIntent(command, { deadline: deadline, canStart: canStart, scope: scope, finish: function (status, message) {
           finish(report(status, message));
         } })) finish(report("not-found", "Say Play followed by a movie title."));
       });
     }
 
-    var picksKey = "sevt.phoneVoice.recommendations";
     var movies;
-    if (request.choice != null) {
-      var saved;
-      try { saved = JSON.parse(sessionStorage.getItem(picksKey)); } catch (_) {}
-      var pick = saved && saved.uid === SINI_UID() && Date.now() - saved.at < 15 * 60000 && saved.items[request.choice];
-      if (!pick) return report("needs-selection", "Ask for a few movie recommendations first.");
-      movies = [pick];
-    } else {
-      try { movies = await phoneMoviePool(request, canStart); }
-      catch (error) {
-        if (!canStart()) return report("expired");
-        siniPlexSay(error.message);
-        return report("execution-error", error.message);
-      }
+    try { movies = await phoneMoviePool(request, canStart); }
+    catch (error) {
+      if (!canStart()) return report("expired");
+      siniPlexSay(error.message);
+      return report("execution-error", error.message);
     }
     if (!canStart()) return report("expired");
     if (!movies.length) {
@@ -7678,11 +7783,7 @@ function clearArtCache() {
       var picks = (unwatched.length ? unwatched : movies).slice().sort(function (a, b) {
         return Number(b.audienceRating || b.rating || 0) - Number(a.audienceRating || a.rating || 0);
       }).slice(0, 3);
-      var names = picks.map(function (movie) { return movie.title + (movie.year ? " (" + movie.year + ")" : ""); });
-      var reply = "I'd start with " + names[0] + ".";
-      if (names.length > 1) reply += " You could also try " + names.slice(1).join(" or ") + ".";
-      sessionStorage.setItem(picksKey, JSON.stringify({ uid: SINI_UID(), at: Date.now(),
-        items: picks.map(function (movie) { return { ratingKey: movie.ratingKey, title: movie.title, year: movie.year }; }) }));
+      var reply = siniOfferChoices(picks, scope, "Here are my recommendations.");
       siniPlexSay(reply);
       return report("executed", reply);
     }

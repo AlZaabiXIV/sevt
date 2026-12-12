@@ -6,6 +6,9 @@ import { runInNewContext } from "node:vm";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const receiver = read("../website/src/phone-voice.js");
 const plexla = read("../website/apps/plexla.html");
+const plexlaTitles = plexla.slice(plexla.indexOf('  function siniNormTitle('), plexla.indexOf('  async function phoneVoiceRequest('));
+const titleChoices = plexlaTitles.slice(plexlaTitles.indexOf("  function siniTitleAliases("), plexlaTitles.indexOf("  function siniRankTitles(")) +
+  plexlaTitles.slice(plexlaTitles.indexOf("  function siniChoiceKey("), plexlaTitles.indexOf("  /**"));
 const plexlaAdapter = plexla.slice(
   plexla.indexOf("  async function phoneVoiceRequest("),
   plexla.indexOf("  function siniPlexSend()")
@@ -204,7 +207,7 @@ test("GPS commands leave PLEXLA through a same-account handoff consumed only onc
     location: { assign: (url) => effects.push(url) },
     siniIsPlayIntent: () => false,
   };
-  runInNewContext(receiver + plexlaAdapter, context);
+  runInNewContext(receiver + titleChoices + plexlaAdapter, context);
   const payload = { id: "phone-id", command: "Open GPS", targetDeviceId: "main-pc" };
   const result = await context.phonePlexCommand(payload.command, Date.now() + 12000, () => true,
     payload, { id: "row-id" }, "main-pc");
@@ -227,7 +230,7 @@ test("a casual year request picks a matching movie and recommendations only repl
     BRIDGE: "configured",
     SINI_LAST_ITEM: null,
     SINI_UID: () => "owner",
-    sessionStorage: { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value) },
+    sessionStorage: { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) },
     siniIsPlayIntent: (command) => /play/.test(command),
     siniNormTitle: (title) => title.toLowerCase(),
     isWatchedItem: () => false,
@@ -239,9 +242,9 @@ test("a casual year request picks a matching movie and recommendations only repl
     openPlayer(item, opts) { effects.push(item.ratingKey); opts.phone.finish("executed"); return true; },
     siniPlexLog() {}, showToast() {}, siniPlexSay() {},
   };
-  runInNewContext(receiver + plexlaAdapter, context);
+  runInNewContext(receiver + titleChoices + plexlaAdapter, context);
   const run = (text) => context.phonePlexCommand(text, Date.now() + 12000, () => true, {}, {}, "main-pc");
-  assert.match((await run("What should I watch from 2006?")).message, /I'd start with A Movie from 2006/);
+  assert.match((await run("What should I watch from 2006?")).message, /Number one, A Movie from 2006/);
   assert.deepEqual(effects, []);
   assert.equal((await run("Play the first one")).status, "executed");
   assert.equal((await run("Play any movie released in two thousand six")).status, "executed");
@@ -271,7 +274,7 @@ test("random playback can try another matching movie after a failed stream", asy
     },
     siniPlexLog() {}, showToast() {}, siniPlexSay() {},
   };
-  runInNewContext(receiver + plexlaAdapter, context);
+  runInNewContext(receiver + titleChoices + plexlaAdapter, context);
   const result = await context.phonePlexCommand("Play any movie from 2006", Date.now() + 12000, () => true, {}, {}, "main-pc");
   assert.equal(result.status, "executed");
   assert.match(result.message, /Good stream \(2006\)/);
@@ -328,7 +331,7 @@ test("a year request can use a filtered page without a count and rechecks the ac
     },
     siniPlexLog() {}, showToast() {}, siniPlexSay: message => replies.push(message),
   };
-  runInNewContext(receiver + plexlaAdapter, context);
+  runInNewContext(receiver + titleChoices + plexlaAdapter, context);
   const send = text => context.phonePlexCommand(text, Date.now() + 12000, () => true);
   const result = await send("Play a movie from twenty twenty four");
   assert.equal(result.status, "executed");
@@ -346,4 +349,89 @@ test("a year request can use a filtered page without a count and rechecks the ac
   assert.match(replies.at(-1), /Which release year/);
   assert.equal(queries.length, 2);
   assert.deepEqual(played, ["match"]);
+});
+
+function voiceMovieMatches(items, decideSearch = () => items) {
+  let uid = "owner";
+  let now = Date.now();
+  const played = [];
+  const searched = [];
+  const values = new Map();
+  const context = {
+    window: {}, BRIDGE: "mock", SINI_LAST_ITEM: null,
+    Date: Object.assign(class extends Date {}, { now: () => now }),
+    SINI_UID: () => uid,
+    sessionStorage: { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
+    pmde: async path => {
+      const term = new URL(path, "https://mock.invalid").searchParams.get("query");
+      searched.push(term);
+      return { status: "ok", data: { MediaContainer: { Hub: [{ Metadata: decideSearch(term) }] } } };
+    },
+    mdm: async key => ({ status: "ok", item: items.find(item => item.ratingKey === key) }),
+    openPlayer(item, opts) { played.push(item.ratingKey); opts.phone.finish("executed"); return true; },
+    siniPlexLog() {}, showToast() {}, siniPlexSay() {},
+  };
+  runInNewContext(receiver + plexlaTitles + plexlaAdapter, context);
+  const run = (text, deviceId = "phone-a", targetDeviceId = "pc") =>
+    context.phonePlexCommand(text, now + 12000, () => true, { deviceId, targetDeviceId }, {}, targetDeviceId);
+  return { run, searched, played, account: user => { uid = user; }, advance: ms => { now += ms; } };
+}
+
+function voiceFilm(ratingKey, title, year) {
+  return { ratingKey, title, year, type: "movie", Media: [{ Part: [{ key: "/part/" + ratingKey }] }] };
+}
+
+test("a single strong transcript match survives an empty first Plex search and plays", async () => {
+  const movie = voiceFilm("arrietty", "The Secret World of Arrietty AKA the Borrower Arrietty Kari Gurashi No Arietti", 2010);
+  const other = voiceFilm("pets", "The Secret Life of Pets", 2016);
+  const session = voiceMovieMatches([movie, other], term => term === "secret wor" ? [other, movie] : []);
+  const result = await session.run("Play the secret word of Harriet tea");
+  assert.equal(result.status, "executed");
+  assert.match(result.message, /The Secret World of Arrietty/);
+  assert.deepEqual(session.played, ["arrietty"]);
+  assert.ok(session.searched.includes("secret wor"));
+  assert.doesNotMatch(result.message, /AKA/);
+});
+
+test("numbered remakes speak at most three choices and play only the latest scoped selection once", async () => {
+  const titles = [
+    voiceFilm("old", "King Kong", 1933), voiceFilm("middle", "King Kong", 1976),
+    voiceFilm("new", "King Kong", 2005), voiceFilm("extra", "King Kong", 2026)
+  ];
+  const session = voiceMovieMatches(titles);
+  const ask = () => session.run("Play King Kong");
+  const options = await ask();
+  assert.equal(options.status, "needs-selection");
+  assert.match(options.message, /Number one, King Kong, 1933.*Number two, King Kong, 1976.*Number three, King Kong, 2005/);
+  assert.doesNotMatch(options.message, /2026/);
+  assert.deepEqual(session.played, []);
+  assert.equal((await session.run("I mean number two", "phone-b")).status, "needs-selection");
+  assert.equal((await session.run("number two", "phone-a", "other-pc")).status, "needs-selection");
+  session.account("another-user");
+  assert.equal((await session.run("number two")).status, "needs-selection");
+  session.account("owner");
+  const choice = await session.run("I mean number to");
+  assert.equal(choice.status, "executed");
+  assert.match(choice.message, /King Kong.*1976/);
+  assert.equal((await session.run("number two")).status, "needs-selection");
+  await ask();
+  session.advance(120001);
+  assert.equal((await session.run("number one")).status, "needs-selection");
+  await ask();
+  assert.equal((await session.run("Cancel")).status, "executed");
+  assert.equal((await session.run("number one")).status, "needs-selection");
+  assert.deepEqual(session.played, ["middle"]);
+});
+
+test("unrelated results stay idle and a weak single match offers a choice", async () => {
+  const movie = voiceFilm("pets", "The Secret Life of Pets", 2016);
+  const episode = { ...voiceFilm("episode", "Reset the World", 2023), type: "episode" };
+  const session = voiceMovieMatches([movie, episode]);
+  assert.equal((await session.run("Play something completely unrelated")).status, "not-found");
+  const single = await session.run("Play Secret Life");
+  assert.equal(single.status, "needs-selection");
+  assert.match(single.message, /Number one, The Secret Life of Pets/);
+  assert.deepEqual(session.played, []);
+  assert.equal((await session.run("Option three")).status, "needs-selection");
+  assert.equal((await session.run("I mean number one")).status, "executed");
 });
