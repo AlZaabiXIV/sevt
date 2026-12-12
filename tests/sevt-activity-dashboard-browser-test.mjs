@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 const { chromium } = await import(pathToFileURL(process.env.SEVT_ACTIVITY_PLAYWRIGHT));
 const files = new Map([
   ["/apps/activity.html", ["../website/apps/activity.html", "text/html"]],
+  ["/src/sevt-activity.js", ["../website/src/sevt-activity.js", "text/javascript"]],
   ["/src/sevt-activity-dashboard.js", ["../website/src/sevt-activity-dashboard.js", "text/javascript"]]
 ]);
 const server = createServer(async (req, res) => {

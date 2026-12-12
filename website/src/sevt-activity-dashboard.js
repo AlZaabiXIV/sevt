@@ -5,11 +5,16 @@
   var source = null;
   if (!source && window.supabase) source = window.supabase.createClient("https://hambdrilihbarknynxic.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE");
   var status = byId("connection");
+  if (window.SevtActivity.isLocalPreview()) {
+    connector = "";
+    byId("networkStatus").textContent = "IP and bandwidth require the monitored Plex connector. Local activity uses the isolated test database.";
+  }
   if (!source) { status.textContent = "Account service unavailable."; return; }
 
   var snapshot = null;
   var snapshotAt = 0;
   var identity = "";
+  var signedSession = null;
   var refreshing = false;
   var access = null;
   var nextNetwork = 0;
@@ -129,9 +134,13 @@
     ["activeList", "historyRows", "pageBars", "networkList"].forEach(function (id) { byId(id).replaceChildren(); });
   }
   async function call(name, params) {
-    var result = await source.rpc(name, params || {});
-    if (result.error) throw result.error;
-    return result.data;
+    return window.SevtActivity.request(name, params, function () {
+      return signedSession && signedSession.user.id === identity ? signedSession.access_token : "";
+    }, async function (rpc, args) {
+      var result = await source.rpc(rpc, args || {});
+      if (result.error) throw result.error;
+      return result.data;
+    });
   }
   async function refresh() {
     if (refreshing || document.hidden) return;
@@ -139,6 +148,7 @@
     try {
       var current = (await source.auth.getSession()).data.session;
       var uid = current && current.user.id;
+      signedSession = current;
       if (uid !== identity) {
         clearDashboard();
         access = null;
@@ -174,9 +184,11 @@
         byId("networkList").hidden = true;
         byId("networkList").replaceChildren();
       }
-    } catch (_) {
+    } catch (error) {
       clearDashboard();
-      status.textContent = "Activity data is currently unavailable.";
+      status.textContent = window.SevtActivity.isLocalPreview()
+        ? "Local activity unavailable. " + (error.message || "Check the local service.")
+        : "Activity data is currently unavailable.";
     } finally { refreshing = false; }
   }
 
@@ -199,6 +211,7 @@
   source.auth.onAuthStateChange(function (_event, session) {
     if ((session && session.user.id) !== identity) {
       identity = "";
+      signedSession = null;
       access = null;
       clearDashboard();
       byId("manager").hidden = true;

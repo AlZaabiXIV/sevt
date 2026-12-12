@@ -13,10 +13,13 @@
   client.auth.onAuthStateChange(function (_event, next) { session = next; });
   if (usagePage && window.SevtActivity) window.SevtActivity.start({
     uid: function () { return session ? session.user.id : ""; },
-    request: async function (name, args) {
-      var result = await client.rpc(name, args);
-      if (result.error) throw result.error;
-      return result.data;
+    request: function (name, args) {
+      return window.SevtActivity.request(name, args, function () { return session && session.access_token; },
+        async function (rpc, params) {
+          var result = await client.rpc(rpc, params);
+          if (result.error) throw result.error;
+          return result.data;
+        });
     },
     state: function () { return { p_page: usagePage }; }
   });

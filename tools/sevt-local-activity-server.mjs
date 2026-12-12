@@ -1,0 +1,125 @@
+import { createHash } from "node:crypto";
+import { readFile, mkdir } from "node:fs/promises";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const dependency = process.env.SEVT_LOCAL_ACTIVITY_PGLITE;
+const dataDir = process.env.SEVT_LOCAL_ACTIVITY_DATA;
+const ownerName = process.env.SEVT_LOCAL_ACTIVITY_OWNER;
+if (!dependency || !dataDir || !ownerName) {
+  throw new Error("Set the local database path, PGlite module path and exact owner username.");
+}
+const { PGlite } = await import(pathToFileURL(resolve(dependency)));
+const appConfig = await readFile(new URL("../website/src/main.js", import.meta.url), "utf8");
+const authOrigin = appConfig.match(/var SUPABASE_URL = "(https:\/\/[a-z0-9]+\.supabase\.co)";/)?.[1];
+const publicKey = appConfig.match(/var SUPABASE_ANON = "([a-zA-Z0-9._-]+)";/)?.[1];
+if (!authOrigin || !publicKey) throw new Error("The existing SEVT sign-in configuration was not found.");
+
+const origins = new Set(["http://localhost:8765", "http://127.0.0.1:8765"]);
+const procedures = new Map([
+  ["sevt_activity_access_status", "select public.sevt_activity_access_status() as result"],
+  ["sevt_activity_snapshot", "select public.sevt_activity_snapshot() as result"],
+  ["sevt_activity_configure", "select public.sevt_activity_configure($1,$2) as result"],
+  ["sevt_activity_record", "select public.sevt_activity_record($1,$2,$3,$4,$5,$6) as result"],
+]);
+await mkdir(dataDir, { recursive: true });
+const db = new PGlite(dataDir);
+if (!(await db.query("select to_regclass('public.sevt_activity_access') as installed")).rows[0].installed) {
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create table public.profiles (id uuid primary key references auth.users(id), username text unique);
+    grant usage on schema auth to anon, authenticated;
+  `);
+  await db.exec(await readFile(new URL("../supabase/migrations/0027_activity_dashboard.sql", import.meta.url), "utf8"));
+}
+
+const authCache = new Map();
+async function identify(token) {
+  const key = createHash("sha256").update(token).digest("hex");
+  const cached = authCache.get(key);
+  if (cached && cached.until > Date.now()) return cached.account;
+  const headers = { apikey: publicKey, Authorization: "Bearer " + token };
+  const request = { headers, redirect: "error", signal: AbortSignal.timeout(6000) };
+  const response = await fetch(authOrigin + "/auth/v1/user", request);
+  if (!response.ok) return null;
+  const { id } = await response.json();
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const profileUrl = new URL("/rest/v1/profiles", authOrigin);
+  profileUrl.searchParams.set("select", "id,username");
+  profileUrl.searchParams.set("id", "eq." + id);
+  const profileResponse = await fetch(profileUrl, request);
+  if (!profileResponse.ok) return null;
+  const [profile] = await profileResponse.json();
+  if (!profile || profile.id !== id || !profile.username) return null;
+  const account = { id, username: profile.username };
+  authCache.set(key, { until: Date.now() + 20000, account });
+  if (authCache.size > 32) authCache.delete(authCache.keys().next().value);
+  return account;
+}
+
+function send(res, code, data) {
+  res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(data));
+}
+
+const server = createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  try {
+    if (req.method === "GET" && req.url === "/health" && !origin) {
+      const { ready } = (await db.query("select exists(select from public.sevt_activity_access) as ready")).rows[0];
+      return send(res, 200, { local: true, ownerAssigned: ready });
+    }
+    if (!origins.has(origin)) return send(res, 403, { message: "Loopback preview origin required." });
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
+    const name = req.url?.startsWith("/rpc/") && req.url.slice(5);
+    if (req.method !== "POST" || !procedures.has(name)) return send(res, 404, { message: "Unknown activity operation." });
+    if (String(req.headers["content-type"]).split(";")[0] !== "application/json") return send(res, 415, { message: "JSON is required." });
+    const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+    if (!token) return send(res, 401, { message: req.headers.authorization
+      ? "The local service rejected the SEVT session format."
+      : "The local service received no authorization header." });
+    let body = "";
+    for await (const chunk of req.setEncoding("utf8")) {
+      body += chunk;
+      if (body.length > 4096) return send(res, 413, { message: "Activity request too large." });
+    }
+    const args = JSON.parse(body);
+    const account = await identify(token);
+    if (!account) return send(res, 401, { message: "A verified SEVT profile is required." });
+
+    const result = await db.transaction(async tx => {
+      await tx.query("insert into auth.users values ($1) on conflict do nothing", [account.id]);
+      await tx.query("insert into public.profiles values ($1,$2) on conflict (id) do update set username = excluded.username",
+        [account.id, account.username]);
+      if (account.username === ownerName) {
+        await tx.query("insert into public.sevt_activity_access (owner_id,viewer_id,capture) values ($1,$1,true) on conflict do nothing",
+          [account.id]);
+      }
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [account.id]);
+      await tx.exec("set local role authenticated");
+      let params = [];
+      if (name === "sevt_activity_record") params = [
+        args.p_session, args.p_page, args.p_media ?? null, args.p_playback ?? "idle", args.p_position ?? null, args.p_duration ?? null
+      ];
+      if (name === "sevt_activity_configure") params = [args.p_username ?? null, args.p_capture ?? false];
+      return (await tx.query(procedures.get(name), params)).rows[0].result;
+    });
+    send(res, 200, result ?? null);
+  } catch (error) {
+    if (error.code === "42501") return send(res, 403, { message: "Activity access is required." });
+    if (error.code === "22023") return send(res, 400, { message: error.message });
+    if (error instanceof SyntaxError) return send(res, 400, { message: "Invalid JSON." });
+    send(res, 503, { message: "The local activity service is unavailable." });
+  }
+});
+server.listen(8766, "127.0.0.1", () => console.log("SEVT local activity service ready on 127.0.0.1:8766."));

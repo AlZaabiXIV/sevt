@@ -4,6 +4,10 @@ The Activity shortcut is in the top bar of the launcher and PLEXLA. The dashboar
 
 ## Local setup and verification
 
+The Main PC acceptance preview uses `http://localhost:8765/` and the loopback activity service on `127.0.0.1:8766`. The service verifies the browser's existing SEVT session with the account provider and runs the activity migration in a separate local PGlite database. It grants the initial roles to the verified account with the exact configured username and retains that assignment in the local database.
+
+To restart the service in a foreground terminal, provide the same directory, PGlite module, and owner values used for setup, then run `node tools/sevt-local-activity-server.mjs`. The environment variables are `SEVT_LOCAL_ACTIVITY_DATA`, `SEVT_LOCAL_ACTIVITY_PGLITE`, and `SEVT_LOCAL_ACTIVITY_OWNER`. On Main PC the data directory is `%LOCALAPPDATA%\SEVT\activity-local\database` and the configured owner is `Sinistero`. The browser's local dashboard reads this service while the production browser continues to use its hosted activity backend. The loopback preview omits network metrics because the existing live media connector is outside the local analytics setup.
+
 1. Use an isolated Supabase-compatible database. Apply `supabase/migrations/0027_activity_dashboard.sql` there. It starts with collection off and no assigned account.
 2. In the database console, choose the account that will manage access. Insert its authenticated account UUID into `public.sevt_activity_access(owner_id)` once. Set this UUID from the project's verified account records. The migration does not grant it to a browser or infer it from a display name.
 3. Sign into the test deployment as that account. Open **Activity**, enter the exact username that should see activity, turn on collection, then save. The owner account can assign itself.

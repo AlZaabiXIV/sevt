@@ -1081,7 +1081,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-activity.js?v=1"></script>
+<script src="../src/sevt-activity.js?v=2"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -7875,7 +7875,13 @@ function clearArtCache() {
         link: $("#activityDashboardLink"),
         uid: SINI_UID,
         activeWhenHidden: function () { return !!current && !activityVideo.paused && !activityVideo.ended; },
-        request: function (name, args) { return phoneVoiceRequest("rpc/" + name, args); },
+        request: function (name, args) {
+          return window.SevtActivity.request(name, args, async function () {
+            var uid = SINI_UID();
+            await ensureWebSession(false);
+            return MEDIA.sevtUser && SINI_UID() === uid ? MEDIA.sevtUser.accessToken : "";
+          }, function (rpc, params) { return phoneVoiceRequest("rpc/" + rpc, params); });
+        },
         state: function () {
           if (!current || activityVideo.ended) return { p_page: "plexla" };
           return {

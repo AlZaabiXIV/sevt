@@ -65,5 +65,24 @@
     return { changed: changed, refresh: update };
   }
 
-  window.SevtActivity = { start: start };
+  function isLocalPreview() {
+    return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === "8765";
+  }
+
+  async function request(name, args, getToken, hosted) {
+    if (!isLocalPreview()) return hosted(name, args);
+    var token = await getToken();
+    if (!token) throw new Error("The browser's SEVT session is unavailable.");
+    var reply = await fetch("http://127.0.0.1:8766/rpc/" + name, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(args || {}),
+      signal: AbortSignal.timeout(12000)
+    });
+    var data = await reply.json();
+    if (!reply.ok) throw new Error(data && data.message || "Local activity request failed.");
+    return data;
+  }
+
+  window.SevtActivity = { start: start, request: request, isLocalPreview: isLocalPreview };
 })();
