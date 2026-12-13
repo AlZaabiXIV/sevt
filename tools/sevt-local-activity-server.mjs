@@ -24,6 +24,8 @@ const procedures = new Map([
   ["sevt_activity_record", "select public.sevt_activity_record($1,$2,$3,$4,$5,$6) as result"],
   ["sevt_developer_unlock", "select public.sevt_developer_unlock($1) as result"],
   ["sevt_developer_lock", "select public.sevt_developer_lock() as result"],
+  ["sevt_plexla_library_visibility", "select public.sevt_plexla_library_visibility() as result"],
+  ["sevt_plexla_set_library_visibility", "select public.sevt_plexla_set_library_visibility($1,$2) as result"],
 ]);
 await mkdir(dataDir, { recursive: true });
 const db = new PGlite(dataDir);
@@ -42,6 +44,9 @@ if (!(await db.query("select to_regclass('public.sevt_activity_access') as insta
 }
 if (!(await db.query("select to_regclass('public.sevt_developer_tokens') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0028_developer_activity_sessions.sql", import.meta.url), "utf8"));
+}
+if (!(await db.query("select to_regclass('public.sevt_plexla_hidden_libraries') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0029_plexla_library_visibility.sql", import.meta.url), "utf8"));
 }
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
@@ -133,6 +138,7 @@ const server = createServer(async (req, res) => {
       ];
       if (name === "sevt_activity_configure") params = [args.p_username ?? null, args.p_capture ?? false];
       if (name === "sevt_developer_unlock") params = [args.p_token ?? null];
+      if (name === "sevt_plexla_set_library_visibility") params = [args.p_section ?? null, args.p_hidden ?? null];
       return (await tx.query(procedures.get(name), params)).rows[0].result;
     });
     send(res, 200, result ?? null);

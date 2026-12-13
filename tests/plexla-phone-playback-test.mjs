@@ -226,7 +226,7 @@ test("a casual year request picks a matching movie and recommendations only repl
   const values = new Map();
   const context = {
     window: {},
-    state: { libs: [{ key: "authorized", type: "movie" }] },
+    availableLibraries: () => [{ key: "authorized", type: "movie" }],
     BRIDGE: "configured",
     SINI_LAST_ITEM: null,
     SINI_UID: () => "owner",
@@ -258,7 +258,7 @@ test("random playback can try another matching movie after a failed stream", asy
   const effects = [];
   const context = {
     window: {},
-    state: { libs: [{ key: "authorized", type: "movie" }] },
+    availableLibraries: () => [{ key: "authorized", type: "movie" }],
     BRIDGE: "configured",
     SINI_LAST_ITEM: null,
     SINI_UID: () => "owner",
@@ -309,7 +309,7 @@ test("a year request can use a filtered page without a count and rechecks the ac
   let returned = candidates;
   const context = {
     window: {},
-    state: { libs: [{ key: "authorized", type: "movie" }] },
+    availableLibraries: () => [{ key: "authorized", type: "movie" }],
     BRIDGE: "configured",
     SINI_LAST_ITEM: null,
     Math: Object.assign(Object.create(Math), { random: () => 0 }),

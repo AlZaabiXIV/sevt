@@ -98,6 +98,7 @@ try {
 
   await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/0028_developer_activity_sessions.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/0029_plexla_library_visibility.sql", import.meta.url), "utf8"));
   await sql("insert into public.sevt_developer_tokens(account_id,token_hash) values ($1,sha256(convert_to('test-token','UTF8')))", [owner]);
   await as("authenticated", owner);
   assert.equal((await sql("select public.sevt_activity_access_status() as access"))[0].access, null);
@@ -107,9 +108,27 @@ try {
   assert.equal((await sql("select public.sevt_developer_unlock('wrong') as session"))[0].session, null);
   const unlock = (await sql("select public.sevt_developer_unlock('test-token') as session"))[0].session;
   assert.ok(unlock.session);
+  const visibility = async () => (await sql("select public.sevt_plexla_library_visibility() as config"))[0].config;
+  const setVisibility = (key, hidden) => sql("select public.sevt_plexla_set_library_visibility($1,$2)", [key, hidden]);
+  assert.deepEqual(await visibility(), { hidden: [], can_manage: false });
+  await assert.rejects(setVisibility("17", true), { code: "42501" });
   await sql("select set_config('request.headers',$1,false)", [JSON.stringify({ "x-sevt-developer-session": unlock.session })]);
   assert.equal((await sql("select public.sevt_activity_access_status() as access"))[0].access.viewer, true);
   assert.equal((await snapshot()).capture, false);
+  await assert.rejects(setVisibility("bad", true), { code: "22023" });
+  await setVisibility("17", true);
+  await setVisibility("17", true);
+  assert.deepEqual(await visibility(), { hidden: ["17"], can_manage: true });
+  await as("authenticated", visitor);
+  assert.deepEqual(await visibility(), { hidden: ["17"], can_manage: false });
+  await assert.rejects(setVisibility("17", false), { code: "42501" });
+  await assert.rejects(sql("select * from public.sevt_plexla_hidden_libraries"), { code: "42501" });
+  await as("anon");
+  await assert.rejects(visibility(), { code: "42501" });
+  await as("authenticated", owner);
+  await setVisibility("17", false);
+  assert.deepEqual(await visibility(), { hidden: [], can_manage: true });
+  console.log("PASS library visibility is reversible and server-enforced");
   await as("authenticated", visitor);
   await assert.rejects(snapshot(), { code: "42501" });
   await as("authenticated", owner);

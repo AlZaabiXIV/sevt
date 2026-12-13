@@ -470,7 +470,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .track .badge2{font-size:.62rem;border:1px solid var(--border);border-radius:5px;padding:1px 5px;color:var(--muted)}
 .track .badge2.on{border-color:var(--accent);color:var(--accent)}
 .season-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px}
-.season-card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;color:var(--text);text-align:left;padding:0}
+.season-card{position:relative;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;color:var(--text);text-align:left;padding:0}
+.season-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.season-open:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .season-card:hover{background:var(--card-hover)}
 .season-card .art{position:relative;aspect-ratio:2/3;background:var(--bg2)}
 .season-card .art img{width:100%;height:100%;object-fit:contain;display:block}
@@ -724,6 +726,9 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .lib-item{display:flex;align-items:center;gap:9px;flex:1;min-width:0;background:transparent;border:0;color:var(--muted);padding:8px;border-radius:7px;text-align:left;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib-item:hover{background:transparent;color:var(--text)}
 .lib-item.pinned{box-shadow:none;color:var(--text)}
+.nav-item.active,.lib-item.active,.lib-item.pinned.active{background:#322919;color:#f5c451;box-shadow:inset 3px 0 #f5c451}
+.recent-library{display:inline-flex;gap:4px;align-items:center;margin:4px 10px 4px 0}
+.library-hidden-label{flex:none;color:var(--muted);font-size:.67rem}
 .lib-item .lib-ico{flex:none;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .lib-row .lib-more{opacity:0;transition:opacity .15s}  /* hover/focus only, per owner interface rule */
 .lib-row:hover .lib-more,.lib-row:focus-within .lib-more,.lib-more:focus{opacity:1}
@@ -792,7 +797,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
     <div class="brand">
       <img class="brand-logo" src="../assets/branding/plexla/plexla-logo-header.png" alt="PLEXLA — Your Media. Your Way.">
     </div>
-    <button class="nav-item active" data-nav="home">
+    <button class="nav-item active" data-nav="home" aria-current="page">
       <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/></svg>Home
     </button>
     <button class="nav-item" data-nav="movies">
@@ -1081,7 +1086,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=3"></script>
+<script src="../src/sevt-version.js?v=4"></script>
 <script src="../src/sevt-activity.js?v=3"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
@@ -1397,6 +1402,22 @@ function clearArtCache() {
     p.then(clear, clear);
     return p;
   }
+  function normalizeChildren(mc) {
+    var out = { items: [], dirs: [] };
+    var seen = new Set();
+    [[mc.Metadata, false], [mc.Directory, true], [mc.Video, false]].forEach(function (group) {
+      var entries = Array.isArray(group[0]) ? group[0] : group[0] ? [group[0]] : [];
+      entries.forEach(function (item) {
+        if (!item || !item.ratingKey) return;
+        var key = String(item.ratingKey);
+        if (seen.has(key)) return;
+        seen.add(key);
+        var directory = /^(season|directory)$/i.test(item.type || "") || (group[1] && !/^(episode|track|movie)$/i.test(item.type || ""));
+        (directory ? out.dirs : out.items).push(item);
+      });
+    });
+    return out;
+  }
   function mdmChildren(key, opts) {
     opts = opts || {};
     var k = String(key);
@@ -1406,7 +1427,8 @@ function clearArtCache() {
     return pmde("/library/metadata/" + encodeURIComponent(k) + "/children").then(function (res) {
       if (res.status !== "ok") return { status: res.status, items: [], dirs: [], error: res.error };
       var mc = (res.data && res.data.MediaContainer) || {};
-      var out = { status: "ok", items: mc.Metadata || [], dirs: mc.Directory || [], container: mc, error: null };
+      var children = normalizeChildren(mc);
+      var out = { status: "ok", items: children.items, dirs: children.dirs, container: mc, error: null };
       mdmChildCache[k] = { at: Date.now(), items: out.items, dirs: out.dirs, container: mc };
       return out;
     }).catch(function (e) {
@@ -1614,7 +1636,7 @@ function clearArtCache() {
   // ---- Plexla Media Data Engine (PMDE): reusable data access ----
   function fetchAll(type, opts) {
     opts = opts || {};
-    var libs = state.libs.filter(function (l) { return l.type === type; });
+    var libs = availableLibraries().filter(function (l) { return l.type === type && (!opts.keys || opts.keys.indexOf(String(l.key)) !== -1); });
     if (!libs.length) return Promise.resolve({ status: "empty", items: [], error: null });
     return Promise.all(libs.map(function (l) {
       var url = "/library/sections/" + l.key + "/all?sort=" + (opts.sort || "addedAt:desc") + "&X-Plex-Container-Start=0&X-Plex-Container-Size=" + (opts.size || 40) + (opts.type ? "&type=" + opts.type : "");
@@ -1840,6 +1862,7 @@ function clearArtCache() {
     cancelPreview(); stopSpotRotation();
     detailSeq++; closeDetail();
     state.view = "discovery";
+    syncSidebarSelection();
     var c = $("#content");
     c.innerHTML = '<div class="lib-head"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn" id="discBack">\u2039 Back to Home</button><span class="page-title" style="margin:0">' + esc(title) + '</span><span class="lib-count">' + items.length + ' titles</span></div></div>' +
       (why ? '<div class="motion-note" id="discExpl" style="margin-bottom:12px">' + esc(why) + '</div>' : '<div class="motion-note" id="discExpl"></div>') +
@@ -1908,6 +1931,7 @@ function clearArtCache() {
   }
   function renderWatchlist() {
     cancelPreview(); state.view = "watchlist"; state.curLib = null;
+    syncSidebarSelection();
     var c = $("#content"), mySeq = ++reqSeq;
     var filter = "all", q = "", view = prefs.wlView || "grid", sort = "added";
     c.innerHTML = '<div class="lib-head"><div><span class="page-title" style="margin:0">Watchlist</span><span class="lib-type">My Watchlist</span><span class="lib-count" id="wlCount"></span></div>' +
@@ -2058,6 +2082,7 @@ function clearArtCache() {
     var pl = playlistById(id);
     if (!pl) { go("playlists"); return; }
     state.view = "playlist"; state.param = id; state.curLib = null;
+    syncSidebarSelection();
     cancelPreview();
     var c = $("#content");
     c.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
@@ -2079,23 +2104,30 @@ function clearArtCache() {
   }
 
   function renderHome() {
+    state.view = "home";
     state.curLib = null;
+    syncSidebarSelection();
     cancelPreview();
     stopSpotRotation();
     var homeMySeq = ++homeSeq;
     var c = $("#content");
-    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><div style="display:flex;gap:8px"><button class="btn" id="surpriseBtn">Surprise Me</button><button class="btn" id="customizeBtn">Customize</button></div></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
+    c.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="page-title" style="margin:0">Home</div><div style="display:flex;gap:8px"><button class="btn" id="surpriseBtn">Surprise Me</button><button class="btn" id="customizeBtn">Arrange Home</button></div></div><div id="spotWrap"></div><div id="homeRows">' + spinner() + '</div>';
     var cb = $("#customizeBtn");
     if (cb) cb.addEventListener("click", customizePanel);
     var sb = $("#surpriseBtn"); if (sb) sb.addEventListener("click", surpriseMe);
     if (custPanelOpen) buildCustomizePanel();
+    var movieSources = recentMovieLibraryKeys();
+    var useAllMovies = movieSources.length === availableLibraries().filter(function (lib) { return lib.type === "movie"; }).length;
     Promise.all([
       stateDeck(),
       fetchAll("movie", { sort: "addedAt:desc", size: 60 }),
       fetchAll("show", { sort: "addedAt:desc", size: 60 }),
-      fetchAll("show", { sort: "addedAt:desc", size: 60, type: 4 })
+      fetchAll("show", { sort: "addedAt:desc", size: 60, type: 4 }),
+      useAllMovies ? null : fetchAll("movie", { sort: "addedAt:desc", size: 60, keys: movieSources })
     ]).then(function (r) {
-      if (homeMySeq !== homeSeq) return;
+      if (homeMySeq !== homeSeq || state.view !== "home") return;
+      var recentMoviesRes = r[4] || r[1];
+      var recentMovies = recentMoviesRes.items.map(applyState).sort(byFieldDesc("addedAt"));
       var deckRes = r[0];
       var deck = (deckRes.status === "ok" && deckRes.items) ? deckRes.items : [];
       deck = dedupeContinue(deck);
@@ -2108,12 +2140,12 @@ function clearArtCache() {
       function isErr(s) { return s && s !== "ok" && s !== "empty"; }
       var stat = {
         continue: deckRes.status,
-        movies: moviesRes.status, shows: showsRes.status, episodes: episodesRes.status,
+        movies: recentMoviesRes.status, shows: showsRes.status, episodes: episodesRes.status,
         released: moviesRes.status, played: (moviesRes.status === "ok" || showsRes.status === "ok") ? "ok" : (isErr(moviesRes.status) ? moviesRes.status : showsRes.status),
         unwatchedMovies: moviesRes.status, unwatchedShows: showsRes.status,
         recommendedMovies: moviesRes.status, recommendedShows: showsRes.status
       };
-      var errs = { continue: deckRes, movies: moviesRes, shows: showsRes, episodes: episodesRes, released: moviesRes, played: moviesRes, unwatchedMovies: moviesRes, unwatchedShows: showsRes, recommendedMovies: moviesRes, recommendedShows: showsRes };
+      var errs = { continue: deckRes, movies: recentMoviesRes, shows: showsRes, episodes: episodesRes, released: moviesRes, played: moviesRes, unwatchedMovies: moviesRes, unwatchedShows: showsRes, recommendedMovies: moviesRes, recommendedShows: showsRes };
       if (prefs.spotlight !== false) {
         var src = prefs.spotlightSource || "recent";
         if (src === "manual") {
@@ -2131,9 +2163,9 @@ function clearArtCache() {
       var arr = migrateArrangement();
       var released = movies.slice().sort(byStrDesc("originallyAvailableAt")).slice(0, 20);
       var played = movies.concat(shows).filter(function (it) { return it.lastViewedAt; }).sort(byFieldDesc("lastViewedAt")).slice(0, 20);
-      var movieKeys = state.libs.filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); });
-      var showKeys = state.libs.filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); });
-      var moreMovies = (moviesRes.total != null && moviesRes.total > 20) ? { id: "more-movies", label: "Recently Added Movies", title: "Recently Added Movies", keys: movieKeys, type: "", sort: "addedAt:desc", mode: "recent" } : null;
+      var movieKeys = availableLibraries().filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); });
+      var showKeys = availableLibraries().filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); });
+      var moreMovies = ((recentMoviesRes.total || recentMovies.length) > 20) ? { id: "more-movies", label: "Recently Added Movies", title: "Recently Added Movies", keys: movieSources, type: "", sort: "addedAt:desc", mode: "recent" } : null;
       var moreEpisodes = (episodesRes.total != null && episodesRes.total > 20) ? { id: "more-episodes", label: "Recently Added Episodes", title: "Recently Added Episodes", keys: showKeys, type: "4", sort: "addedAt:desc", mode: "episodes" } : null;
       var morePlayed = (movieKeys.concat(showKeys).length && ((moviesRes.total || 0) + (showsRes.total || 0) > 40)) ? { id: "more-played", label: "Recently Played", title: "Recently Played", keys: movieKeys.concat(showKeys), type: "", sort: "lastViewedAt:desc", mode: "played" } : null;
       function bld(key, title, fn) { return function () { return isErr(stat[key]) ? sectionError(title, errs[key]) : fn(); }; }
@@ -2143,7 +2175,7 @@ function clearArtCache() {
         "because": bld("because", "Because You Watched", function () { return because ? row("Because You Watched " + because.ref.title, "", because.items) : ""; }),
         "recommended": bld("recommended", "Recommended for You", function () { return recommended.length ? row("Recommended for You", "", recommended) : ""; }),
         "hidden": bld("hidden", "Hidden Gems", function () { return hidden.length ? row("Hidden Gems", "", hidden) : ""; }),
-        "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", movies.slice(0, 20), false, moreMovies); }),
+        "movies": bld("movies", "Recently Added Movies", function () { return row("Recently Added Movies", "", recentMovies.slice(0, 20), false, moreMovies); }),
         "shows": bld("shows", "Recently Added TV Shows", function () { return row("Recently Added TV Shows", "", shows.slice(0, 20)); }),
         "episodes": bld("episodes", "Recently Added Episodes", function () { return episodeRow(episodes.slice(0, 20), moreEpisodes); }),
         "released": bld("released", "Recently Released Movies", function () { return row("Recently Released Movies", "", released); }),
@@ -2161,7 +2193,7 @@ function clearArtCache() {
           if (builders[e.key]) html += builders[e.key]();
         } else if (e.kind === "custom") {
           var def = (prefs.customRows || []).find(function (r) { return String(r.id) === String(e.ref); });
-          if (!def) return;
+          if (!def || !availableLibraries().some(function (lib) { return String(lib.key) === String(def.libKey); })) return;
           html += '<div class="section"><div class="section-head"><h2>' + esc(def.title) + '</h2></div>' + carousel("crow-" + def.id, spinner(), null) + '</div>';
           customJobs.push(def);
         }
@@ -2194,11 +2226,11 @@ function clearArtCache() {
   }
 
   function recentMovies() {
-    var libs = state.libs.filter(function (l) { return l.type === "movie"; });
+    var libs = availableLibraries().filter(function (l) { return l.type === "movie"; });
     return fetchLatest(libs, 20);
   }
   function recentShows() {
-    var libs = state.libs.filter(function (l) { return l.type === "show"; });
+    var libs = availableLibraries().filter(function (l) { return l.type === "show"; });
     return fetchLatest(libs, 20);
   }
   function fetchLatest(libs, n) {
@@ -2313,14 +2345,13 @@ function clearArtCache() {
       '<div class="lib-info"><div class="t">' + esc(title) + '</div><div class="s">' + esc(meta) + '</div></div>' +
       '<button class="more" data-key="' + esc(it.ratingKey) + '" data-type="' + esc(it.type) + '" aria-label="More">\u22ef</button></div>';
   }
-  function renderMovies() { renderLibraryView({ type: "movie", title: "Movies", keys: state.libs.filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); }) }); }
-  function renderShows() { renderLibraryView({ type: "show", title: "TV Shows", keys: state.libs.filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); }) }); }
+  function renderMovies() { renderLibraryView({ type: "movie", title: "Movies", keys: availableLibraries().filter(function (l) { return l.type === "movie"; }).map(function (l) { return String(l.key); }) }); }
+  function renderShows() { renderLibraryView({ type: "show", title: "TV Shows", keys: availableLibraries().filter(function (l) { return l.type === "show"; }).map(function (l) { return String(l.key); }) }); }
   function renderLibrary(key) {
-    var lib = state.libs.find(function (l) { return String(l.key) === String(key); });
+    var lib = availableLibraries().find(function (l) { return String(l.key) === String(key); });
     if (!lib) return;
     state.curLib = key;
     state.view = "library"; state.param = key;
-    $$(".nav-item[data-nav]").forEach(function (n) { n.classList.remove("active"); });
     renderSidebar();
     renderLibraryView({ type: lib.type, title: lib.title, keys: [String(key)] });
   }
@@ -2580,6 +2611,7 @@ function clearArtCache() {
   function renderCollectionView(def) {
     cancelPreview(); stopSpotRotation();
     state.view = "collection";
+    syncSidebarSelection();
     var c = $("#content"), mySeq = ++reqSeq;
     var size = 120, loaded = [], q = "", sort = def.sort || "addedAt:desc", total = null, loadStatus = "ok", offsets = {};
     c.innerHTML = '<div class="lib-head"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
@@ -2948,12 +2980,13 @@ function clearArtCache() {
         var art = img(s.thumb || s.art || it.thumb);
         var p = (s.leafCount && s.viewedLeafCount) ? Math.round(s.viewedLeafCount / s.leafCount * 100) : 0;
         var label = (Number(s.index) === 0 ? "Specials" : (s.title || ("Season " + s.index)));
-        return '<button class="season-card" data-season-key="' + esc(s.ratingKey) + '" data-season-index="' + esc(s.index) + '">' +
-          '<div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph">' + esc(label.charAt(0)) + '</div>') + watchedTick(s) + '<button class="more" data-key="' + esc(s.ratingKey) + '" data-type="season" aria-label="Season options">\u22ef</button>' + (p ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + p + '%"></i></div></div>' : '') + '</div>' +
-          '<div class="cap"><div class="t">' + esc(label) + '</div><div class="s">' + (s.leafCount != null ? s.leafCount + " episodes" : "") + (p ? ' \u00b7 ' + p + '% watched' : '') + '</div></div></button>';
+        return '<article class="season-card" data-season-key="' + esc(s.ratingKey) + '" data-season-index="' + esc(s.index) + '"><button type="button" class="season-open">' +
+          '<div class="art">' + (art ? '<img src="' + esc(art) + '" alt="">' : '<div class="ph">' + esc(label.charAt(0)) + '</div>') + watchedTick(s) + (p ? '<div class="pbar"><div class="progress" style="margin:0"><i style="width:' + p + '%"></i></div></div>' : '') + '</div>' +
+          '<div class="cap"><div class="t">' + esc(label) + '</div><div class="s">' + (s.leafCount != null ? s.leafCount + " episodes" : "") + (p ? ' \u00b7 ' + p + '% watched' : '') + '</div></div></button>' + '<button class="more" data-key="' + esc(s.ratingKey) + '" data-type="season" aria-label="Season options">\u22ef</button>' + '</article>';
       }).join("");
-      grid.querySelectorAll("[data-season-key]").forEach(function (b) {
-        b.addEventListener("click", function () {
+      grid.querySelectorAll(".season-open").forEach(function (button) {
+        var b = button.parentElement;
+        button.addEventListener("click", function () {
           pushDetail(b.getAttribute("data-season-key"), "season", { showKey: it.ratingKey, showTitle: it.title, seasonIndex: b.getAttribute("data-season-index"), seasons: seasons, showPoster: it.thumb, showArt: it.art });
         });
       });
@@ -2994,7 +3027,7 @@ function clearArtCache() {
     ];
   }
   function renderSeasonPage(entry, it) {
-    var ov = $("#detailOverlay"), ctx = entry.ctx || {};
+    var ov = $("#detailOverlay"), ctx = entry.ctx || {}, mySeq = detailSeq;
     var showKey = ctx.showKey || it.parentRatingKey;
     var showTitle = ctx.showTitle || it.parentTitle || "TV Show";
     var poster = it.thumb || ctx.showPoster;
@@ -3018,16 +3051,32 @@ function clearArtCache() {
     ov.innerHTML = html; wireCommon(entry, it);
     var sw = $("#seasonSwitch"); if (sw) sw.addEventListener("change", function () { pushDetail(sw.value, "season", { showKey: showKey, showTitle: showTitle, seasons: ctx.seasons, showPoster: ctx.showPoster, showArt: ctx.showArt }); });
     mdmChildren(it.ratingKey).then(function (res) {
+      if (mySeq !== detailSeq) return;
       var box = $("#epList"); if (!box) return;
-      if (res.status !== "ok") { box.innerHTML = errorInline(res); return; }
+      if (res.status !== "ok") {
+        box.innerHTML = errorInline(res);
+        box.querySelector("[data-inline-retry]").addEventListener("click", function () {
+          mdmInvalidate(it.ratingKey);
+          renderSeasonPage(entry, it);
+        });
+        return;
+      }
       var eps = (res.items || []).slice().sort(function (a, b) { return (Number(a.index) || 0) - (Number(b.index) || 0); });
       if (!eps.length) { box.innerHTML = '<div class="mp-empty">No episodes listed for this season.</div>'; return; }
       box.innerHTML = eps.map(function (ep, i) { return episodeCard(ep, i); }).join("");
       box.querySelectorAll("[data-ep-index]").forEach(function (card) {
-        card.addEventListener("click", function (e) {
-          if (e.target.closest && e.target.closest("[data-ep-play]")) return;
+        function openEpisode() {
           var i = Number(card.getAttribute("data-ep-index"));
           pushDetail(eps[i].ratingKey, "episode", { showKey: showKey, showTitle: showTitle, seasonKey: it.ratingKey, seasonIndex: it.index, episodes: eps, index: i });
+        }
+        card.addEventListener("click", function (e) {
+          if (!e.target.closest("button")) openEpisode();
+        });
+        card.addEventListener("keydown", function (e) {
+          if (e.target === card && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            openEpisode();
+          }
         });
       });
       box.querySelectorAll("[data-ep-play]").forEach(function (b) {
@@ -3091,7 +3140,7 @@ function clearArtCache() {
     mdmChildren(it.ratingKey).then(function (res) {
       var g = $("#albumGrid"); if (!g) return;
       if (res.status !== "ok") { g.innerHTML = errorInline(res); return; }
-      var albums = (res.items || res.dirs || []).filter(function (x) { return !x.type || x.type === "album"; });
+      var albums = res.items.concat(res.dirs).filter(function (x) { return !x.type || x.type === "album"; });
       if (!albums.length) { g.innerHTML = '<div class="mp-empty">No albums listed.</div>'; return; }
       g.innerHTML = albums.map(function (a) {
         var art = img(a.thumb);
@@ -4895,9 +4944,8 @@ function clearArtCache() {
   function go(view, param) {
     cancelPreview();
     discoverySeq++;
-    state.view = view; state.param = param;
+    state.view = view; state.param = param; state.curLib = null;
     $("#sidebar").classList.remove("open");
-    $$(".nav-item[data-nav]").forEach(function (n) { n.classList.toggle("active", n.getAttribute("data-nav") === view); });
     try { renderSidebar(); } catch (e) {}
     if (view === "home") renderHome();
     else if (view === "movies") renderMovies();
@@ -5423,7 +5471,9 @@ function clearArtCache() {
     var q = $("#searchInput").value.trim();
     if (!q) return;
     state.view = "search";
-    $$(".nav-item[data-nav]").forEach(function (n) { n.classList.remove("active"); });
+    state.curLib = null;
+    state.param = q;
+    syncSidebarSelection();
     return renderSearch(q);
   }
   $("#searchBtn").addEventListener("click", runSearch);
@@ -5776,7 +5826,7 @@ function clearArtCache() {
     prefs.libView = p.libView || prefs.libView || "grid";
     prefs.watchlist = Array.isArray(p.watchlist) ? p.watchlist.slice() : [];
   }
-  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "cte", "motion", "discovery", "profileLink"];
+  var CLOUD_ACCOUNT_KEYS = ["spotlight", "spotlightSource", "spotlightLibs", "spotlightManual", "spotlightInterval", "rotate", "posterSize", "density", "sidebar", "arrangement", "customRows", "recentMovieExcludedLibraries", "cte", "motion", "discovery", "profileLink"];
   function cloudPayload() {
     captureProfilePrefs();
     var account = {};
@@ -6307,11 +6357,71 @@ function clearArtCache() {
     var i = o.indexOf(String(key));
     return i < 0 ? 9999 : i;
   }
+  var libraryVisibility = { hidden: [], can_manage: false };
+  var libraryVisibilityRequest = 0;
+  var libraryVisibilitySaving = false;
+  function availableLibraries() {
+    return state.libs.filter(function (lib) {
+      return libraryVisibility.can_manage || libraryVisibility.hidden.indexOf(String(lib.key)) === -1;
+    });
+  }
+  async function activityRequest(name, args) {
+    var uid = SINI_UID();
+    return window.SevtActivity.request(name, args, async function () {
+      await ensureWebSession(false);
+      return MEDIA.sevtUser && SINI_UID() === uid ? MEDIA.sevtUser.accessToken : "";
+    }, function (rpc, params) { return phoneVoiceRequest("rpc/" + rpc, params); });
+  }
+  function applyLibraryVisibility(result) {
+    if (!result || !Array.isArray(result.hidden)) return;
+    var changed = JSON.stringify(result) !== JSON.stringify(libraryVisibility);
+    libraryVisibility = result;
+    if (!changed || !state.libs.length) return;
+    renderSidebar();
+    if (state.view === "library" && !availableLibraries().some(function (lib) { return String(lib.key) === String(state.curLib); })) go("home");
+    else if (state.view === "home" || state.view === "movies" || state.view === "shows") go(state.view);
+  }
+  async function refreshLibraryVisibility() {
+    if (!window.SevtActivity || !MEDIA.sevtUser || libraryVisibilitySaving) return;
+    var seq = ++libraryVisibilityRequest;
+    try {
+      var result = await activityRequest("sevt_plexla_library_visibility", {});
+      if (seq === libraryVisibilityRequest) applyLibraryVisibility(result);
+    } catch (_) {
+      if (seq === libraryVisibilityRequest && libraryVisibility.can_manage) {
+        applyLibraryVisibility({ hidden: libraryVisibility.hidden, can_manage: false });
+      }
+    }
+  }
+  async function setLibraryVisibility(key, hidden) {
+    if (libraryVisibilitySaving) return;
+    libraryVisibilitySaving = true;
+    ++libraryVisibilityRequest;
+    try {
+      await activityRequest("sevt_plexla_set_library_visibility", { p_section: String(key), p_hidden: hidden });
+      showToast(hidden ? "Library hidden from other users" : "Library shown to other users", "ok");
+    } catch (error) {
+      showToast(error.message || "Could not change library visibility", "err");
+    } finally {
+      libraryVisibilitySaving = false;
+      refreshLibraryVisibility();
+    }
+  }
   function orderedLibs() {
-    return state.libs.slice().sort(function (a, b) {
+    return availableLibraries().sort(function (a, b) {
       var ia = libOrderIndex(a.key), ib = libOrderIndex(b.key);
       if (ia !== ib) return ia - ib;
       return String(a.title || "").localeCompare(String(b.title || ""));
+    });
+  }
+  function syncSidebarSelection() {
+    $$(".nav-item[data-nav], .lib-item[data-key]").forEach(function (button) {
+      var selected = button.hasAttribute("data-nav")
+        ? button.getAttribute("data-nav") === state.view
+        : state.view === "library" && button.getAttribute("data-key") === String(state.curLib);
+      button.classList.toggle("active", selected);
+      if (selected) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
     });
   }
   function renderSidebar() {
@@ -6333,10 +6443,16 @@ function clearArtCache() {
         : l.type === "photo" ? '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 19"/>'
         : '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/>';
       b.innerHTML = '<svg class="lib-ico" viewBox="0 0 24 24" aria-hidden="true">' + ico + '</svg><span>' + esc(l.title) + '</span>';
-      b.title = l.title;
+      var hidden = libraryVisibility.hidden.indexOf(String(l.key)) !== -1;
+      if (hidden) {
+        var badge = document.createElement("span");
+        badge.className = "library-hidden-label";
+        badge.textContent = "Hidden";
+        b.appendChild(badge);
+      }
+      b.title = hidden ? l.title + " (hidden from other users)" : l.title;
       b.setAttribute("data-key", l.key);
       b.addEventListener("click", function () { renderLibrary(l.key); });
-      if (state.view === "library" && String(state.curLib) === String(l.key)) b.classList.add("active");
       var more = document.createElement("button");
       more.className = "lib-more";
       more.textContent = "\u22ee";
@@ -6351,6 +6467,7 @@ function clearArtCache() {
       var h = document.createElement("div"); h.className = "lib-group-head"; h.textContent = "Libraries"; nav.appendChild(h);
     }
     rest.forEach(function (l) { nav.appendChild(row(l)); });
+    syncSidebarSelection();
     if (!state.libs.length) nav.innerHTML = '<div class="sini-test" style="padding:8px">No libraries loaded yet.</div>';
   }
 
@@ -6485,6 +6602,10 @@ function clearArtCache() {
     m.innerHTML = "";
     function item(label, fn) { var x = document.createElement("button"); x.textContent = label; x.addEventListener("click", function () { hideContextMenu(); fn(); }); m.appendChild(x); }
     item("Open", function () { renderLibrary(l.key); });
+    if (libraryVisibility.can_manage) {
+      var hidden = libraryVisibility.hidden.indexOf(String(l.key)) !== -1;
+      item(hidden ? "Show to other users" : "Hide from other users", function () { setLibraryVisibility(l.key, !hidden); });
+    }
     var isPinned = (prefs.pinned || []).map(String).indexOf(String(l.key)) !== -1;
     item(isPinned ? "Unpin" : "Pin", function () { togglePin(l.key); });
     if (isPinned) { item("Move up", function () { movePin(l.key, -1); }); item("Move down", function () { movePin(l.key, 1); }); }
@@ -6540,6 +6661,13 @@ function clearArtCache() {
     custPanelOpen = true;
     buildCustomizePanel();
   }
+  var recentSourcesOpen = false;
+  function recentMovieLibraryKeys() {
+    var excluded = Array.isArray(prefs.recentMovieExcludedLibraries) ? prefs.recentMovieExcludedLibraries : [];
+    return availableLibraries().filter(function (lib) {
+      return lib.type === "movie" && excluded.indexOf(String(lib.key)) === -1;
+    }).map(function (lib) { return String(lib.key); });
+  }
   function buildCustomizePanel() {
     var host = $("#content");
     if (!host) return;
@@ -6554,8 +6682,14 @@ function clearArtCache() {
     function sel(id, opts, current) {
       return '<select class="input" id="' + id + '">' + opts.map(function (o) { return '<option value="' + o.v + '"' + (o.v === current ? " selected" : "") + '>' + o.label + '</option>'; }).join("") + '</select>';
     }
+    var recentKeys = recentMovieLibraryKeys();
+    var recentChecks = availableLibraries().filter(function (lib) { return lib.type === "movie"; }).map(function (lib) {
+      var key = String(lib.key);
+      return '<label class="recent-library"><input type="checkbox" data-recent-library="' + esc(key) + '"' +
+        (recentKeys.indexOf(key) !== -1 ? " checked" : "") + '> ' + esc(lib.title) + '</label>';
+    }).join("");
     var src = prefs.spotlightSource || "recent";
-    var libChecks = state.libs.map(function (l) {
+    var libChecks = availableLibraries().map(function (l) {
       var on = !prefs.spotlightLibs || prefs.spotlightLibs.indexOf(String(l.key)) !== -1;
       return '<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;margin:3px 0"><input type="checkbox" data-lib="' + l.key + '"' + (on ? " checked" : "") + '>' + esc(l.title) + '</label>';
     }).join("");
@@ -6568,7 +6702,9 @@ function clearArtCache() {
       '<div class="cust-group"><div class="lbl">Spotlight libraries</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">' + (libChecks || '<span style="font-size:.82rem;color:var(--muted)">No libraries</span>') + '</div></div>' +
       '<div class="cust-group"><div class="lbl">Poster size</div>' + btns([{v:"small",label:"Small"},{v:"medium",label:"Medium"},{v:"large",label:"Large"},{v:"xl",label:"Extra Large"}], prefs.posterSize || "medium") + '</div>' +
       '<div class="cust-group"><div class="lbl">Density</div>' + btns([{v:"comfortable",label:"Comfortable"},{v:"compact",label:"Compact"}], prefs.density || "comfortable") + '</div>' +
-      '<div class="cust-group"><div class="lbl">Homepage arrangement</div><div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Built-in sections and custom rows share one order. Move any row; hiding keeps its position.</div><div id="arrangeList"></div><button class="btn" id="addLibRow" style="margin-top:8px">Add Library Row</button></div>' +
+      '<div class="cust-group"><div class="lbl">Homepage arrangement</div><div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Built-in sections and custom rows share one order. Move any row; hiding keeps its position.</div><div id="arrangeList"></div>' +
+        (recentChecks ? '<details id="recentLibrarySources"><summary>Recently Added Movies libraries</summary>' + recentChecks + '</details>' : '') +
+        '<button class="btn" id="addLibRow" style="margin-top:8px">Add Library Row</button></div>' +
       '<div class="cust-group"><button class="btn" id="restoreDefaults">Restore default arrangement</button><div style="font-size:.72rem;color:var(--muted);margin-top:6px">Resets section order and visibility only; keeps custom rows, server and other settings.</div></div>';
     host.insertBefore(p, host.firstChild);
 
@@ -6597,6 +6733,23 @@ function clearArtCache() {
       });
     });
 
+    var recentLibrarySources = p.querySelector("#recentLibrarySources");
+    if (recentLibrarySources) {
+      recentLibrarySources.open = recentSourcesOpen;
+      recentLibrarySources.addEventListener("toggle", function () { recentSourcesOpen = recentLibrarySources.open; });
+      recentLibrarySources.addEventListener("change", function (event) {
+        var key = event.target.getAttribute("data-recent-library");
+        if (!key) return;
+        var excluded = (prefs.recentMovieExcludedLibraries || []).filter(function (value) { return value !== key; });
+        if (!event.target.checked) excluded.push(key);
+        prefs.recentMovieExcludedLibraries = excluded;
+        savePrefs();
+        renderHome();
+        var inputs = $("#recentLibrarySources").querySelectorAll("input");
+        var nextInput = Array.from(inputs).find(function (input) { return input.getAttribute("data-recent-library") === key; });
+        if (nextInput) nextInput.focus();
+      });
+    }
     // ---- Unified homepage arrangement (built-in + custom in one list) ----
     function libTitle(key) { var l = state.libs.find(function (x) { return String(x.key) === String(key); }); return l ? l.title : "(unavailable library)"; }
     function findEntry(id) { return (prefs.arrangement || []).find(function (e) { return e.id === id; }); }
@@ -6650,7 +6803,7 @@ function clearArtCache() {
     function editCustomRow(ref) {
       var el = p.querySelector("#arrangeList"); if (!el) return;
       var r = (prefs.customRows || []).find(function (x) { return String(x.id) === String(ref); }); if (!r) return;
-      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '"' + (String(l.key) === String(r.libKey) ? " selected" : "") + '>' + esc(l.title) + '</option>'; }).join("");
+      var libOpts = availableLibraries().map(function (l) { return '<option value="' + l.key + '"' + (String(l.key) === String(r.libKey) ? " selected" : "") + '>' + esc(l.title) + '</option>'; }).join("");
       var modes = ["recent","released","unwatched","played","alphabetical","random"];
       var modeOpts = modes.map(function (m) { return '<option value="' + m + '"' + (m === r.mode ? " selected" : "") + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>'; }).join("");
       el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
@@ -6669,7 +6822,7 @@ function clearArtCache() {
     }
     function addRowForm() {
       var el = p.querySelector("#arrangeList"); if (!el) return;
-      var libOpts = state.libs.map(function (l) { return '<option value="' + l.key + '">' + esc(l.title) + '</option>'; }).join("");
+      var libOpts = availableLibraries().map(function (l) { return '<option value="' + l.key + '">' + esc(l.title) + '</option>'; }).join("");
       el.innerHTML = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px">' +
         '<select id="arrAddLib" class="input" style="margin-bottom:6px">' + libOpts + '</select>' +
         '<select id="arrAddMode" class="input" style="margin-bottom:6px"><option value="recent">Recently Added</option><option value="released">Recently Released</option><option value="unwatched">Unwatched</option><option value="played">Recently Played</option><option value="alphabetical">Alphabetical</option><option value="random">Random</option></select>' +
@@ -6841,7 +6994,9 @@ function clearArtCache() {
         renderSidebar();
         applyPrefs();
         if (prefs.sidebar === "collapsed") document.body.classList.add("sidebar-collapsed");
-        renderHome();
+        if (state.view === "library" && availableLibraries().some(function (lib) { return String(lib.key) === String(state.curLib); })) renderLibrary(state.curLib);
+        else if (state.view === "movies" || state.view === "shows") go(state.view);
+        else if (state.view === "home" || state.view === "library") go("home");
         startMonitor(true);
         return true;
       }
@@ -7596,7 +7751,7 @@ function clearArtCache() {
       return watched.filter(function (entry) { return entry.status === "ok" && entry.item && eligible(entry.item); })
         .map(function (entry) { return entry.item; });
     }
-    var libraries = state.libs;
+    var libraries = availableLibraries();
     if (!libraries.length) {
       var sections = await pmde("/library/sections");
       if (sections.status !== "ok") throw new Error("I couldn't load your Plex libraries.");
@@ -7877,13 +8032,7 @@ function clearArtCache() {
         link: $("#activityDashboardLink"),
         uid: SINI_UID,
         activeWhenHidden: function () { return !!current && !activityVideo.paused && !activityVideo.ended; },
-        request: function (name, args) {
-          return window.SevtActivity.request(name, args, async function () {
-            var uid = SINI_UID();
-            await ensureWebSession(false);
-            return MEDIA.sevtUser && SINI_UID() === uid ? MEDIA.sevtUser.accessToken : "";
-          }, function (rpc, params) { return phoneVoiceRequest("rpc/" + rpc, params); });
-        },
+        request: activityRequest,
         state: function () {
           if (!current || activityVideo.ended) return { p_page: "plexla" };
           return {
@@ -7909,8 +8058,15 @@ function clearArtCache() {
     // Renew a stale stored session before the first protected request.
     setConn("busy", "Renewing session…");
     ensureWebSession(false).then(function () {
+      return refreshLibraryVisibility();
+    }).finally(function () {
       loadLibraries(true);
     });
+    window.addEventListener("focus", refreshLibraryVisibility);
+    window.addEventListener("storage", function (event) {
+      if (event.key === "sevt.developer.session" || event.key === SB_SESSION_KEY) refreshLibraryVisibility();
+    });
+    setInterval(function () { if (!document.hidden) refreshLibraryVisibility(); }, 30000);
   }
   boot();
 })();
