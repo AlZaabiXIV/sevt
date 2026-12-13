@@ -2,6 +2,7 @@ window.SEVT_RELEASE = Object.freeze({
   version: "1.5.0",
   notes: [
     "Profile includes optional first name, last name, occupation and interests, plus an age calculated from your birthday.",
+    "The Android voice companion 1.3.11 adds distinct wake, reply, and stop-listening sounds.",
     "Scheduled announcement tickers are visible across SEVT and PLEXLA, with optional one-time alerts for signed-in users.",
     "Close May with Exit or the close button. On touchscreens, you can also tap outside the chat.",
     "PLEXLA highlights the selected sidebar item in gold.",

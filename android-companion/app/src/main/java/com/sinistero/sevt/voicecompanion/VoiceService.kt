@@ -71,10 +71,12 @@ class VoiceService : Service() {
     private var continuousBeforePtt = false
     private var restartCount = 0
     private var stopping = false
+    @Volatile private var replyGeneration = 0
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        VoiceCues.prepare(this)
         reloadPrefs()
         modelState = if (ModelManager.isInstalled(this)) "ready" else "missing"
         DiagLog.add("SYSTEM", "Companion service created; model=$modelState")
@@ -94,7 +96,7 @@ class VoiceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopEverything("Stopped by user"); return START_NOT_STICKY }
+            ACTION_STOP -> { stopByUser(); return START_NOT_STICKY }
             ACTION_PTT_START -> startPtt()
             ACTION_PTT_STOP -> finishPtt()
             ACTION_REFRESH -> refreshConfig()
@@ -139,6 +141,7 @@ class VoiceService : Service() {
     }
 
     private fun startPtt() {
+        replyGeneration++
         VoiceReplies.interrupt()
         val problem = prerequisites()
         if (problem != null) { error = problem; status = problem; visualState = "error"; DiagLog.add("MIC", problem, "ERROR"); return }
@@ -160,6 +163,7 @@ class VoiceService : Service() {
         stopEngine(true)
         pttActive = false
         val text = pttBuffer.toString().trim()
+        if (isStopListening(text)) { stopByUser(); return }
         if (text.isNotBlank()) sendCommand(text, "Push-to-Talk") else {
             lastAck = "no speech"; status = "Push-to-Talk ended with no speech"
             visualState = if (continuousBeforePtt) "listening" else "disabled"
@@ -252,6 +256,10 @@ class VoiceService : Service() {
         if (text == lastFinal && now - lastFinalAt < 1200) return
         lastFinal = text; lastFinalAt = now
         val w = matchWake(text)
+        if (isStopListening(if (w.matched) w.command else text)) {
+            main.post { if (running && continuous && !pttActive) stopByUser() }
+            return
+        }
         if (w.matched) {
             playWakeFeedback()
             awakenUntil = now + 15000
@@ -346,6 +354,13 @@ class VoiceService : Service() {
         } catch (e: Exception) { bluetoothInfo = "Bluetooth status unavailable" }
     }
 
+    private fun stopByUser() {
+        replyGeneration++
+        VoiceReplies.interrupt()
+        if (running || listening) VoiceCues.play(this, VoiceCues.Cue.STOP)
+        stopEverything("Stopped listening")
+    }
+
     private fun stopEverything(reason: String) {
         stopping = true; running = false; listening = false; continuous = false; pttActive = false
         status = reason; paired = false
@@ -399,6 +414,7 @@ class VoiceService : Service() {
     private fun sendCommand(command: String, source: String) {
         val trimmed = command.trim()
         if (trimmed.isBlank()) return
+        val generation = replyGeneration
         val commandId = UUID.randomUUID().toString()
         val interactionId = UUID.randomUUID().toString()
         val targetDev = CompanionPrefs.targetDeviceId(this)
@@ -479,7 +495,12 @@ class VoiceService : Service() {
                     lastAck = ack.status
                     status = ack.message.ifBlank { "Command " + ack.status }
                     updateActivity(commandId, ack.status.replaceFirstChar { it.titlecase(Locale.US) }, ack.message)
-                    VoiceReplies.speak(applicationContext, ack.message)
+                    val reply = ack.message
+                    if (generation == replyGeneration && !pttActive) {
+                        VoiceCues.play(applicationContext, VoiceCues.Cue.REPLY) {
+                            if (generation == replyGeneration && !pttActive) VoiceReplies.speak(applicationContext, reply)
+                        }
+                    }
                     DiagLog.add("ACK", "Target acknowledgement: ${ack.status}")
                 } else if (targetLost) {
                     status = "Target went offline — not executed"
@@ -569,13 +590,7 @@ class VoiceService : Service() {
     }
 
     private fun playWakeFeedback() {
-        try {
-            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 60)
-            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 80)
-            main.postDelayed({
-                try { tone.release() } catch (e: Exception) {}
-            }, 200)
-        } catch (e: Exception) {}
+        VoiceCues.play(this, VoiceCues.Cue.WAKE)
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= 31) {
                 val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager

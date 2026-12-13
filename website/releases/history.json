@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Local preview added a gold selection highlight in PLEXLA, Home row arrangement, and individual library rows.",
+      "The TV browsing preview added series posters, season navigation, and Grid and List layouts for episodes."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-13",
     "changes": [

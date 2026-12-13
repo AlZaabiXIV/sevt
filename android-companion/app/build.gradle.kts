@@ -5,9 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val externalSigningFile = System.getenv("SEVT_SIGNING_PROPERTIES_FILE")
+val signingFile = rootProject.file(externalSigningFile ?: "signing.properties")
 val signingProps = Properties().apply {
-    val f = rootProject.file("signing.properties")
-    if (f.isFile) f.inputStream().use { load(it) }
+    if (signingFile.isFile) signingFile.inputStream().use { load(it) }
 }
 
 android {
@@ -18,15 +19,15 @@ android {
         applicationId = "com.sinistero.sevt.voicecompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.3.10"
+        versionCode = 18
+        versionName = "1.3.11"
     }
 
     signingConfigs {
         create("release") {
             val sf = System.getenv("SEVT_KEYSTORE") ?: signingProps.getProperty("storeFile")
             if (!sf.isNullOrBlank()) {
-                storeFile = file(sf)
+                storeFile = if (externalSigningFile != null && System.getenv("SEVT_KEYSTORE") == null) signingFile.parentFile.resolve(sf) else file(sf)
                 storePassword = System.getenv("SEVT_KEYSTORE_PASS") ?: signingProps.getProperty("storePassword")
                 keyAlias = System.getenv("SEVT_KEY_ALIAS") ?: signingProps.getProperty("keyAlias")
                 keyPassword = System.getenv("SEVT_KEY_PASS") ?: signingProps.getProperty("keyPassword")
