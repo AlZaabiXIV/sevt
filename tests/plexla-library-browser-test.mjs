@@ -13,7 +13,7 @@ let hidden = [];
 let failSeason = true;
 let canManage = true;
 const movie = (id, title, section) => ({ratingKey:String(id), title, type:"movie", librarySectionID:section, addedAt:id, year:2024});
-const show = {ratingKey:"10",type:"show",title:"Fixture Series",leafCount:2};
+const show = {ratingKey:"10",type:"show",title:"Fixture Series",leafCount:10,theme:"/library/metadata/10/theme/123"};
 const first = {ratingKey:"11",type:"season",title:"Season 1",index:1,leafCount:1};
 const second = {ratingKey:"12",type:"season",title:"Season 2",index:2,leafCount:1};
 const ep = (id,title) => ({ratingKey:String(id),type:"episode",title,index:1,duration:60000,grandparentTitle:show.title});
@@ -25,6 +25,11 @@ const sections = [
   {key:"3",type:"show",title:"Fixture TV"}
 ];
 await page.addInitScript(({connector})=>{
+  window.Audio = class extends EventTarget {
+    async play() {}
+    pause() {}
+    removeAttribute() {}
+  };
   const user={id:"11111111-1111-4111-8111-111111111111",email:"test@example.invalid"};
   localStorage.setItem("plexla.connector.dev",connector);
   localStorage.setItem("sb-hambdrilihbarknynxic-auth-token",JSON.stringify({ access_token:"fixture-token", expires_at:Math.floor(Date.now()/1000)+3600, user }));
@@ -50,6 +55,7 @@ await page.route("**/*",async route=>{
     if (p==="/library/sections/1/all") data={Metadata:[movie(21,"English Fixture",1)],totalSize:1};
     if (p==="/library/sections/2/all") data={Metadata:[movie(22,"Anime Fixture",2)],totalSize:1};
     if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="2"?[show]:[episode1,episode2],totalSize:url.searchParams.get("type")==="2"?1:2};
+    if (p==="/library/metadata/10/theme/123") return route.fulfill({contentType:"audio/mpeg",body:"fixture audio"});
     if (p==="/library/metadata/10") data={Metadata:[show]};
     if (p==="/library/metadata/11") data={Metadata:[first]};
     if (p==="/library/metadata/12") data={Metadata:[second]};
@@ -58,7 +64,7 @@ await page.route("**/*",async route=>{
     if (p==="/library/metadata/10/children") data={Metadata:[first],Directory:[first,second]};
     if (p==="/library/metadata/11/children") {
       if (failSeason) { failSeason=false; return respond({},503); }
-      data={Video:episode1};
+      data={Video:[episode1,...Array.from({length:8},(_,i)=>({...ep(201+i,"Extra episode "+(i+2)),index:i+2}))]};
     }
     if (p==="/library/metadata/12/children") data={Metadata:[episode2],Video:[episode2]};
     if (p==="/hubs/search") data={Hub:[{Metadata:[show]}]};
@@ -94,7 +100,19 @@ try {
   await page.locator("#epList [data-inline-retry]").click();
   await visible('#epList .epi');
   assert.match(await page.locator('#epList').innerText(),/Season One Episode/);
-  await page.locator('#seasonSwitch').selectOption("12");
+  const columnCount = () => page.locator("#epList").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  await page.setViewportSize({width:1920,height:900});
+  const wideColumns = await columnCount();
+  await page.setViewportSize({width:1000,height:900});
+  assert.ok(wideColumns >= 5);
+  assert.ok(wideColumns > await columnCount());
+  await page.getByRole("button",{name:"List",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"List",exact:true}).getAttribute("aria-pressed"),"true");
+  await page.getByRole("button",{name:"Stop theme",exact:true}).click();
+  await page.getByRole("button",{name:"Play theme",exact:true}).waitFor();
+
+  await page.locator('#seasonSwitch').selectOption("12", { force: true });
+  assert.equal(await page.getByRole("button",{name:"List",exact:true}).getAttribute("aria-pressed"),"true");
   await visible('#epList .epi');
   assert.equal(await page.locator('#epList .epi').count(),1);
   await page.locator('#epList .epi').press("Enter");

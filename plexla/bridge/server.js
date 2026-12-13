@@ -170,6 +170,7 @@ var ALLOWED = [
   /^\/library\/sections\/\d+\/collections(\/\d+)?$/,
   /^\/library\/metadata\/\d+$/,
   /^\/library\/metadata\/\d+\/children$/,
+  /^\/library\/metadata\/\d+\/theme(?:\/\d+)?$/,
   /^\/library\/metadata\/\d+\/(thumb|art)(\/\d+)?$/,
   /^\/library\/onDeck$/,
   /^\/library\/recentlyAdded$/,

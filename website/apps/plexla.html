@@ -493,6 +493,14 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .epi .meta .d{color:var(--muted);font-size:.76rem;margin-top:3px}
 .epi .meta .sum{color:#c9ced4;font-size:.8rem;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .epi .go{align-self:center;flex:none}
+.mp-body.season-body{max-width:none}
+.episode-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.episode-toolbar h3{margin:0}
+.episode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:14px;direction:ltr}
+.episode-grid .epi{display:flex;flex-direction:column;gap:8px;min-width:0}
+.episode-grid .epi .th{width:100%}
+.episode-grid .epi .sum{display:none}
+.episode-grid .epi .go{align-self:flex-start}
 .ep-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .person-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:14px}
 .album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px}
@@ -2736,7 +2744,7 @@ function clearArtCache() {
     if (!detailTrail.length) { closeDetail(); return; }
     renderDetailEntry(detailTrail[detailTrail.length - 1], true);
   }
-  function closeDetail() { detailSeq++; detailTrail = []; var ov = $("#detailOverlay"); ov.hidden = true; ov.innerHTML = ""; }
+  function closeDetail() { stopSeriesTheme(); detailSeq++; detailTrail = []; var ov = $("#detailOverlay"); ov.hidden = true; ov.innerHTML = ""; }
 
   function detailLoadBox() {
     return '<div class="mp"><div class="mp-body" style="padding-top:70px"><div class="mp-skel" style="width:38%"></div><div class="mp-skel" style="width:66%"></div><div class="mp-skel" style="width:54%"></div><div style="height:18px"></div><div class="mp-skel" style="width:92%"></div><div class="mp-skel" style="width:84%"></div><div class="mp-skel" style="width:70%"></div></div></div>';
@@ -2748,7 +2756,70 @@ function clearArtCache() {
       '<div class="mp-error"><h2>Couldn\u2019t load this item</h2><p style="color:var(--muted)">' + esc(msg) + '</p>' +
       '<div style="margin-top:16px"><button class="btn primary" id="detailRetry">Retry</button></div></div></div>';
   }
+  var seriesTheme = null;
+  function stopSeriesTheme() {
+    if (!seriesTheme) return;
+    var old = seriesTheme;
+    seriesTheme = null;
+    old.controller.abort();
+    old.audio.pause();
+    if (old.url) URL.revokeObjectURL(old.url);
+    old.audio.removeAttribute("src");
+    if (old.button) old.button.textContent = "Play theme";
+  }
+  function installSeriesTheme(it, parent) {
+    var path = [it.theme, parent && parent.theme].find(function (value) {
+      return typeof value === "string" && /^\/library\/metadata\/\d+\/theme(?:\/\d+)?$/.test(value);
+    });
+    var actions = $("#detailOverlay .mp-actions");
+    if (!path || !actions || !BRIDGE || !$("#player").hidden) return;
+    var button = document.createElement("button");
+    button.className = "btn";
+    button.textContent = "Play theme";
+    actions.appendChild(button);
+    async function play() {
+      var controller = new AbortController();
+      var audio = new Audio();
+      audio.volume = 0.22;
+      var attempt = { controller: controller, audio: audio, button: button, url: "" };
+      seriesTheme = attempt;
+      button.textContent = "Stop theme";
+      try {
+        var response = await webAuthFetch(BRIDGE + "/plex" + path, { signal: controller.signal });
+        if (!response.ok || !/^audio\//i.test(response.headers.get("content-type") || "")) throw new Error("Theme unavailable");
+        var blob = await response.blob();
+        if (seriesTheme !== attempt) return;
+        if (blob.size > 8 * 1024 * 1024) throw new Error("Theme exceeds size limit");
+        attempt.url = URL.createObjectURL(blob);
+        audio.src = attempt.url;
+        audio.addEventListener("ended", stopSeriesTheme, { once: true });
+        await audio.play();
+      } catch (error) {
+        if (seriesTheme !== attempt) return;
+        if (error.name === "NotAllowedError" && attempt.url) {
+          attempt.needsGesture = true;
+          button.textContent = "Play theme";
+          return;
+        }
+        stopSeriesTheme();
+        button.textContent = "Theme unavailable";
+      }
+    }
+    button.addEventListener("click", function () {
+      if (seriesTheme && seriesTheme.needsGesture) {
+        var attempt = seriesTheme;
+        attempt.audio.play().then(function () {
+          if (seriesTheme !== attempt) return;
+          attempt.needsGesture = false;
+          button.textContent = "Stop theme";
+        }).catch(function () {});
+      } else if (seriesTheme) stopSeriesTheme();
+      else play();
+    });
+    play();
+  }
   function renderDetailEntry(entry, restore) {
+    stopSeriesTheme();
     var ov = $("#detailOverlay"), seq = ++detailSeq;
     ov.hidden = false; ov.innerHTML = detailLoadBox(); ov.scrollTop = 0;
     if (entry.type === "person") { renderPersonPage(entry); if (restore && entry.scroll) ov.scrollTop = entry.scroll; return; }
@@ -2973,6 +3044,7 @@ function clearArtCache() {
       castHtml(it) + crewHtml(it) +
       '</div><div class="mp-side">' + factsHtml(showFacts(it)) + '</div></div></div></div>';
     ov.innerHTML = html; wireCommon(entry, it);
+    installSeriesTheme(it);
     var spb = $("#showPlayBtn"); if (spb) spb.addEventListener("click", function () { playNextEpisode(it, spb); });
     var sb = $("#showSeasonsBtn"); if (sb) sb.addEventListener("click", function () { var g = $("#seasonGrid"); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); });
     mdmChildren(it.ratingKey).then(function (res) {
@@ -3054,11 +3126,31 @@ function clearArtCache() {
     }).join("") + '</select>' : '';
     var html = '<div class="mp">' +
       heroHtml({ bg: bgHtml({ art: it.art || ctx.showArt || poster }), poster: posterHtml({ thumb: poster, title: showTitle }), crumb: crumb, title: it.title || (Number(it.index) === 0 ? "Specials" : "Season " + it.index), orig: showTitle, chips: chips, progress: prog, actions: '<button class="play-btn" id="seasonPlayBtn">\u25b6 Play first episode</button>' + switcher }) +
-      '<div class="mp-body"><div class="mp-grid"><div class="mp-main">' +
+      '<div class="mp-body season-body"><div class="mp-grid"><div class="mp-main">' +
       overviewHtml(it.summary) +
-      '<div class="mp-block"><h3>Episodes</h3><div id="epList">' + skeletonCards(3) + '</div></div>' +
-      '</div><div class="mp-side">' + factsHtml(seasonFacts(it, showTitle)) + '</div></div></div></div>';
+      '</div><div class="mp-side">' + factsHtml(seasonFacts(it, showTitle)) + '</div></div>' +
+      '<section class="mp-block"><div class="episode-toolbar"><h3>Episodes</h3><div role="group" aria-label="Episode layout"><button class="btn" data-episode-layout="grid">Grid</button> <button class="btn" data-episode-layout="list">List</button></div></div><div id="epList">' + skeletonCards(3) + '</div></section></div></div>';
     ov.innerHTML = html; wireCommon(entry, it);
+    function setEpisodeLayout(layout) {
+      $("#epList").classList.toggle("episode-grid", layout === "grid");
+      ov.querySelectorAll("[data-episode-layout]").forEach(function (button) {
+        var selected = button.dataset.episodeLayout === layout;
+        button.setAttribute("aria-pressed", selected);
+        button.classList.toggle("primary", selected);
+      });
+    }
+    if (it.theme) installSeriesTheme(it);
+    else if (showKey) mdm(showKey).then(function (result) {
+      if (mySeq === detailSeq && result.status === "ok") installSeriesTheme(it, result.item);
+    });
+    var layoutKey = "plexla.episodeLayout." + SINI_UID();
+    setEpisodeLayout(localStorage.getItem(layoutKey) === "list" ? "list" : "grid");
+    ov.querySelectorAll("[data-episode-layout]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        setEpisodeLayout(button.dataset.episodeLayout);
+        localStorage.setItem(layoutKey, button.dataset.episodeLayout);
+      });
+    });
     var sw = $("#seasonSwitch"); if (sw) sw.addEventListener("change", function () { pushDetail(sw.value, "season", { showKey: showKey, showTitle: showTitle, seasons: ctx.seasons, showPoster: ctx.showPoster, showArt: ctx.showArt }); });
     mdmChildren(it.ratingKey).then(function (res) {
       if (mySeq !== detailSeq) return;
@@ -8024,6 +8116,7 @@ function clearArtCache() {
     if (!consumeLaunch()) { showRestricted("launch"); return; }
     hideRestricted();
     startArtObserver();
+    $("#video").addEventListener("play", stopSeriesTheme);
     siniPlexBuild();
     if (window.SiniHandsFree) {
       window.SiniHandsFree.init({
