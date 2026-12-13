@@ -5412,6 +5412,22 @@
     $("#tuC").addEventListener("click", function () { setTempUnit("C"); });
     $("#tuF").addEventListener("click", function () { setTempUnit("F"); });
   }
+  function profileToday() {
+    return new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10);
+  }
+  function profileAge(birthday, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || birthday > today) return null;
+    var birthDate = new Date(birthday + "T00:00:00Z");
+    if (!Number.isFinite(birthDate.getTime()) || birthDate.toISOString().slice(0,10) !== birthday || birthday.startsWith("0000")) return null;
+    return Number(today.slice(0,4)) - Number(birthday.slice(0,4)) - (today.slice(5) < birthday.slice(5) ? 1 : 0);
+  }
+  function privateProfileRequest(name, args, owner) {
+    return window.SevtActivity.request(name, args, async function () {
+      var result = await sb.auth.getSession();
+      var session = result.data.session;
+      return session && currentUser && session.user.id === owner && currentUser.id === owner ? session.access_token : "";
+    });
+  }
   function renderProfileTab(d) {
     if (!currentUser) {
       d.innerHTML = '<div class="panel">' + sh("Profile") +
@@ -5433,12 +5449,40 @@
       '</div>' +
       '<div class="avatar-grid" id="pfGrid" style="margin-bottom:16px"></div>' +
       '<div class="field"><label>Username</label><input class="input" id="pfUsername" value="' + esc((currentProfile && currentProfile.username) || "") + '"></div>' +
-      '<div class="field"><label>Birthday</label><input class="input" id="pfBirthday" type="date" value="' + esc((currentProfile && currentProfile.birthday) || "") + '"></div>' +
+      '<form id="pfDetails" style="display:grid;gap:10px">' +
+      '<div class="field"><label for="pfFirstName">First name</label><input class="input" id="pfFirstName" name="first_name" autocomplete="given-name" maxlength="80"></div>' +
+      '<div class="field"><label for="pfLastName">Last name</label><input class="input" id="pfLastName" name="last_name" autocomplete="family-name" maxlength="80"></div>' +
+      '<div class="field"><label for="pfBirthday">Birthday</label><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px"><input class="input" id="pfBirthday" type="date" max="' + profileToday() + '" value="' + esc((currentProfile && currentProfile.birthday) || "") + '"><output id="pfAge" for="pfBirthday" aria-live="polite"></output></div></div>' +
+      '<div class="field"><label for="pfOccupation">Occupation</label><input class="input" id="pfOccupation" name="occupation" maxlength="120"></div>' +
+      '<div class="field"><label for="pfInterests">Interests</label><textarea class="input" id="pfInterests" name="interests" maxlength="500" rows="3"></textarea></div>' +
+      '<p style="color:var(--muted);margin:0">These personal details are optional and private.</p><p id="pfDetailsStatus" role="status"></p></form>' +
       '<div style="color:var(--muted);font-size:.82rem;margin-bottom:12px">Member since ' + (currentUser.created_at ? new Date(currentUser.created_at).toLocaleDateString() : "—") + '</div>' +
       '<div id="pfErr" style="color:var(--err);font-size:.85rem;min-height:1.2em;margin-bottom:8px"></div>' +
       '<button class="btn primary" id="pfSaveInline">Save profile</button></div>';
     renderPfGridInline();
     $("#pfUpload").addEventListener("change", function (e) { handleProfileUpload(e.target.files && e.target.files[0], function () { renderPfGridInline(); var big = $("#pfBig"); if (big) big.innerHTML = avatarHtml(pfAvatar); }); });
+    var birthday = $("#pfBirthday");
+    function showAge() {
+      var age = profileAge(birthday.value, profileToday());
+      $("#pfAge").textContent = age == null ? "" : "Age " + age;
+    }
+    birthday.addEventListener("input", showAge);
+    showAge();
+    var details = $("#pfDetails");
+    var owner = currentUser.id;
+    var fields = Array.from(details.querySelectorAll("[name]"));
+    fields.forEach(function (field) { field.disabled = true; });
+    privateProfileRequest("sevt_profile_details_get", {}, owner).then(function (data) {
+      if (!details.isConnected || !currentUser || currentUser.id !== owner) return;
+      fields.forEach(function (field) {
+        field.value = data && data[field.name] || "";
+        field.defaultValue = field.value;
+        field.disabled = false;
+      });
+    }).catch(function () {
+      if (details.isConnected) details.querySelector("#pfDetailsStatus").textContent = "Personal details are temporarily unavailable.";
+    });
+    details.addEventListener("submit", function (event) { event.preventDefault(); saveProfileInline(); });
     $("#pfSaveInline").addEventListener("click", saveProfileInline);
   }
   function renderPfGridInline() {
@@ -5453,20 +5497,39 @@
       g.appendChild(b);
     });
   }
-  function saveProfileInline() {
-    if (!sb || !currentUser) { $("#pfErr").textContent = "Not signed in."; return; }
+  async function saveProfileInline() {
+    var status = $("#pfErr");
+    var button = $("#pfSaveInline");
     var uname = $("#pfUsername").value.trim();
     var bday = $("#pfBirthday").value || null;
-    if (!uname) { $("#pfErr").textContent = "Username can't be empty."; return; }
-    sb.from("profiles").update({ username: uname, avatar: pfAvatar, birthday: bday }).eq("id", currentUser.id).then(function (r) {
-      if (r.error) { $("#pfErr").textContent = r.error.message; return; }
-      sb.auth.updateUser({ data: { username: uname, avatar: pfAvatar, birthday: bday || "" } });
-      currentProfile = currentProfile || {};
-      currentProfile.username = uname; currentProfile.avatar = pfAvatar; currentProfile.birthday = bday; currentProfile.email = currentUser.email;
+    if (!sb || !currentUser || button.disabled) return;
+    if (!uname) { status.textContent = "Username can't be empty."; return; }
+    if (bday && profileAge(bday, profileToday()) == null) { status.textContent = "Enter a valid birthday."; return; }
+    var owner = currentUser.id;
+    var avatar = pfAvatar;
+    var fields = Array.from($("#pfDetails").querySelectorAll("[name]:enabled"));
+    var args = {};
+    fields.forEach(function (field) { args["p_" + field.name] = field.value.trim(); });
+    var changed = fields.some(function (field) { return field.value.trim() !== field.defaultValue; });
+    button.disabled = true;
+    status.textContent = "";
+    var basicSaved = false;
+    try {
+      var result = await sb.from("profiles").update({ username: uname, avatar: avatar, birthday: bday }).eq("id", owner);
+      if (result.error) throw result.error;
+      if (!currentUser || currentUser.id !== owner) return;
+      basicSaved = true;
+      sb.auth.updateUser({ data: { username: uname, avatar: avatar, birthday: bday || "" } });
+      currentProfile = Object.assign(currentProfile || {}, { username: uname, avatar: avatar, birthday: bday, email: currentUser.email });
       updateAuthUI();
+      if (changed) {
+        var details = await privateProfileRequest("sevt_profile_details_save", args, owner);
+        fields.forEach(function (field) { field.defaultValue = details[field.name] || ""; });
+      }
       toast("Profile saved");
-      renderSettingsContent();
-    }).catch(function (e) { $("#pfErr").textContent = e.message; });
+    } catch (error) {
+      status.textContent = basicSaved ? "Username, avatar and birthday saved. Personal details could not be saved. Try again." : (error.message || "Could not save profile.");
+    } finally { button.disabled = false; }
   }
   function renderEmblemsTab(d) {
     var explain = '<p style="color:var(--muted);line-height:1.6">Emblems are decorative frames that go around your profile picture for celebrations and milestones — a 6-month or 1-year membership frame, a birthday frame, and event frames we add over time. They stay hidden until you earn them. Once you earn one, tap it here to wear it around your picture (tap again to remove it).</p>';
@@ -6826,7 +6889,7 @@
       return sb.from("profiles").select("username,avatar,email,birthday").eq("id", currentUser.id).maybeSingle().then(function (r) {
         var row = r.data || null;
         var uname = (row && row.username) || md.username || (currentUser.email || "").split("@")[0];
-        currentProfile = { username: uname, avatar: (row && row.avatar) || md.avatar || null, birthday: (row && row.birthday) || md.birthday || null, email: currentUser.email };
+        currentProfile = { username: uname, avatar: (row && row.avatar) || md.avatar || null, birthday: row ? row.birthday : md.birthday || null, email: currentUser.email };
         updateAuthUI();
         checkBirthday();
         if (!row || !row.username) {

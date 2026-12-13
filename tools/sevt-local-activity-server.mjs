@@ -18,6 +18,8 @@ if (!authOrigin || !publicKey) throw new Error("The existing SEVT sign-in config
 
 const origins = new Set(["http://localhost:8765", "http://127.0.0.1:8765"]);
 const procedures = new Map([
+  ["sevt_profile_details_get", "select public.sevt_profile_details_get() as result"],
+  ["sevt_profile_details_save", "select public.sevt_profile_details_save($1,$2,$3,$4) as result"],
   ["sevt_announcements_active", "select public.sevt_announcements_active($1) as result"],
   ["sevt_announcements_publish", "select public.sevt_announcements_publish($1,$2,$3,$4,$5,$6) as result"],
   ["sevt_activity_access_status", "select public.sevt_activity_access_status() as result"],
@@ -52,6 +54,9 @@ if (!(await db.query("select to_regclass('public.sevt_plexla_hidden_libraries') 
 }
 if (!(await db.query("select to_regclass('public.sevt_announcements') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0030_sevt_announcements.sql", import.meta.url), "utf8"));
+}
+if (!(await db.query("select to_regclass('public.sevt_profile_details') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0031_sevt_profile_details.sql", import.meta.url), "utf8"));
 }
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
@@ -142,6 +147,9 @@ const server = createServer(async (req, res) => {
       })]);
       await tx.exec("set local role authenticated");
       let params = [];
+      if (name === "sevt_profile_details_save") params = [
+        args.p_first_name, args.p_last_name, args.p_occupation, args.p_interests
+      ];
       if (name === "sevt_announcements_publish") params = [
         args.p_audience, args.p_kind, args.p_message, args.p_direction, args.p_start, args.p_end
       ];

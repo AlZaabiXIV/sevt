@@ -1,6 +1,7 @@
 window.SEVT_RELEASE = Object.freeze({
   version: "1.5.0",
   notes: [
+    "Profile includes optional first name, last name, occupation and interests, plus an age calculated from your birthday.",
     "Scheduled announcements appear on Home, with optional pop-ups in Settings.",
     "Close May with Exit or the close button. On touchscreens, you can also tap outside the chat.",
     "PLEXLA highlights the selected sidebar item in gold.",

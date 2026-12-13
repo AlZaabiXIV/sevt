@@ -6,6 +6,7 @@ const source = await readFile(new URL("../website/src/main.js", import.meta.url)
 const announcement = await readFile(new URL("../website/src/sevt-announcements.js", import.meta.url), "utf8");
 const about = source.slice(source.indexOf("  function renderAboutSettings("),source.indexOf("  /* ---------- Themes ---------- */"));
 const chat = source.slice(source.indexOf("  function siniDockBuild("),source.indexOf("  function siniDockSend("));
+const profile = source.slice(source.indexOf("  function profileToday("),source.indexOf("  function renderEmblemsTab("));
 const browser = await chromium.launch({executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"});
 try {
   const page = await browser.newPage({hasTouch:true});
@@ -90,6 +91,32 @@ try {
   await page.locator("#siniDockBtn").click();
   await page.locator("#siniDockClose").click();
   assert.equal(await page.locator("#siniPanel").isVisible(),false);
+  await page.addScriptTag({content:`
+    var currentProfile={username:"Sinistero",birthday:"2000-01-01"};
+    var AVATARS=["fixture"], pfAvatar="", avatarShape="round", activeEmblem="";
+    var badgesFor=()=>({}), avatarHtml=()=>"", updateAuthUI=()=>{};
+    var basic, details;
+    var sb={auth:{async getSession(){return {data:{session:{user:{id:"developer"},access_token:"fixture"}}};},updateUser(){}},
+      from(){ return {update(values){basic=values;return {eq(){return Promise.resolve({});}};}};}};
+    var oldRequest=window.SevtActivity.request;
+    window.SevtActivity.request=async function(name,args,token) {
+      if(name==="sevt_profile_details_get") { assertToken(await token()); return {first_name:"Sample"}; }
+      if(name==="sevt_profile_details_save") { assertToken(await token()); details=args; return {first_name:args.p_first_name}; }
+      return oldRequest(name,args);
+    };
+    function assertToken(value){if(value!=="fixture") throw Error("Missing fixture session");}
+    ${profile}
+    renderProfileTab($("#settings"));
+  `});
+  await page.locator("#pfFirstName").fill("Edited");
+  await page.locator("#pfBirthday").fill("2000-01-01");
+  assert.match(await page.locator("#pfAge").textContent(),/^Age \d+$/);
+  await page.locator("#pfOccupation").fill("Engineer");
+  await page.locator("#pfInterests").fill("Books");
+  await page.getByRole("button",{name:"Save profile"}).click();
+  assert.equal(await page.evaluate(()=>basic.username),"Sinistero");
+  assert.equal(await page.evaluate(()=>details.p_first_name),"Edited");
+  assert.equal(await page.evaluate(()=>details.p_interests),"Books");
   assert.deepEqual(errors,[]);
-  console.log("PASS eight clicks, token panel, Dubai schedule, ticker and opt-out, and mouse/touch chat close behavior");
+  console.log("PASS eight clicks, token panel, Dubai schedule, ticker and opt-out, chat close behavior, and private profile editing");
 } finally { await browser.close(); }
