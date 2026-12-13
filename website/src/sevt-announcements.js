@@ -40,43 +40,198 @@
     if (last < text.length) target.append(text.slice(last));
   }
 
+  function formatText(parent, text, style) {
+    var hex = /^#[0-9a-f]{6}$/i;
+    if (!style || !Object.keys(style).some(function (key) { return key !== "start" && key !== "end"; })) {
+      appendText(parent, text);
+      return;
+    }
+    var span = document.createElement("span");
+    if (hex.test(style.color)) span.style.color = style.color;
+    if (style.font) span.style.fontFamily = fontFamily(style.font);
+    if (typeof style.bold === "boolean") span.style.fontWeight = style.bold ? "700" : "400";
+    if (style.italic === true) span.style.fontStyle = "italic";
+    if (style.underline === true) span.style.textDecoration = "underline";
+    if (Number.isInteger(style.size) && style.size >= 14 && style.size <= 48) span.style.fontSize = style.size + "px";
+    appendText(span, text);
+    parent.append(span);
+  }
+
+  function legacyRuns(text, style) {
+    var runs = [];
+    var index = 0;
+    for (var match of text.matchAll(/\S+/g)) {
+      var format = Object.assign({}, style.wordFormats && style.wordFormats[index]);
+      var color = style.mode === "words" && style.words && style.words[index];
+      if (color) format.color = color;
+      if (Object.keys(format).length) runs.push(Object.assign({ start:match.index,end:match.index + match[0].length },format));
+      index++;
+    }
+    return runs;
+  }
+
   function paint(target, message, direction, presentation) {
     var style = presentation || {};
     var hex = /^#[0-9a-f]{6}$/i;
-    target.dir = direction === "rtl" ? "rtl" : "ltr";
+    target.dir = direction === "rtl" || direction === "auto" ? direction : "ltr";
     target.style.fontFamily = fontFamily(style.font);
     target.style.fontWeight = style.bold === true ? "700" : "";
     target.style.fontSize = Number.isInteger(style.size) && style.size >= 14 && style.size <= 48 ? style.size + "px" : "";
     target.style.color = style.mode === "solid" && hex.test(style.color) ? style.color : "";
     target.classList.toggle("sevt-notice-rainbow", style.mode === "rainbow");
     target.replaceChildren();
-    var wordFormats = style.wordFormats || {};
-    if (style.mode !== "words" && !Object.keys(wordFormats).length) {
-      appendText(target, message);
-      return;
-    }
-    var index = 0;
-    message.split(/(\s+)/).forEach(function (token) {
-      if (!token || /^\s+$/.test(token)) { target.append(token); return; }
-      var color = style.mode === "words" && style.words && style.words[index];
-      var format = wordFormats[index++];
-      if (!format && !hex.test(color)) { appendText(target, token); return; }
-      var word = document.createElement("span");
-      if (hex.test(color)) word.style.color = color;
-      if (format) {
-        if (format.font) word.style.fontFamily = fontFamily(format.font);
-        if (typeof format.bold === "boolean") word.style.fontWeight = format.bold ? "700" : "400";
-        if (format.italic === true) word.style.fontStyle = "italic";
-        if (format.underline === true) word.style.textDecoration = "underline";
-        if (Number.isInteger(format.size) && format.size >= 14 && format.size <= 48) word.style.fontSize = format.size + "px";
-      }
-      appendText(word, token);
-      target.append(word);
+    var runs = Array.isArray(style.messageRuns) ? style.messageRuns : legacyRuns(message, style);
+    var cursor = 0;
+    runs.forEach(function (run) {
+      var end = Math.min(run.end, message.length);
+      if (end <= cursor || run.start < cursor) return;
+      appendText(target, message.slice(cursor, run.start));
+      formatText(target, message.slice(run.start, end), run);
+      cursor = end;
     });
+    appendText(target, message.slice(cursor));
+  }
+
+  function selectionEditor(surface, field, onChange) {
+    var text = "";
+    var styles = [];
+    var selection = { start:0,end:0 };
+    var max = field.name === "title" ? 100 : 500;
+
+    function collect(values) {
+      var runs = [];
+      var last = null;
+      values.forEach(function (style,index) {
+        if (!style || !Object.keys(style).length) { last = null; return; }
+        var key = JSON.stringify(style);
+        if (last && last.key === key) runs[runs.length - 1].end = index + 1;
+        else runs.push(Object.assign({ start:index,end:index + 1 },style));
+        last = { key:key };
+      });
+      return runs;
+    }
+    function readSelection() {
+      var selected = window.getSelection();
+      if (!selected.rangeCount || !surface.contains(selected.anchorNode) || !surface.contains(selected.focusNode)) return false;
+      var range = selected.getRangeAt(0);
+      var prefix = document.createRange();
+      prefix.selectNodeContents(surface);
+      prefix.setEnd(range.startContainer,range.startOffset);
+      var start = prefix.toString().length;
+      selection = { start:start,end:start + range.toString().length };
+      return true;
+    }
+    function restoreSelection() {
+      var range = document.createRange();
+      var walker = document.createTreeWalker(surface,NodeFilter.SHOW_TEXT);
+      var offset = 0, node;
+      range.selectNodeContents(surface);
+      range.collapse(false);
+      var startSet = false;
+      while ((node = walker.nextNode())) {
+        var end = offset + node.length;
+        if (!startSet && selection.start <= end) {
+          range.setStart(node,Math.max(0,selection.start - offset));
+          startSet = true;
+        }
+        if (selection.end <= end) { range.setEnd(node,Math.max(0,selection.end - offset)); break; }
+        offset = end;
+      }
+      var selected = window.getSelection();
+      selected.removeAllRanges();
+      selected.addRange(range);
+    }
+    function render(restore) {
+      field.value = text;
+      paint(surface,text,"auto",{messageRuns:collect(styles)});
+      surface.dir = "auto";
+      if (restore) restoreSelection();
+      onChange();
+    }
+    function insert(value) {
+      var start = selection.start, end = selection.end;
+      if (field.name === "title") value = value.replace(/[\r\n]+/g," ");
+      if (text.length - (end - start) + value.length > max) return false;
+      text = text.slice(0,start) + value + text.slice(end);
+      styles.splice(start,end-start,...Array(value.length).fill(null));
+      selection = { start:start + value.length,end:start + value.length };
+      surface.focus({ preventScroll:true });
+      render(true);
+      return true;
+    }
+    surface.addEventListener("beforeinput",function (event) {
+      if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
+        event.preventDefault();
+        if (field.name !== "title") { readSelection(); insert("\n"); }
+      }
+    });
+    surface.addEventListener("paste",function (event) {
+      event.preventDefault();
+      readSelection();
+      insert(event.clipboardData.getData("text/plain"));
+    });
+    surface.addEventListener("drop",function (event) { event.preventDefault(); });
+    surface.addEventListener("input",function (event) {
+      if (event.isComposing) return;
+      update();
+    });
+    surface.addEventListener("compositionend",update);
+    function update() {
+      readSelection();
+      var next = surface.textContent;
+      if (next.length > max) { selection = { start:text.length,end:text.length }; render(true); return; }
+      var start = 0, end = 0;
+      while (start < text.length && start < next.length && text[start] === next[start]) start++;
+      while (end < text.length - start && end < next.length - start &&
+          text[text.length - 1 - end] === next[next.length - 1 - end]) end++;
+      var inherited = styles[start] || styles[start - 1] || null;
+      styles.splice(start,text.length - start - end,...Array(next.length - start - end).fill(inherited));
+      text = next;
+      render(true);
+    }
+    return {
+      surface:surface,
+      read:readSelection,
+      insert:insert,
+      focus:function () { surface.focus({ preventScroll:true }); restoreSelection(); },
+      set:function (value,runs) {
+        text = value;
+        styles = Array(text.length).fill(null);
+        runs.forEach(function (run) {
+          var style = Object.assign({},run);
+          delete style.start;
+          delete style.end;
+          for (var i=run.start; i<Math.min(run.end,text.length); i++) styles[i] = style;
+        });
+        selection = { start:text.length,end:text.length };
+        render(false);
+      },
+      patch:function (patch) {
+        if (selection.start === selection.end) return false;
+        for (var i=selection.start; i<selection.end; i++) {
+          var style = Object.assign({},styles[i],patch);
+          Object.keys(style).forEach(function (key) { if (style[key] == null) delete style[key]; });
+          styles[i] = style;
+        }
+        surface.focus({ preventScroll:true });
+        render(true);
+        return true;
+      },
+      value:function (key,fallback) {
+        if (selection.start === selection.end) return undefined;
+        var values = styles.slice(selection.start,selection.end).map(function (style) { return style && style[key] != null ? style[key] : fallback; });
+        return values.every(function (value) { return value === values[0]; }) ? values[0] : undefined;
+      },
+      runs:function () { return collect(styles); },
+      payload:function () {
+        var leading = text.length - text.trimStart().length;
+        return { text:text.trim(),runs:collect(styles.slice(leading,text.trimEnd().length)) };
+      }
+    };
   }
 
   var emojiData;
-  function bindEmojiPicker(form) {
+  function bindEmojiPicker(form, editors) {
     var picker = form.querySelector("#developerEmojiPicker");
     var search = picker.querySelector("input");
     var groups = picker.querySelector(".emoji-groups");
@@ -91,13 +246,10 @@
     }
     function add(value) {
       if (!target || !form.isConnected) return;
-      var start = target.selectionStart, end = target.selectionEnd;
-      if (target.maxLength >= 0 && target.value.length - (end - start) + value.length > target.maxLength) {
+      if (!target.insert(value)) {
         status.textContent = "This field has reached its character limit.";
         return;
       }
-      target.setRangeText(value, start, end, "end");
-      target.dispatchEvent(new Event("input", { bubbles: true }));
       close();
       target.focus({ preventScroll: true });
     }
@@ -124,7 +276,7 @@
     }
     async function open(button) {
       if (!picker.hidden && button.getAttribute("aria-expanded") === "true") { close(); return; }
-      target = form.querySelector('[name="' + button.dataset.emojiTarget + '"]');
+      target = editors[button.dataset.emojiTarget];
       buttons.forEach(function (item) { item.setAttribute("aria-expanded", String(item === button)); });
       picker.hidden = false;
       picker.querySelector("[data-emoji-heading]").textContent = button.dataset.emojiTarget === "title" ?
@@ -299,5 +451,5 @@
     return { refresh: poll, render: render };
   }
 
-  window.SevtAnnouncements = { start: start, paint: paint, fonts: fonts, bindEmojiPicker: bindEmojiPicker, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
+  window.SevtAnnouncements = { start: start, paint: paint, fonts: fonts, bindEmojiPicker: bindEmojiPicker, legacyRuns: legacyRuns, selectionEditor: selectionEditor, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
 })();

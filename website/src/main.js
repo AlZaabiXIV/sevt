@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=69"); });
+        function () { launchPlexla("apps/plexla.html?v=70"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1462,7 +1462,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=69"); } catch (e) { window.location.href = "apps/plexla.html?v=69"; }
+    try { launchPlexla("apps/plexla.html?v=70"); } catch (e) { window.location.href = "apps/plexla.html?v=70"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2551,13 +2551,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=69";
+    location.href = url || "apps/plexla.html?v=70";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=69", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=70", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3070,7 +3070,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=69&sini=1";
+      window.location.href = "apps/plexla.html?v=70&sini=1";
     }, 260);
     return true;
   }
@@ -3701,7 +3701,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=69");
+      launchPlexla("apps/plexla.html?v=70");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3763,7 +3763,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=69", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=70", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6291,6 +6291,7 @@
   }
 
   var developerPanelCheck = 0;
+  var developerPanelLifetime;
   function developerRequest(name, params) {
     return window.SevtActivity.request(name, params, activityUsage.getToken);
   }
@@ -6299,6 +6300,7 @@
     if (!panel) return;
     var seq = ++developerPanelCheck;
     if (!currentUser || !activityUsage || !window.SevtActivity.hasDeveloperSession()) {
+      if (developerPanelLifetime) developerPanelLifetime.abort();
       panel.hidden = true;
       panel.replaceChildren();
       return;
@@ -6307,44 +6309,52 @@
     var role = await developerRequest("sevt_activity_access_status", {}).catch(function () { return null; });
     if (seq !== developerPanelCheck || !panel.isConnected) return;
     if (!currentUser || currentUser.id !== uid || !role || !(role.manager || role.viewer)) {
+      if (developerPanelLifetime) developerPanelLifetime.abort();
       panel.hidden = true;
       panel.replaceChildren();
       return;
     }
     if (!panel.hidden && panel.childElementCount) return;
+    if (developerPanelLifetime) developerPanelLifetime.abort();
+    developerPanelLifetime = new AbortController();
     panel.hidden = false;
     panel.innerHTML = sh("Developer Mode") +
+      '<div class="developer-tabs" role="tablist" aria-label="Developer Mode"><button type="button" class="btn primary" role="tab" id="developerGeneralTab" aria-selected="true" aria-controls="developerGeneral">General</button> ' +
+      '<button type="button" class="btn" role="tab" id="developerAnnouncementsTab" aria-selected="false" aria-controls="developerAnnouncements" disabled>Announcements</button></div>' +
+      '<section id="developerGeneral" role="tabpanel" aria-labelledby="developerGeneralTab">' +
       '<label><input type="checkbox" id="developerActivityShortcut"> Show Activity shortcut</label>' +
-      '<form id="developerAnnouncement"><label for="developerAnnouncementTitle">Name</label>' +
-      '<div class="emoji-field"><input class="input" id="developerAnnouncementTitle" name="title" maxlength="100" required>' +
+      '<label><input type="checkbox" id="developerAnnouncementsEnabled" disabled> Enable announcements</label>' +
+      '<label>Refresh audience <select class="input" id="developerRefreshAudience"><option value="all">SEVT and Plexla</option><option value="sevt">SEVT</option><option value="plexla">Plexla</option></select></label>' +
+      '<div><button class="btn" type="button" id="developerForceUpdate">Force update</button></div></section>' +
+      '<section id="developerAnnouncements" role="tabpanel" aria-labelledby="developerAnnouncementsTab" hidden>' +
+      '<form id="developerAnnouncement"><label id="developerAnnouncementTitleLabel">Name</label>' +
+      '<input type="hidden" name="title"><div class="emoji-field"><div class="input announcement-editor" id="developerAnnouncementTitle" contenteditable="plaintext-only" role="textbox" aria-labelledby="developerAnnouncementTitleLabel"></div>' +
       '<button class="btn" type="button" data-emoji-target="title" aria-label="Add emoji to announcement name" aria-controls="developerEmojiPicker" aria-expanded="false">Emoji</button></div>' +
-      '<label for="developerAnnouncementBody">Announcement</label>' +
-      '<div class="emoji-field"><textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
+      '<label id="developerAnnouncementBodyLabel">Announcement</label>' +
+      '<input type="hidden" name="message"><div class="emoji-field"><div class="input announcement-editor announcement-editor-body" id="developerAnnouncementBody" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-labelledby="developerAnnouncementBodyLabel"></div>' +
       '<button class="btn" type="button" data-emoji-target="message" aria-label="Add emoji to announcement message" aria-controls="developerEmojiPicker" aria-expanded="false">Emoji</button></div>' +
+      '<div class="announcement-toolbar" role="group" aria-label="Selection formatting"><button class="btn" type="button" data-format="bold" aria-label="Bold"><b>B</b></button>' +
+      '<button class="btn" type="button" data-format="italic" aria-label="Italic"><i>I</i></button><button class="btn" type="button" data-format="underline" aria-label="Underline"><u>U</u></button>' +
+      '<label title="Selection font size"><input class="input" type="number" id="developerSelectionSize" min="14" max="48" step="1" placeholder="Size" aria-label="Selection font size"> px</label>' +
+      '<label title="Selection color"><input type="color" id="developerSelectionColor" aria-label="Selection color"></label>' +
+      '<button type="button" class="btn" id="developerClearSelectionStyle" aria-label="Clear selection formatting">Tx</button></div>' +
+      '<details class="sevt-font-picker"><summary id="developerSelectionFontSummary">Selection font</summary><div id="developerSelectionFontOptions" role="group" aria-label="Selection font"></div></details>' +
       '<div id="developerEmojiPicker" class="emoji-picker" hidden><div class="emoji-picker-head">' +
       '<strong data-emoji-heading></strong><button class="btn" type="button" data-emoji-close aria-label="Close emoji picker">×</button></div>' +
       '<input class="input" type="search" placeholder="Search emoji" aria-label="Search emoji"><div class="emoji-groups" aria-label="Emoji categories"></div>' +
       '<div class="emoji-grid"></div><div role="status"></div><button class="btn" type="button" data-emoji-more hidden>Show more</button></div>' +
+      '<details class="announcement-overall"><summary>Overall announcement style</summary>' +
       '<details id="developerFontChoices" class="sevt-font-picker"><summary id="developerFontSummary">Announcement font</summary><div id="developerFontOptions" role="group" aria-label="Announcement font"></div></details>' +
       '<div class="sevt-font-controls"><label>Size <input class="input" type="number" name="fontSize" min="14" max="48" step="1" value="18" required> px</label><label><input type="checkbox" name="bold"> Bold</label></div>' +
-      '<label>Color style <select class="input" name="colorMode"><option value="default">Default</option><option value="solid">One color</option><option value="words">Individual words</option><option value="rainbow">Rainbow</option></select></label>' +
-      '<label id="developerSentenceColor" hidden>Announcement color <input type="color" name="sentenceColor" value="#ffe38a"></label>' +
-      '<div id="developerWordColors" hidden></div>' +
-      '<fieldset id="developerWordFormatting" class="sevt-word-formatting" hidden><legend>Word formatting</legend>' +
-      '<label>Word <select class="input" id="developerFormatWord"></select></label>' +
-      '<div class="sevt-font-controls"><button class="btn" type="button" data-word-format="bold" aria-label="Bold word">B</button>' +
-      '<button class="btn" type="button" data-word-format="italic" aria-label="Italic word"><i>I</i></button>' +
-      '<button class="btn" type="button" data-word-format="underline" aria-label="Underline word"><u>U</u></button>' +
-      '<label>Word size <input class="input" type="number" id="developerWordSize" min="14" max="48" step="1" placeholder="Default"> px</label>' +
-      '<button class="btn" type="button" id="developerResetWord">Reset word</button></div><details id="developerWordFontChoices" class="sevt-font-picker"><summary id="developerWordFontSummary">Word font</summary><div id="developerWordFontOptions" role="group" aria-label="Word font"></div></details></fieldset>' +
+      '<label>Color style <select class="input" name="colorMode"><option value="default">Default</option><option value="solid">One color</option><option value="rainbow">Rainbow</option></select></label>' +
+      '<label id="developerSentenceColor" hidden>Announcement color <input type="color" name="sentenceColor" value="#ffe38a"></label></details>' +
       '<div id="developerColorPreview" aria-label="Announcement preview"></div>' +
       '<label>Audience <select class="input" name="audience"><option value="all">SEVT and Plexla</option><option value="sevt">SEVT</option><option value="plexla">Plexla</option></select></label>' +
       '<label>Ticker movement <select class="input" name="direction"><option value="ltr">English / right to left</option><option value="rtl">Arabic / left to right</option></select></label>' +
       '<label>Starts (Dubai time) <input class="input" type="datetime-local" name="start" required></label>' +
       '<label>Ends (Dubai time) <input class="input" type="datetime-local" name="end" required></label>' +
       '<output id="developerDuration"></output><div><button class="btn primary" type="submit">Publish announcement</button> <button class="btn" type="button" id="developerCancelEdit" hidden>Cancel edit</button></div></form>' +
-      '<h3>Announcements</h3><div id="developerAnnouncementList"></div>' +
-      '<button class="btn" type="button" id="developerForceUpdate">Force update</button> ' +
+      '<h3>Announcements</h3><div id="developerAnnouncementList"></div></section>' +
       '<button class="btn" type="button" id="sevtDeveloperOff">Exit developer mode</button><p role="status" id="developerPanelStatus"></p>';
     var shortcut = $("#developerActivityShortcut");
     shortcut.checked = !window.SevtAnnouncements.shortcutHidden();
@@ -6353,7 +6363,39 @@
       activityUsage.refreshRole();
     });
     var form = $("#developerAnnouncement");
-    window.SevtAnnouncements.bindEmojiPicker(form);
+    var generalTab = $("#developerGeneralTab");
+    var announcementTab = $("#developerAnnouncementsTab");
+    var enabled = $("#developerAnnouncementsEnabled");
+    function selectDeveloperTab(showAnnouncements) {
+      if (showAnnouncements && announcementTab.disabled) return;
+      $("#developerGeneral").hidden = showAnnouncements;
+      $("#developerAnnouncements").hidden = !showAnnouncements;
+      generalTab.setAttribute("aria-selected",String(!showAnnouncements));
+      announcementTab.setAttribute("aria-selected",String(showAnnouncements));
+      generalTab.classList.toggle("primary",!showAnnouncements);
+      announcementTab.classList.toggle("primary",showAnnouncements);
+    }
+    function applyAnnouncementsEnabled(value) {
+      enabled.checked = value === true;
+      announcementTab.disabled = !enabled.checked;
+      if (!enabled.checked) selectDeveloperTab(false);
+    }
+    generalTab.addEventListener("click",function () { selectDeveloperTab(false); });
+    announcementTab.addEventListener("click",function () { selectDeveloperTab(true); refreshList(); });
+    developerRequest("sevt_announcements_enabled",{}).then(function (value) {
+      if (panel.isConnected && !panel.hidden) { applyAnnouncementsEnabled(value); enabled.disabled = false; }
+    }).catch(function () { status.textContent = "Could not load announcement settings."; });
+    enabled.addEventListener("change",async function () {
+      var requested = enabled.checked;
+      enabled.disabled = true;
+      try {
+        applyAnnouncementsEnabled(await developerRequest("sevt_announcements_toggle",{p_enabled:requested}));
+        if (announcements) announcements.refresh();
+      } catch (error) {
+        applyAnnouncementsEnabled(!requested);
+        status.textContent=error.message || "Could not change announcement settings.";
+      } finally { enabled.disabled=false; }
+    });
     var start = form.elements.namedItem("start");
     var end = form.elements.namedItem("end");
     function dubaiField(ms) { return new Date(ms + 4 * 3600000).toISOString().slice(0, 16); }
@@ -6400,116 +6442,68 @@
       selectFont(id);
       previewColors();
     });
-    var selectWordFont = fontPicker("#developerWordFontOptions", "#developerWordFontSummary", "Word font", true, function (id) {
-      var format = Object.assign({}, wordFormats[wordPicker.value]);
-      if (id) format.font = id;
-      else delete format.font;
-      saveWordFormat(format);
-      renderWordControls();
-    });
     var fontSize = form.elements.namedItem("fontSize");
     var bold = form.elements.namedItem("bold");
-    var wordHost = $("#developerWordColors");
-    var wordColors = {};
-    var wordFormats = {};
-    var wordPicker = $("#developerFormatWord");
-    var wordSize = $("#developerWordSize");
-    var buttons = Array.from(form.querySelectorAll("[data-word-format]"));
-    var previousWords = [];
+    var editorApi = window.SevtAnnouncements;
+    var editors = {
+      title:editorApi.selectionEditor($("#developerAnnouncementTitle"),form.elements.namedItem("title"),previewColors),
+      message:editorApi.selectionEditor($("#developerAnnouncementBody"),message,previewColors)
+    };
+    var activeEditor = editors.message;
+    var selectionSize = $("#developerSelectionSize");
+    var selectionColor = $("#developerSelectionColor");
+    var formatButtons = Array.from(form.querySelectorAll("[data-format]"));
+    var selectedFont = fontPicker("#developerSelectionFontOptions","#developerSelectionFontSummary","Selection font",true,function (id) {
+      applySelection({font:id || null});
+    });
+    editorApi.bindEmojiPicker(form,editors);
+    function syncSelection() {
+      Object.values(editors).forEach(function (editor) { if (editor.read()) activeEditor=editor; });
+      formatButtons.forEach(function (button) {
+        var key=button.dataset.format;
+        var pressed=activeEditor.value(key,key === "bold" && activeEditor === editors.message && bold.checked) === true;
+        button.setAttribute("aria-pressed",String(pressed));
+        button.classList.toggle("primary",pressed);
+      });
+      if (document.activeElement !== selectionSize) selectionSize.value=activeEditor.value("size") || "";
+      selectedFont(activeEditor.value("font") || "");
+    }
+    document.addEventListener("selectionchange",syncSelection,{signal:developerPanelLifetime.signal});
+    Object.values(editors).forEach(function (editor) {
+      editor.surface.addEventListener("focus",function () { activeEditor=editor; syncSelection(); });
+    });
+    function applySelection(patch) {
+      if (activeEditor.patch(patch)) { syncSelection(); status.textContent=""; }
+      else status.textContent="Highlight text in Name or Announcement first.";
+    }
+    formatButtons.forEach(function (button) {
+      button.addEventListener("pointerdown",function (event) { event.preventDefault(); });
+      button.addEventListener("click",function () {
+        applySelection({[button.dataset.format]:button.getAttribute("aria-pressed") !== "true"});
+      });
+    });
+    selectionSize.addEventListener("change",function () {
+      if (selectionSize.validity.valid) applySelection({size:selectionSize.valueAsNumber || null});
+    });
+    selectionColor.addEventListener("change",function () { applySelection({color:selectionColor.value}); });
+    $("#developerClearSelectionStyle").addEventListener("click",function () {
+      applySelection({bold:null,italic:null,underline:null,font:null,color:null,size:null});
+    });
     function presentation() {
-      var style = { mode: colorMode.value, font: font, size: fontSize.valueAsNumber, bold: bold.checked };
-      if (style.mode === "solid") style.color = sentenceColor.value;
-      if (style.mode === "words") style.words = Object.assign({}, wordColors);
-      if (Object.keys(wordFormats).length) style.wordFormats = Object.assign({}, wordFormats);
+      var style = { mode:colorMode.value,font:font,size:fontSize.valueAsNumber,bold:bold.checked,
+        titleRuns:editors.title.payload().runs,messageRuns:editors.message.payload().runs };
+      if (style.mode === "solid") style.color=sentenceColor.value;
       return style;
     }
     function previewColors() {
-      window.SevtAnnouncements.paint($("#developerColorPreview"), message.value, direction.value, presentation());
+      $("#developerSentenceColor").hidden=colorMode.value !== "solid";
+      editorApi.paint($("#developerColorPreview"),message.value.trim(),direction.value,presentation());
     }
-    function wordIsFormatted(format, kind) {
-      return typeof format[kind] === "boolean" ? format[kind] : kind === "bold" && bold.checked;
-    }
-    function renderWordControls() {
-      var format = wordFormats[wordPicker.value] || {};
-      buttons.forEach(function (button) {
-        var selected = wordIsFormatted(format, button.dataset.wordFormat);
-        button.setAttribute("aria-pressed", String(selected));
-        button.classList.toggle("primary", selected);
-      });
-      wordSize.value = format.size || "";
-      selectWordFont(format.font || "");
-    }
-    function saveWordFormat(format) {
-      var index = wordPicker.value;
-      if (index === "") return;
-      if (Object.keys(format).length) wordFormats[index] = format;
-      else delete wordFormats[index];
-      previewColors();
-    }
-    wordPicker.addEventListener("change", renderWordControls);
-    buttons.forEach(function (button) {
-      button.addEventListener("click", function () {
-        var format = Object.assign({}, wordFormats[wordPicker.value]);
-        var kind = button.dataset.wordFormat;
-        var next = !wordIsFormatted(format, kind);
-        if (kind === "bold") format.bold = next;
-        else if (next) format[kind] = true;
-        else delete format[kind];
-        saveWordFormat(format);
-        renderWordControls();
-      });
-    });
-    wordSize.addEventListener("input", function () {
-      if (!wordSize.validity.valid) return;
-      var format = Object.assign({}, wordFormats[wordPicker.value]);
-      if (wordSize.value) format.size = wordSize.valueAsNumber;
-      else delete format.size;
-      saveWordFormat(format);
-    });
-    $("#developerResetWord").addEventListener("click", function () {
-      saveWordFormat({});
-      renderWordControls();
-    });
-    function syncColorFields() {
-      var words = message.value.match(/\S+/g) || [];
-      Object.keys(wordColors).forEach(function (index) {
-        if (words[index] !== previousWords[index]) delete wordColors[index];
-      });
-      Object.keys(wordFormats).forEach(function (index) {
-        if (words[index] !== previousWords[index]) delete wordFormats[index];
-      });
-      var selectedWord = wordPicker.value;
-      wordPicker.replaceChildren();
-      words.forEach(function (word, index) { wordPicker.add(new Option((index + 1) + ". " + word, String(index))); });
-      if (words[selectedWord]) wordPicker.value = selectedWord;
-      previousWords = words;
-      $("#developerWordFormatting").hidden = !words.length;
-      renderWordControls();
-      $("#developerSentenceColor").hidden = colorMode.value !== "solid";
-      wordHost.hidden = colorMode.value !== "words";
-      wordHost.replaceChildren();
-      if (!wordHost.hidden) words.forEach(function (word, index) {
-        var label = document.createElement("label");
-        label.textContent = word;
-        var input = document.createElement("input");
-        input.type = "color";
-        input.value = wordColors[index] || "#ffffff";
-        input.setAttribute("aria-label", "Color for word " + (index + 1) + " " + word);
-        input.addEventListener("input", function () {
-          wordColors[index] = input.value;
-          previewColors();
-        });
-        label.appendChild(input);
-        wordHost.appendChild(label);
-      });
-      previewColors();
-    }
-    message.addEventListener("input", syncColorFields);
-    colorMode.addEventListener("change", syncColorFields);
-    sentenceColor.addEventListener("input", previewColors);
-    direction.addEventListener("change", previewColors);
-    fontSize.addEventListener("input", previewColors);
-    bold.addEventListener("change", function () { renderWordControls(); previewColors(); });
+    colorMode.addEventListener("change",previewColors);
+    sentenceColor.addEventListener("input",previewColors);
+    direction.addEventListener("change",previewColors);
+    fontSize.addEventListener("input",previewColors);
+    bold.addEventListener("change",previewColors);
     var editId = null;
     var submit = form.querySelector("[type=submit]");
     var cancelEdit = $("#developerCancelEdit");
@@ -6520,9 +6514,8 @@
       form.reset();
       font = "site";
       selectFont(font);
-      wordColors = {};
-      wordFormats = {};
-      syncColorFields();
+      editors.title.set("",[]);
+      editors.message.set("",[]);
       start.value = dubaiField(Date.now());
       end.value = dubaiField(Date.now() + 3600000);
       submit.textContent = "Publish announcement";
@@ -6544,7 +6537,7 @@
           var item = document.createElement("article");
           item.className = "sevt-announcement-item";
           var name = document.createElement("strong");
-          name.textContent = record.title || record.message;
+          editorApi.paint(name,record.title || record.message,"auto",{messageRuns:record.presentation && record.presentation.titleRuns || []});
           var details = document.createElement("small");
           var now = Date.now();
           var state = record.stopped_at ? "Stopped" : Date.parse(record.ends_at) <= now ? "Ended" :
@@ -6567,26 +6560,22 @@
           }
           action("Edit", function () {
             editId = record.id;
-            form.elements.namedItem("title").value = record.title || record.message.slice(0, 100);
-            form.elements.namedItem("message").value = record.message;
             form.elements.namedItem("audience").value = record.audience;
             form.elements.namedItem("direction").value = record.direction;
             var colors = record.presentation || {};
-            colorMode.value = colors.mode || "default";
+            colorMode.value = colors.mode === "words" ? "default" : colors.mode || "default";
             font = colors.font || "site";
             selectFont(font);
             fontSize.value = colors.size || 18;
             bold.checked = colors.bold === true;
             sentenceColor.value = colors.color || "#ffe38a";
-            wordColors = Object.assign({}, colors.words);
-            wordFormats = Object.assign({}, colors.wordFormats);
-            previousWords = message.value.match(/\S+/g) || [];
-            syncColorFields();
+            editors.title.set(record.title || record.message.slice(0,100),colors.titleRuns || []);
+            editors.message.set(record.message,colors.messageRuns || editorApi.legacyRuns(record.message,colors));
             start.value = dubaiField(Date.parse(record.starts_at));
             end.value = dubaiField(Date.parse(record.ends_at));
             submit.textContent = "Save changes";
             cancelEdit.hidden = false;
-            form.elements.namedItem("title").focus();
+            editors.title.focus();
             duration();
           });
           async function remove(event, deleting) {
@@ -6636,8 +6625,8 @@
       button.disabled = true;
       try {
         var args = {
-          p_audience: form.elements.namedItem("audience").value,
-          p_message: kind === "refresh" ? "Reload to check for an update." : form.elements.namedItem("message").value,
+          p_audience: kind === "refresh" ? $("#developerRefreshAudience").value : form.elements.namedItem("audience").value,
+          p_message: kind === "refresh" ? "Reload to check for an update." : editors.message.payload().text,
           p_direction: form.elements.namedItem("direction").value,
           p_start: new Date(times.start).toISOString(), p_end: new Date(times.end).toISOString()
         };
@@ -6647,7 +6636,8 @@
           status.textContent = "Refresh requested.";
         } else {
           args.p_id = editId;
-          args.p_title = form.elements.namedItem("title").value;
+          args.p_title = editors.title.payload().text;
+          if (!args.p_title || !args.p_message) { status.textContent="Enter a name and announcement."; return; }
           args.p_presentation = presentation();
           await developerRequest("sevt_announcements_color_save", args);
           status.textContent = editing ? "Announcement updated." : "Announcement scheduled.";
@@ -6664,6 +6654,7 @@
     });
     $("#developerForceUpdate").addEventListener("click", function (event) { publish("refresh", event.currentTarget); });
     $("#sevtDeveloperOff").addEventListener("click", async function () {
+      if (developerPanelLifetime) developerPanelLifetime.abort();
       panel.hidden = true;
       panel.replaceChildren();
       developerPanelCheck++;

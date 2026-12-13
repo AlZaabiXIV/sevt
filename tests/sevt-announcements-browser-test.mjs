@@ -32,7 +32,7 @@ try {
     var SevTNoop=()=>{};
     var toast=SevTNoop, siniName=()=>"May", esc=x=>x, siniConsumeResult=SevTNoop;
     var siniDockAppend=SevTNoop, siniDockSend=SevTNoop, sh=text=>"<h2>"+text+"</h2>";
-    var SevTAccess={manager:true};
+    var SevTAccess={manager:true}, featureEnabled=true;
     window.SevtActivity={
       isLocalPreview:()=>false,
       hasDeveloperSession:()=>unlocked,
@@ -40,6 +40,8 @@ try {
       async lock(){ unlocked=false; },
       async request(name,args){
         if(name==="sevt_activity_access_status") return unlocked ? SevTAccess : null;
+        if(name==="sevt_announcements_enabled") return featureEnabled;
+        if(name==="sevt_announcements_toggle") return featureEnabled=args.p_enabled;
         if(name==="sevt_announcements_list") return managed;
         if(name==="sevt_announcements_color_save") {
           published=args;
@@ -68,19 +70,43 @@ try {
   await page.locator("#developerToken").fill("fixture");
   await page.locator("#developerActivate").click();
   await page.getByRole("heading",{name:"Developer Mode",exact:true}).waitFor();
-  await page.locator("[name=title]").fill("Fixture title ");
-  await page.locator("[name=title]").press("End");
+  const announcementTab = page.getByRole("tab",{name:"Announcements"});
+  const toggle = page.getByRole("checkbox",{name:"Enable announcements"});
+  await toggle.uncheck();
+  assert.equal(await announcementTab.isDisabled(),true);
+  await toggle.check();
+  await announcementTab.click();
+  const titleEditor=page.getByRole("textbox",{name:"Name",exact:true});
+  const bodyEditor=page.getByRole("textbox",{name:"Announcement",exact:true});
+  async function highlight(editor,start,end) {
+    await editor.focus();
+    await editor.evaluate((el,[start,end])=>{
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      let node,offset=0,hasStart=false;
+      while((node=walker.nextNode())) {
+        if (!hasStart && start<=offset+node.length) { range.setStart(node,start-offset); hasStart=true; }
+        if (end<=offset+node.length) { range.setEnd(node,end-offset); break; }
+        offset+=node.length;
+      }
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    },[start,end]);
+  }
+  await titleEditor.fill("Fixture title ");
+  await titleEditor.press("End");
   await page.getByRole("button",{name:"Add emoji to announcement name"}).click();
   await page.getByRole("searchbox",{name:"Search emoji"}).fill("smiling face with hearts");
   await page.getByRole("button",{name:"smiling face with hearts",exact:true}).click();
-  assert.equal(await page.locator("[name=title]").inputValue(),"Fixture title 🥰");
+  assert.equal(await titleEditor.textContent(),"Fixture title 🥰");
   await page.getByRole("button",{name:"Add emoji to announcement message"}).click();
   await page.getByRole("searchbox",{name:"Search emoji"}).fill("United Arab Emirates");
   await page.getByRole("button",{name:"flag: United Arab Emirates",exact:true}).click();
-  assert.equal(await page.locator("[name=message]").inputValue(),"🇦🇪");
-  await page.locator("[name=title]").fill("Fixture title");
+  assert.equal(await bodyEditor.textContent(),"🇦🇪");
+  await titleEditor.fill("Fixture title");
 
-  await page.locator("[name=message]").fill("Enjoy 🥰 👩🏽‍💻 🇦🇪 1️⃣");
+  await bodyEditor.fill("Enjoy 🥰 👩🏽‍💻 🇦🇪 1️⃣");
+  await page.getByText("Overall announcement style",{exact:true}).click();
   await page.locator("[name=colorMode]").selectOption("rainbow");
   const emoji = page.locator("#developerColorPreview .sevt-emoji");
   assert.deepEqual(await emoji.allTextContents(),["🥰","👩🏽‍💻","🇦🇪","1️⃣"]);
@@ -90,46 +116,41 @@ try {
     await page.locator("#developerColorPreview").evaluate(el=>{el.style.backgroundColor="#222"; el.style.padding="10px";});
     await page.locator("#developerColorPreview").screenshot({path:process.env.SEVT_EMOJI_TEST_IMAGE});
   }
-  await page.locator("[name=message]").fill("Fixture announcement");
+  await bodyEditor.fill("Fixture announcement");
   assert.equal(await page.locator('[name=direction] option[value="ltr"]').textContent(),"English / right to left");
   assert.equal(await page.locator('[name=direction] option[value="rtl"]').textContent(),"Arabic / left to right");
   await page.locator("[name=direction]").selectOption("rtl");
   await page.locator("#developerFontSummary").click();
   await page.locator('#developerFontOptions [data-font="noto-naskh-arabic"]').click();
   await page.locator("[name=fontSize]").fill("34");
-  await page.locator("[name=bold]").check();
-  await page.locator("[name=colorMode]").selectOption("words");
-  await page.locator("#developerWordColors input").first().evaluate(input=>{
-    input.value="#00ffaa"; input.dispatchEvent(new Event("input",{bubbles:true}));
-  });
-  await page.locator("#developerFormatWord").selectOption("0");
-  await page.getByRole("button",{name:"Bold word"}).click();
-  await page.getByRole("button",{name:"Italic word"}).click();
-  await page.locator("#developerWordSize").fill("42");
-  await page.locator("#developerFormatWord").selectOption("1");
-  await page.getByRole("button",{name:"Underline word"}).click();
-  await page.locator("#developerWordSize").fill("16");
-  await page.locator("#developerWordFontSummary").click();
-  await page.locator('#developerWordFontOptions [data-font="amiri"]').click();
+  await highlight(titleEditor,0,7);
+  await page.getByRole("button",{name:"Bold",exact:true}).click();
+  await highlight(bodyEditor,0,7);
+  await page.getByRole("button",{name:"Italic",exact:true}).click();
+  await page.getByRole("spinbutton",{name:"Selection font size"}).fill("42");
+  await page.getByRole("spinbutton",{name:"Selection font size"}).press("Tab");
+  await highlight(bodyEditor,8,20);
+  await page.getByRole("button",{name:"Underline",exact:true}).click();
+  await page.locator("#developerSelectionFontSummary").click();
+  await page.locator('#developerSelectionFontOptions [data-font="amiri"]').click();
   assert.match(await page.locator("#developerColorPreview span").nth(1).evaluate(el=>el.style.fontFamily), /Amiri/);
+  assert.equal(await titleEditor.locator("span").first().evaluate(el=>el.style.fontWeight),"700");
   const previewWords = await page.locator("#developerColorPreview span").evaluateAll(spans=>
-    spans.map(span=>[span.textContent,span.style.fontWeight,span.style.fontStyle,span.style.textDecoration,span.style.fontSize]));
-  assert.deepEqual(previewWords,[["Fixture","400","italic","","42px"],["announcement","","","underline","16px"]]);
+    spans.map(span=>[span.textContent,span.style.fontStyle,span.style.textDecoration,span.style.fontSize]));
+  assert.deepEqual(previewWords,[["Fixture","italic","","42px"],["announcement","","underline",""]]);
   await page.locator("[name=start]").fill("2026-12-14T01:00");
   await page.locator("[name=end]").fill("2026-12-15T02:00");
   assert.equal(await page.locator("#developerDuration").textContent(),"1d 1h 0m");
   await page.getByRole("button",{name:"Publish announcement"}).click();
   assert.equal(await page.evaluate(()=>published.p_start),"2026-12-13T21:00:00.000Z");
-  assert.deepEqual(await page.evaluate(()=>published.p_presentation),{mode:"words",font:"noto-naskh-arabic",size:34,bold:true,words:{"0":"#00ffaa"},wordFormats:{"0":{bold:false,italic:true,size:42},"1":{underline:true,size:16,font:"amiri"}}});
+  const saved = await page.evaluate(()=>published.p_presentation);
+  assert.deepEqual(saved.titleRuns,[{start:0,end:7,bold:true}]);
+  assert.deepEqual(saved.messageRuns,[{start:0,end:7,italic:true,size:42},{start:8,end:20,underline:true,font:"amiri"}]);
   await page.getByRole("button",{name:"Edit",exact:true}).click();
-  assert.equal(await page.locator("[name=title]").inputValue(),"Fixture title");
-  await page.locator("#developerFormatWord").selectOption("1");
-  assert.equal(await page.locator("#developerWordSize").inputValue(),"16");
-  assert.match(await page.locator("#developerWordFontSummary").textContent(), /Amiri/);
-  assert.equal(await page.getByRole("button",{name:"Underline word"}).getAttribute("aria-pressed"),"true");
-  await page.getByRole("button",{name:"Reset word"}).click();
-  assert.equal(await page.locator("#developerWordSize").inputValue(),"");
-  await page.locator("[name=title]").fill("Renamed notice");
+  assert.equal(await titleEditor.textContent(),"Fixture title");
+  assert.equal(await titleEditor.locator("span").first().evaluate(el=>el.style.fontWeight),"700");
+  assert.equal(await bodyEditor.locator("span").first().evaluate(el=>el.style.fontSize),"42px");
+  await titleEditor.fill("Renamed notice");
   await page.getByRole("button",{name:"Save changes"}).click();
   assert.equal(await page.evaluate(()=>published.p_id),1);
   await page.getByText("Renamed notice",{exact:true}).waitFor();
@@ -138,6 +159,7 @@ try {
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete",exact:true}).click();
   await page.getByText("No announcements yet.").waitFor();
+  await page.getByRole("tab",{name:"General"}).click();
   await page.locator("#developerActivityShortcut").uncheck();
   assert.equal(await page.evaluate(()=>window.SevtAnnouncements.shortcutHidden()),true);
   await page.getByRole("button",{name:"Exit developer mode"}).click();
