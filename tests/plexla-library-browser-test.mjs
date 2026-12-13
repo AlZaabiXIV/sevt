@@ -18,7 +18,7 @@ const first = {ratingKey:"11",type:"season",title:"Season 1",index:1,leafCount:1
 const second = {ratingKey:"12",type:"season",title:"Season 2",index:2,leafCount:1};
 const ep = (id,title) => ({ratingKey:String(id),type:"episode",title,index:1,duration:60000,grandparentTitle:show.title});
 const episode1=ep(111,"Season One Episode");
-const episode2=ep(112,"Season Two Episode");
+const episode2={...ep(112,"Season Two Episode"), parentIndex:2, parentKey:"/library/metadata/12", grandparentKey:"/library/metadata/10", addedAt:20};
 const sections = [
   {key:"1",type:"movie",title:"English Movies"},
   {key:"2",type:"movie",title:"Anime Movies"},
@@ -49,7 +49,7 @@ await page.route("**/*",async route=>{
     if (p==="/library/sections") data={Directory:sections};
     if (p==="/library/sections/1/all") data={Metadata:[movie(21,"English Fixture",1)],totalSize:1};
     if (p==="/library/sections/2/all") data={Metadata:[movie(22,"Anime Fixture",2)],totalSize:1};
-    if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="4"?[episode1,episode2]:[show]};
+    if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="2"?[show]:[episode1,episode2],totalSize:url.searchParams.get("type")==="2"?1:2};
     if (p==="/library/metadata/10") data={Metadata:[show]};
     if (p==="/library/metadata/11") data={Metadata:[first]};
     if (p==="/library/metadata/12") data={Metadata:[second]};

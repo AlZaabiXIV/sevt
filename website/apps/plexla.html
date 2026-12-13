@@ -1604,21 +1604,24 @@ function clearArtCache() {
     var inner = items.map(function (it) { return posterTile(it, true); }).join("");
     return '<div class="section"><div class="section-head"><h2>' + esc(title) + '</h2><span class="count">' + count + '</span></div>' + carousel(id, inner, more) + '</div>';
   }
+  function ratingKeyFromPath(path) {
+    var match = String(path || "").match(/^\/library\/metadata\/(\d+)(?:\/children)?$/);
+    return match ? match[1] : "";
+  }
   function homeEpisodeCard(it) {
     it = applyState(it);
     var series = it.grandparentTitle || "TV Show";
     var thumb = img(it.grandparentThumb || it.parentThumb || it.thumb);
     var s = it.parentIndex, e = it.index;
-    var sKey = it.parentRatingKey || "", gKey = it.grandparentRatingKey || "";
+    var sKey = it.parentRatingKey || ratingKeyFromPath(it.parentKey), gKey = it.grandparentRatingKey || ratingKeyFromPath(it.grandparentKey);
     var pct = (it.viewOffset && it.duration) ? Math.min(100, Math.round(it.viewOffset / it.duration * 100)) : 0;
-    var se = (s != null ? "S" + s : "") + (e != null ? " \u00b7 E" + e : "");
     return '<div class="ep-card" data-key="' + esc(it.ratingKey) + '" data-type="episode" data-show-key="' + esc(gKey) + '" data-season-key="' + esc(sKey) + '" data-season-index="' + esc(s != null ? s : "") + '">' +
       '<div class="ep-art" role="button" tabindex="0" data-ep-open="' + esc(it.ratingKey) + '">' +
       (thumb ? '<img loading="lazy" src="' + esc(thumb) + '" alt="">' : '<div class="ph">' + esc(series.charAt(0)) + '</div>') +
       watchedTick(it) + (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div>' : '') +
       '<button class="more" data-key="' + esc(it.ratingKey) + '" data-type="episode" aria-label="More">\u22ef</button></div>' +
       '<div class="ep-labels"><button class="ep-series" data-ep-series="' + esc(gKey) + '" title="' + esc(series) + '">' + esc(series) + '</button>' +
-      '<div class="ep-se">' + (s != null ? '<button data-ep-season="' + esc(sKey) + '" data-show-key="' + esc(gKey) + '" data-season-index="' + esc(s) + '" title="Open season ' + esc(s) + '">S' + esc(s) + '</button>' : '') +
+      '<div class="ep-se">' + (s != null && sKey ? '<button data-ep-season="' + esc(sKey) + '" data-show-key="' + esc(gKey) + '" data-season-index="' + esc(s) + '" title="Open season ' + esc(s) + '">S' + esc(s) + '</button>' : '') +
       (e != null ? '<button data-ep-episode="' + esc(it.ratingKey) + '" data-show-key="' + esc(gKey) + '" data-season-key="' + esc(sKey) + '" data-season-index="' + esc(s != null ? s : "") + '" title="Open episode ' + esc(e) + '">E' + esc(e) + '</button>' : '') + '</div></div></div>';
   }
   function episodeRow(items, more) {
@@ -1680,10 +1683,15 @@ function clearArtCache() {
   }
   function byFieldDesc(field) { return function (a, b) { return (b[field] || 0) - (a[field] || 0); }; }
   function byStrDesc(field) { return function (a, b) { return String(b[field] || "").localeCompare(String(a[field] || "")); }; }
+  function libraryBrowseType(key) {
+    var lib = availableLibraries().find(function (item) { return String(item.key) === String(key); });
+    return lib && lib.type === "show" ? "2" : "";
+  }
   function customRowData(rowDef) {
-    return fetchLib(rowDef.libKey, { sort: "addedAt:desc", size: 40 }).then(function (res) {
+    var type = libraryBrowseType(rowDef.libKey);
+    return fetchLib(rowDef.libKey, { sort: "addedAt:desc", size: 40, type: type }).then(function (res) {
       if (res.status !== "ok") return res;
-      var items = res.items;
+      var items = res.items.filter(function (item) { return type !== "2" || item.type === "show"; });
       if (rowDef.mode === "unwatched") items = items.filter(function (it) { return !(it.viewCount > 0); });
       else if (rowDef.mode === "alphabetical") items = items.slice().sort(function (a, b) { return String(a.title || "").localeCompare(String(b.title || "")); });
       else if (rowDef.mode === "random") items = items.slice().sort(function () { return Math.random() - 0.5; });
@@ -1872,7 +1880,7 @@ function clearArtCache() {
   }
   function discoveryPoolAsync(seq) {
     if (state.homePool && state.homePool.length) return Promise.resolve(state.homePool);
-    return Promise.all([fetchAll("movie", { sort: "addedAt:desc", size: 60 }), fetchAll("show", { sort: "addedAt:desc", size: 60 })]).then(function (arr) {
+    return Promise.all([fetchAll("movie", { sort: "addedAt:desc", size: 60 }), fetchAll("show", { sort: "addedAt:desc", size: 60, type: 2 })]).then(function (arr) {
       if (seq != null && seq !== discoverySeq) return null;
       var pool = (arr[0].items || []).concat(arr[1].items || []);
       state.homePool = pool;
@@ -2121,7 +2129,7 @@ function clearArtCache() {
     Promise.all([
       stateDeck(),
       fetchAll("movie", { sort: "addedAt:desc", size: 60 }),
-      fetchAll("show", { sort: "addedAt:desc", size: 60 }),
+      fetchAll("show", { sort: "addedAt:desc", size: 60, type: 2 }),
       fetchAll("show", { sort: "addedAt:desc", size: 60, type: 4 }),
       useAllMovies ? null : fetchAll("movie", { sort: "addedAt:desc", size: 60, keys: movieSources })
     ]).then(function (r) {
@@ -2132,7 +2140,8 @@ function clearArtCache() {
       var deck = (deckRes.status === "ok" && deckRes.items) ? deckRes.items : [];
       deck = dedupeContinue(deck);
       var moviesRes = r[1], showsRes = r[2], episodesRes = r[3];
-      var movies = moviesRes.items.map(applyState), shows = showsRes.items.map(applyState), episodes = episodesRes.items.map(applyState);
+      var movies = moviesRes.items.map(applyState), shows = showsRes.items.filter(function (item) { return item.type === "show"; }).map(applyState);
+      var episodes = episodesRes.items.filter(function (item) { return item.type === "episode"; }).map(applyState).sort(byFieldDesc("addedAt"));
       state.homePool = movies.concat(shows).slice(0, 120);
       var because = becauseYouWatched();
       var recommended = recommendedForYou();
@@ -2209,7 +2218,7 @@ function clearArtCache() {
           if (res.status === "ok") {
             var inner = res.items.length ? res.items.map(function (it) { return posterTile(it, true); }).join("") : "";
             if (res.items.length && res.total != null && res.total > res.items.length) {
-              inner += moreTile({ id: "more-custom-" + rowDef.id, label: rowDef.title, title: rowDef.title, keys: [String(rowDef.libKey)], type: "", sort: "addedAt:desc", mode: rowDef.mode });
+              inner += moreTile({ id: "more-custom-" + rowDef.id, label: rowDef.title, title: rowDef.title, keys: [String(rowDef.libKey)], type: libraryBrowseType(rowDef.libKey), sort: "addedAt:desc", mode: rowDef.mode });
             }
             el.innerHTML = inner || errBox("No items.");
             updateCarousels();
@@ -2317,9 +2326,10 @@ function clearArtCache() {
         return pmde(url).then(function (res) {
           if (res.status !== "ok") { if (res.status === "empty") return; throw res; }
           var mc = (res.data && res.data.MediaContainer) || {}, md = mc.Metadata || [];
-          all = all.concat(md); start += md.length;
+          all = all.concat(md.filter(function (item) { return type !== "2" || item.type === "show"; }));
+          start += md.length;
           var total = (typeof mc.totalSize === "number") ? mc.totalSize : null;
-          if (total != null) { totalSum += total; totalKnown = true; }
+          if (total != null && start === md.length) { totalSum += total; totalKnown = true; }
           if (!md.length || (total != null && start >= total) || all.length >= cap) return;
           return page();
         });
@@ -2456,7 +2466,7 @@ function clearArtCache() {
     function load() {
       var mySeq = ++st.seq; st.loading = true; st.error = null; render();
       var extra = filterQuery(st);
-      return fetchAllPages(keys, st.sort, (lib.type === "show" ? "4" : ""), extra).then(function (res) {
+      return fetchAllPages(keys, st.sort, (lib.type === "show" ? "2" : ""), extra).then(function (res) {
         if (viewSeq !== reqSeq || mySeq !== st.seq) return; st.loading = false;
         if (res.status === "empty") { st.items = []; st.total = 0; render(); return; }
         if (res.status !== "ok") { st.error = res; render(); return; }
