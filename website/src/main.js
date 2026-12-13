@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=68"); });
+        function () { launchPlexla("apps/plexla.html?v=69"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1462,7 +1462,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=68"); } catch (e) { window.location.href = "apps/plexla.html?v=68"; }
+    try { launchPlexla("apps/plexla.html?v=69"); } catch (e) { window.location.href = "apps/plexla.html?v=69"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2551,13 +2551,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=68";
+    location.href = url || "apps/plexla.html?v=69";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=68", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=69", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3070,7 +3070,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=68&sini=1";
+      window.location.href = "apps/plexla.html?v=69&sini=1";
     }, 260);
     return true;
   }
@@ -3701,7 +3701,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=68");
+      launchPlexla("apps/plexla.html?v=69");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3763,7 +3763,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=68", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=69", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6316,9 +6316,15 @@
     panel.innerHTML = sh("Developer Mode") +
       '<label><input type="checkbox" id="developerActivityShortcut"> Show Activity shortcut</label>' +
       '<form id="developerAnnouncement"><label for="developerAnnouncementTitle">Name</label>' +
-      '<input class="input" id="developerAnnouncementTitle" name="title" maxlength="100" required>' +
+      '<div class="emoji-field"><input class="input" id="developerAnnouncementTitle" name="title" maxlength="100" required>' +
+      '<button class="btn" type="button" data-emoji-target="title" aria-label="Add emoji to announcement name" aria-controls="developerEmojiPicker" aria-expanded="false">Emoji</button></div>' +
       '<label for="developerAnnouncementBody">Announcement</label>' +
-      '<textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
+      '<div class="emoji-field"><textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
+      '<button class="btn" type="button" data-emoji-target="message" aria-label="Add emoji to announcement message" aria-controls="developerEmojiPicker" aria-expanded="false">Emoji</button></div>' +
+      '<div id="developerEmojiPicker" class="emoji-picker" hidden><div class="emoji-picker-head">' +
+      '<strong data-emoji-heading></strong><button class="btn" type="button" data-emoji-close aria-label="Close emoji picker">×</button></div>' +
+      '<input class="input" type="search" placeholder="Search emoji" aria-label="Search emoji"><div class="emoji-groups" aria-label="Emoji categories"></div>' +
+      '<div class="emoji-grid"></div><div role="status"></div><button class="btn" type="button" data-emoji-more hidden>Show more</button></div>' +
       '<details id="developerFontChoices" class="sevt-font-picker"><summary id="developerFontSummary">Announcement font</summary><div id="developerFontOptions" role="group" aria-label="Announcement font"></div></details>' +
       '<div class="sevt-font-controls"><label>Size <input class="input" type="number" name="fontSize" min="14" max="48" step="1" value="18" required> px</label><label><input type="checkbox" name="bold"> Bold</label></div>' +
       '<label>Color style <select class="input" name="colorMode"><option value="default">Default</option><option value="solid">One color</option><option value="words">Individual words</option><option value="rainbow">Rainbow</option></select></label>' +
@@ -6347,6 +6353,7 @@
       activityUsage.refreshRole();
     });
     var form = $("#developerAnnouncement");
+    window.SevtAnnouncements.bindEmojiPicker(form);
     var start = form.elements.namedItem("start");
     var end = form.elements.namedItem("end");
     function dubaiField(ms) { return new Date(ms + 4 * 3600000).toISOString().slice(0, 16); }

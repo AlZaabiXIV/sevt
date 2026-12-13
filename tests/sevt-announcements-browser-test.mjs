@@ -7,6 +7,7 @@ const announcement = await readFile(new URL("../website/src/sevt-announcements.j
 const about = source.slice(source.indexOf("  function renderAboutSettings("),source.indexOf("  /* ---------- Themes ---------- */"));
 const chat = source.slice(source.indexOf("  function siniDockBuild("),source.indexOf("  function siniDockSend("));
 const profile = source.slice(source.indexOf("  function profileToday("),source.indexOf("  function renderEmblemsTab("));
+const emojiData = JSON.parse(await readFile(new URL("../website/src/emoji-picker-data.json", import.meta.url), "utf8"));
 const noticeCSS = await readFile(new URL("../website/src/sevt-announcements.css", import.meta.url), "utf8");
 const browser = await chromium.launch({executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"});
 try {
@@ -15,6 +16,7 @@ try {
   page.on("pageerror", error=>errors.push(error.message));
   let notice = [];
   await page.route("http://localhost:8765/**", route=> {
+    if (route.request().url().includes("emoji-picker-data.json")) return route.fulfill({json:emojiData});
     if (route.request().url().includes("/rest/")) return route.fulfill({json:notice});
     return route.fulfill({contentType:"text/html",body:'<main id="settings"></main><button id="outside">Outside chat</button><div id="strip" class="sevt-notice" hidden><span class="sevt-notice-track"></span></div><dialog id="developerDialog"><form id="developerForm"><input id="developerToken"><p id="developerResult"></p><button type="button" id="developerCancel">Cancel</button><button id="developerActivate">Activate</button></form></dialog>'});
   });
@@ -66,7 +68,28 @@ try {
   await page.locator("#developerToken").fill("fixture");
   await page.locator("#developerActivate").click();
   await page.getByRole("heading",{name:"Developer Mode",exact:true}).waitFor();
+  await page.locator("[name=title]").fill("Fixture title ");
+  await page.locator("[name=title]").press("End");
+  await page.getByRole("button",{name:"Add emoji to announcement name"}).click();
+  await page.getByRole("searchbox",{name:"Search emoji"}).fill("smiling face with hearts");
+  await page.getByRole("button",{name:"smiling face with hearts",exact:true}).click();
+  assert.equal(await page.locator("[name=title]").inputValue(),"Fixture title 🥰");
+  await page.getByRole("button",{name:"Add emoji to announcement message"}).click();
+  await page.getByRole("searchbox",{name:"Search emoji"}).fill("United Arab Emirates");
+  await page.getByRole("button",{name:"flag: United Arab Emirates",exact:true}).click();
+  assert.equal(await page.locator("[name=message]").inputValue(),"🇦🇪");
   await page.locator("[name=title]").fill("Fixture title");
+
+  await page.locator("[name=message]").fill("Enjoy 🥰 👩🏽‍💻 🇦🇪 1️⃣");
+  await page.locator("[name=colorMode]").selectOption("rainbow");
+  const emoji = page.locator("#developerColorPreview .sevt-emoji");
+  assert.deepEqual(await emoji.allTextContents(),["🥰","👩🏽‍💻","🇦🇪","1️⃣"]);
+  assert.equal(await emoji.first().evaluate(el=>getComputedStyle(el).display),"inline-block");
+  assert.match(await emoji.first().evaluate(el=>getComputedStyle(el).fontFamily),/Segoe UI Emoji/);
+  if (process.env.SEVT_EMOJI_TEST_IMAGE) {
+    await page.locator("#developerColorPreview").evaluate(el=>{el.style.backgroundColor="#222"; el.style.padding="10px";});
+    await page.locator("#developerColorPreview").screenshot({path:process.env.SEVT_EMOJI_TEST_IMAGE});
+  }
   await page.locator("[name=message]").fill("Fixture announcement");
   assert.equal(await page.locator('[name=direction] option[value="ltr"]').textContent(),"English / right to left");
   assert.equal(await page.locator('[name=direction] option[value="rtl"]').textContent(),"Arabic / left to right");

@@ -26,6 +26,20 @@
     "plex-arabic": ["IBM Plex Sans Arabic", '"IBM Plex Sans Arabic", Tahoma, sans-serif']
   };
   function fontFamily(font) { return Object.hasOwn(fonts, font) ? fonts[font][1] : ""; }
+  var emojiPattern = /[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{1,2}|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\p{Emoji_Modifier}?(?:[\u{E0020}-\u{E007E}]+\u{E007F})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\p{Emoji_Modifier}?)*/gu;
+  function appendText(target, text) {
+    var last = 0;
+    for (var match of text.matchAll(emojiPattern)) {
+      if (match.index > last) target.append(text.slice(last, match.index));
+      var emoji = document.createElement("span");
+      emoji.className = "sevt-emoji";
+      emoji.textContent = match[0];
+      target.append(emoji);
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) target.append(text.slice(last));
+  }
+
   function paint(target, message, direction, presentation) {
     var style = presentation || {};
     var hex = /^#[0-9a-f]{6}$/i;
@@ -38,7 +52,7 @@
     target.replaceChildren();
     var wordFormats = style.wordFormats || {};
     if (style.mode !== "words" && !Object.keys(wordFormats).length) {
-      target.textContent = message;
+      appendText(target, message);
       return;
     }
     var index = 0;
@@ -46,7 +60,7 @@
       if (!token || /^\s+$/.test(token)) { target.append(token); return; }
       var color = style.mode === "words" && style.words && style.words[index];
       var format = wordFormats[index++];
-      if (!format && !hex.test(color)) { target.append(token); return; }
+      if (!format && !hex.test(color)) { appendText(target, token); return; }
       var word = document.createElement("span");
       if (hex.test(color)) word.style.color = color;
       if (format) {
@@ -56,9 +70,119 @@
         if (format.underline === true) word.style.textDecoration = "underline";
         if (Number.isInteger(format.size) && format.size >= 14 && format.size <= 48) word.style.fontSize = format.size + "px";
       }
-      word.textContent = token;
+      appendText(word, token);
       target.append(word);
     });
+  }
+
+  var emojiData;
+  function bindEmojiPicker(form) {
+    var picker = form.querySelector("#developerEmojiPicker");
+    var search = picker.querySelector("input");
+    var groups = picker.querySelector(".emoji-groups");
+    var grid = picker.querySelector(".emoji-grid");
+    var more = picker.querySelector("[data-emoji-more]");
+    var status = picker.querySelector("[role=status]");
+    var buttons = form.querySelectorAll("[data-emoji-target]");
+    var target, data, group, limit;
+    function close() {
+      picker.hidden = true;
+      buttons.forEach(function (button) { button.setAttribute("aria-expanded", "false"); });
+    }
+    function add(value) {
+      if (!target || !form.isConnected) return;
+      var start = target.selectionStart, end = target.selectionEnd;
+      if (target.maxLength >= 0 && target.value.length - (end - start) + value.length > target.maxLength) {
+        status.textContent = "This field has reached its character limit.";
+        return;
+      }
+      target.setRangeText(value, start, end, "end");
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      close();
+      target.focus({ preventScroll: true });
+    }
+    function render() {
+      if (!data) return;
+      var query = search.value.trim().toLowerCase().split(/\s+/);
+      var entries = search.value.trim() ? Object.values(data.groups).flat().filter(function (entry) {
+        var haystack = (entry[0] + " " + entry[1]).toLowerCase();
+        return query.every(function (word) { return haystack.includes(word); });
+      }) : data.groups[group] || [];
+      grid.replaceChildren();
+      entries.slice(0, limit).forEach(function (entry) {
+        var button = document.createElement("button");
+        button.className = "btn sevt-emoji";
+        button.type = "button";
+        button.textContent = entry[0];
+        button.title = entry[1];
+        button.setAttribute("aria-label", entry[1]);
+        button.addEventListener("click", function () { add(entry[0]); });
+        grid.appendChild(button);
+      });
+      more.hidden = entries.length <= limit;
+      status.textContent = entries.length ? "" : "No matching emoji.";
+    }
+    async function open(button) {
+      if (!picker.hidden && button.getAttribute("aria-expanded") === "true") { close(); return; }
+      target = form.querySelector('[name="' + button.dataset.emojiTarget + '"]');
+      buttons.forEach(function (item) { item.setAttribute("aria-expanded", String(item === button)); });
+      picker.hidden = false;
+      picker.querySelector("[data-emoji-heading]").textContent = button.dataset.emojiTarget === "title" ?
+        "Emoji for announcement name" : "Emoji for announcement message";
+      search.value = "";
+      limit = 72;
+      search.focus({ preventScroll: true });
+      if (!data) {
+        status.textContent = "Loading emoji…";
+        try {
+          if (!emojiData) emojiData = fetch("src/emoji-picker-data.json?v=1").then(function (response) {
+            if (!response.ok) throw new Error("Emoji data unavailable");
+            return response.json();
+          }).catch(function (error) { emojiData = null; throw error; });
+          var loaded = await emojiData;
+          if (!form.isConnected) return;
+          if (!data) {
+            data = loaded;
+            var names = Object.keys(data.groups);
+            group = names[0];
+            names.forEach(function (name) {
+              var tab = document.createElement("button");
+              tab.type = "button";
+              tab.className = "btn";
+              tab.textContent = name;
+              tab.setAttribute("aria-pressed", String(name === group));
+              tab.addEventListener("click", function () {
+                group = name;
+                groups.querySelectorAll("button").forEach(function (item) {
+                  item.setAttribute("aria-pressed", String(item === tab));
+                });
+                search.value = "";
+                limit = 72;
+                render();
+              });
+              groups.appendChild(tab);
+            });
+          }
+        } catch (_) { status.textContent = "Emoji are unavailable. Close and reopen to retry."; return; }
+      }
+      render();
+    }
+    buttons.forEach(function (button) { button.addEventListener("click", function () { open(button); }); });
+    search.addEventListener("input", function () { limit = 72; render(); });
+    search.addEventListener("keydown", function (event) { if (event.key === "Enter") event.preventDefault(); });
+    more.addEventListener("click", function () { limit += 72; render(); });
+    picker.querySelector("[data-emoji-close]").addEventListener("click", function () {
+      close();
+      if (target) target.focus();
+    });
+    picker.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      close();
+      if (target) target.focus();
+    });
+    form.addEventListener("reset", close);
   }
 
   function start(options) {
@@ -175,5 +299,5 @@
     return { refresh: poll, render: render };
   }
 
-  window.SevtAnnouncements = { start: start, paint: paint, fonts: fonts, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
+  window.SevtAnnouncements = { start: start, paint: paint, fonts: fonts, bindEmojiPicker: bindEmojiPicker, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
 })();

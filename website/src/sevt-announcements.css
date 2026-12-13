@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Cairo:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&family=Tajawal:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Cairo:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;700&family=Noto+Color+Emoji&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&family=Tajawal:wght@400;700&display=swap");
 .sevt-notice{position:relative;overflow:hidden;direction:ltr;padding:.7rem 0;background:var(--panel,var(--card));color:var(--text);border-bottom:1px solid var(--border);font-size:1.05rem;line-height:1.5}
 .sevt-notice[hidden]{display:none}
 .sevt-notice.removing{opacity:0;transition:opacity .35s ease}
@@ -41,3 +41,13 @@ body:has(#plexlaNotice:not([hidden])) :is(#detailOverlay,#player,#settingsModal)
 .sevt-font-picker>[role=group]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.45rem}
 .sevt-font-picker button{min-height:44px;text-align:left;white-space:normal}
 .sevt-font-picker button span{display:inline-block;margin-inline-start:.3rem}
+.sevt-emoji{display:inline-block;isolation:isolate;color:var(--text,#fff);-webkit-text-fill-color:currentColor;font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;font-weight:400;font-style:normal}
+.emoji-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;align-items:start}
+.emoji-field .btn,.emoji-picker .btn{min-height:40px}
+.emoji-picker{display:grid;gap:.6rem;border:1px solid var(--border);border-radius:10px;padding:.65rem;min-width:0}
+.emoji-picker[hidden]{display:none}
+.emoji-picker-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.emoji-groups{display:flex;flex-wrap:wrap;gap:.35rem}
+.emoji-groups [aria-pressed=true]{outline:2px solid var(--accent)}
+.emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:.3rem;max-height:16rem;overflow:auto}
+.emoji-grid button{padding:.2rem;font-size:1.3rem}
