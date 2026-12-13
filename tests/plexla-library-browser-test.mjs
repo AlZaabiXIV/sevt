@@ -12,11 +12,12 @@ page.on("pageerror", error => errors.push(error.message));
 let hidden = [];
 let failSeason = true;
 let canManage = true;
-const movie = (id, title, section) => ({ratingKey:String(id), title, type:"movie", librarySectionID:section, addedAt:id, year:2024});
+const sampleMedia = [{Part:[{key:"/library/parts/1/file.mp4"}]}];
+const movie = (id, title, section) => ({duration:120000,Media:sampleMedia,ratingKey:String(id), title, type:"movie", librarySectionID:section, addedAt:id, year:2024});
 const show = {ratingKey:"10",type:"show",title:"Fixture Series",leafCount:10,theme:"/library/metadata/10/theme/123"};
 const first = {ratingKey:"11",type:"season",title:"Season 1",index:1,leafCount:1};
 const second = {ratingKey:"12",type:"season",title:"Season 2",index:2,leafCount:1};
-const ep = (id,title) => ({ratingKey:String(id),type:"episode",title,index:1,duration:60000,grandparentTitle:show.title});
+const ep = (id,title) => ({ratingKey:String(id),type:"episode",title,index:1,duration:60000,Media:sampleMedia,grandparentTitle:show.title});
 const episode1=ep(111,"Season One Episode");
 const episode2={...ep(112,"Season Two Episode"), parentIndex:2, parentKey:"/library/metadata/12", grandparentKey:"/library/metadata/10", addedAt:20};
 const sections = [
@@ -25,6 +26,17 @@ const sections = [
   {key:"3",type:"show",title:"Fixture TV"}
 ];
 await page.addInitScript(({connector})=>{
+  window.Hls = class {
+    static Events = {MANIFEST_PARSED:"manifest",ERROR:"error"};
+    static isSupported() { return true; }
+    on(name,callback) { this[name] = callback; }
+    attachMedia(video) {
+      video.play = async () => video.dispatchEvent(new Event("playing"));
+      video.pause = () => {};
+    }
+    loadSource() { this.manifest(); }
+    destroy() {}
+  };
   window.Audio = class extends EventTarget {
     async play() {}
     pause() {}
@@ -55,6 +67,7 @@ await page.route("**/*",async route=>{
     if (p==="/library/sections/1/all") data={Metadata:[movie(21,"English Fixture",1)],totalSize:1};
     if (p==="/library/sections/2/all") data={Metadata:[movie(22,"Anime Fixture",2)],totalSize:1};
     if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="2"?[show]:[episode1,episode2],totalSize:url.searchParams.get("type")==="2"?1:2};
+    if (p==="/library/metadata/22") data={Metadata:[movie(22,"Anime Fixture",2)]};
     if (p==="/library/metadata/10/theme/123") return route.fulfill({contentType:"audio/mpeg",body:"fixture audio"});
     if (p==="/library/metadata/10") data={Metadata:[show]};
     if (p==="/library/metadata/11") data={Metadata:[first]};
@@ -115,6 +128,21 @@ try {
   assert.equal(await page.getByRole("button",{name:"List",exact:true}).getAttribute("aria-pressed"),"true");
   await visible('#epList .epi');
   assert.equal(await page.locator('#epList .epi').count(),1);
+  const episode = page.locator('#epList .epi');
+  await episode.evaluate(card => {
+    const finger = new Touch({identifier:1,target:card,clientX:32,clientY:32});
+    card.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,changedTouches:[finger],touches:[finger]}));
+  });
+  await page.clock.fastForward(5100);
+  await visible('.sneak-video.visible');
+  await episode.evaluate(card => {
+    const finger = new Touch({identifier:1,target:card,clientX:300,clientY:330});
+    card.dispatchEvent(new TouchEvent("touchmove",{bubbles:true,cancelable:true,touches:[finger]}));
+  });
+  assert.equal(await page.locator('.sneak-video.visible').count(),1);
+  await page.clock.fastForward(10100);
+  assert.equal(await page.locator('.sneak-video.visible').count(),0);
+  await episode.evaluate(card=>card.dispatchEvent(new TouchEvent("touchend",{bubbles:true})));
   await page.locator('#epList .epi').press("Enter");
   await page.locator("#detailOverlay .mp-title").getByText("Season Two Episode",{exact:true}).waitFor({timeout:10000});
   await page.keyboard.press("Escape");
@@ -152,7 +180,7 @@ try {
   await page.locator('.lib-item[data-key="1"] .library-hidden-label').waitFor({state:"detached"});
   assert.deepEqual(hidden,[]);
   assert.deepEqual(errors,[]);
-  console.log("PASS sidebar selection and search, mixed Plex season payloads, episode retry and navigation, home row sources and hiding, right to hide and restore libraries");
+  console.log("PASS library and season navigation, home layout and visibility, timed silent previews, touch slide, and Home exclusion");
 } finally {
   if (errors.length) console.error(errors);
   await browser.close();

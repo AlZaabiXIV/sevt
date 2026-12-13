@@ -494,6 +494,11 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .epi .meta .sum{color:#c9ced4;font-size:.8rem;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .epi .go{align-self:center;flex:none}
 .mp-body.season-body{max-width:none}
+.lib-thumb:has(.sneak-video){position:relative;overflow:hidden}
+.sneak-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:3;pointer-events:none;opacity:0;transition:opacity .55s ease}
+.sneak-video.visible{opacity:1}
+#libBody .poster[data-type="movie"],#epList .epi{ -webkit-touch-callout:none }
+@media(prefers-reduced-motion:reduce){.sneak-video{transition:none}}
 .episode-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .episode-toolbar h3{margin:0}
 .episode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:14px;direction:ltr}
@@ -2744,7 +2749,7 @@ function clearArtCache() {
     if (!detailTrail.length) { closeDetail(); return; }
     renderDetailEntry(detailTrail[detailTrail.length - 1], true);
   }
-  function closeDetail() { stopSeriesTheme(); detailSeq++; detailTrail = []; var ov = $("#detailOverlay"); ov.hidden = true; ov.innerHTML = ""; }
+  function closeDetail() { stopSneakPreview(); stopSeriesTheme(); detailSeq++; detailTrail = []; var ov = $("#detailOverlay"); ov.hidden = true; ov.innerHTML = ""; }
 
   function detailLoadBox() {
     return '<div class="mp"><div class="mp-body" style="padding-top:70px"><div class="mp-skel" style="width:38%"></div><div class="mp-skel" style="width:66%"></div><div class="mp-skel" style="width:54%"></div><div style="height:18px"></div><div class="mp-skel" style="width:92%"></div><div class="mp-skel" style="width:84%"></div><div class="mp-skel" style="width:70%"></div></div></div>';
@@ -2819,6 +2824,7 @@ function clearArtCache() {
     play();
   }
   function renderDetailEntry(entry, restore) {
+    stopSneakPreview();
     stopSeriesTheme();
     var ov = $("#detailOverlay"), seq = ++detailSeq;
     ov.hidden = false; ov.innerHTML = detailLoadBox(); ov.scrollTop = 0;
@@ -4162,7 +4168,7 @@ function clearArtCache() {
     if (wasOpen && !prefersReduced()) setTimeout(finish, 190); else finish();
     cteTrace("dismiss", { key: CTE.key });
   }
-  function cancelPreview() { cteDismiss(); }
+  function cancelPreview() { stopSneakPreview(); cteDismiss(); }
 
   function cteResolve(key, type) {
     var ck = key + ":" + type;
@@ -4803,9 +4809,140 @@ function clearArtCache() {
   $("#cteBubble").addEventListener("pointerenter", function () { clearTimeout(cteLeaveTimer); });
   $("#cteBubble").addEventListener("pointerleave", function () { /* persistent until Close */ });
 
+  // In-place previews use a separate, read-only HLS session.
+  var sneak = null, sneakHeldTouch = false, sneakSuppressUntil = 0;
+  function sneakCard(target) {
+    if (!target.closest || !$("#player").hidden || CTE.open || SEL.active) return null;
+    if (target.closest("button, input, select") && !target.closest(".poster-img")) return null;
+    if (target.closest(".more, .poster-sel")) return null;
+    if (!$("#detailOverlay").hidden) return target.closest("#epList .epi[data-type=episode]");
+    if (["library", "movies"].indexOf(state.view) === -1) return null;
+    return target.closest("#libBody .poster[data-type=movie], #libBody .lib-row[data-type=movie]");
+  }
+  function stopSneakPreview() {
+    if (!sneak) return;
+    var preview = sneak;
+    sneak = null;
+    clearTimeout(preview.timer);
+    clearTimeout(preview.timeout);
+    if (preview.video) {
+      preview.video.pause();
+      preview.video.classList.remove("visible");
+      setTimeout(function () {
+        if (preview.hls) preview.hls.destroy();
+        preview.video.remove();
+      }, 550);
+    }
+    if (preview.session) {
+      var session = encodeURIComponent(preview.session);
+      Promise.resolve(preview.decision).finally(function () {
+        pmde("/video/:/transcode/universal/stop?session=" + session, "GET", 3500);
+      });
+    }
+  }
+  async function playSneakPreview(preview) {
+    if (sneak !== preview || !preview.card.isConnected) return;
+    var Hls = window.Hls;
+    if (!Hls || !Hls.isSupported()) { stopSneakPreview(); return; }
+    var result = await mdm(preview.card.dataset.key);
+    if (sneak !== preview) return;
+    var item = result.item;
+    var host = preview.card.querySelector(".poster-img, .th, .lib-thumb");
+    if (!host || !item || !firstPart(item) || !item.duration || !preview.card.isConnected) { stopSneakPreview(); return; }
+    var duration = item.duration / 1000;
+    var start = Math.max(0, duration * 0.08 + Math.random() * Math.max(0, duration * 0.84 - 10));
+    var video = preview.video = document.createElement("video");
+    video.className = "sneak-video";
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute("aria-hidden", "true");
+    host.appendChild(video);
+    preview.session = uuid();
+    var query = buildTranscodeQuery(item, preview.session, 0) + "&maxVideoBitrate=900&videoResolution=480x270";
+    preview.decision = pmde("/video/:/transcode/universal/decision" + query, "GET", 3500);
+    await preview.decision;
+    if (sneak !== preview) return;
+    var hls = preview.hls = new Hls({
+      startPosition: start,
+      maxBufferLength: 12,
+      xhrSetup: function (xhr) {
+        if (MEDIA.sevtUser) xhr.setRequestHeader("Authorization", "Bearer " + MEDIA.sevtUser.accessToken);
+      }
+    });
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      if (sneak === preview) video.play().catch(stopSneakIfCurrent);
+    });
+    function stopSneakIfCurrent() { if (sneak === preview) stopSneakPreview(); }
+    hls.on(Hls.Events.ERROR, function (_, error) { if (error.fatal) stopSneakIfCurrent(); });
+    video.addEventListener("playing", function () {
+      if (sneak !== preview || preview.videoStarted) return;
+      preview.videoStarted = true;
+      video.classList.add("visible");
+      clearTimeout(preview.timeout);
+      preview.timeout = setTimeout(stopSneakIfCurrent, 10000);
+    });
+    video.addEventListener("ended", stopSneakIfCurrent);
+    hls.attachMedia(video);
+    hls.loadSource(BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" + query);
+  }
+  function scheduleSneak(card, touch) {
+    stopSneakPreview();
+    var preview = sneak = { card: card, touch: touch };
+    preview.timer = setTimeout(function () {
+      preview.started = true;
+      if (preview.touch) sneakHeldTouch = true;
+      preview.timeout = setTimeout(function () { if (sneak === preview) stopSneakPreview(); }, 12000);
+      playSneakPreview(preview).catch(function () { if (sneak === preview) stopSneakPreview(); });
+    }, 5000);
+  }
+  document.addEventListener("pointerover", function (event) {
+    if (event.pointerType !== "mouse") return;
+    var card = sneakCard(event.target);
+    if (card && !card.contains(event.relatedTarget)) scheduleSneak(card, null);
+  });
+  document.addEventListener("pointerout", function (event) {
+    if (sneak && !sneak.touch && sneak.card.contains(event.target) && !sneak.card.contains(event.relatedTarget)) stopSneakPreview();
+  });
+  document.addEventListener("touchstart", function (event) {
+    var card = sneakCard(event.target);
+    if (event.touches.length !== 1) { stopSneakPreview(); return; }
+    sneakSuppressUntil = 0;
+    if (card) scheduleSneak(card, event.changedTouches[0]);
+  }, { passive: true });
+  document.addEventListener("touchmove", function (event) {
+    if (!sneak || !sneak.touch) return;
+    var finger = Array.from(event.touches).find(function (touch) { return touch.identifier === sneak.touch.identifier; });
+    if (!finger) return;
+    if (sneak.started) {
+      if (event.cancelable) event.preventDefault();
+    } else if (Math.hypot(finger.clientX - sneak.touch.clientX, finger.clientY - sneak.touch.clientY) > 12) {
+      stopSneakPreview();
+    }
+  }, { passive: false });
+  ["touchend", "touchcancel"].forEach(function (name) {
+    document.addEventListener(name, function () {
+      if (sneak && sneak.touch) stopSneakPreview();
+      if (sneakHeldTouch) {
+        sneakHeldTouch = false;
+        sneakSuppressUntil = Date.now() + 750;
+      }
+    }, true);
+  });
+  document.addEventListener("contextmenu", function (event) {
+    if (sneak && sneak.touch && sneak.card.contains(event.target)) event.preventDefault();
+  }, true);
+  document.addEventListener("click", function (event) {
+    if (sneakSuppressUntil > Date.now() && sneakCard(event.target)) {
+      sneakSuppressUntil = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+  $("#video").addEventListener("play", stopSneakPreview);
+
   // ---- Touchscreen: a continuous three-second hold opens the context menu ----
   $("#content").addEventListener("pointerdown", function (e) {
-    if (CTE.fs || SEL.active) return;
+    if (CTE.fs || SEL.active || sneakCard(e.target)) return;
     if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
     var card = e.target.closest ? e.target.closest(CTE_POSTER_SEL) : null;
     if (!card) return;
