@@ -36,7 +36,8 @@
           if (link) {
             var access = await options.request("sevt_activity_access_status", {});
             if (options.uid() !== uid) return;
-            link.hidden = !(access && (access.viewer || access.manager));
+            link.hidden = !(access && (access.viewer || access.manager)) ||
+              !!(window.SevtAnnouncements && window.SevtAnnouncements.shortcutHidden());
           }
         }
         if (options.uid() === uid && canReport()) {
@@ -60,6 +61,12 @@
     document.addEventListener("visibilitychange", update);
     window.addEventListener("pageshow", update);
     window.addEventListener("online", update);
+    window.addEventListener("storage", function (event) {
+      if (event.key === "sevt.activity.shortcut" || event.key === "sevt.developer.session") {
+        roleCheck = 0;
+        update();
+      }
+    });
     setInterval(update, 10000);
     update();
     return { changed: changed, refresh: update, refreshRole: function () {

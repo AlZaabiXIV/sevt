@@ -18,6 +18,8 @@ if (!authOrigin || !publicKey) throw new Error("The existing SEVT sign-in config
 
 const origins = new Set(["http://localhost:8765", "http://127.0.0.1:8765"]);
 const procedures = new Map([
+  ["sevt_announcements_active", "select public.sevt_announcements_active($1) as result"],
+  ["sevt_announcements_publish", "select public.sevt_announcements_publish($1,$2,$3,$4,$5,$6) as result"],
   ["sevt_activity_access_status", "select public.sevt_activity_access_status() as result"],
   ["sevt_activity_snapshot", "select public.sevt_activity_snapshot() as result"],
   ["sevt_activity_configure", "select public.sevt_activity_configure($1,$2) as result"],
@@ -47,6 +49,9 @@ if (!(await db.query("select to_regclass('public.sevt_developer_tokens') as inst
 }
 if (!(await db.query("select to_regclass('public.sevt_plexla_hidden_libraries') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0029_plexla_library_visibility.sql", import.meta.url), "utf8"));
+}
+if (!(await db.query("select to_regclass('public.sevt_announcements') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0030_sevt_announcements.sql", import.meta.url), "utf8"));
 }
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
@@ -104,7 +109,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== "POST" || !procedures.has(name)) return send(res, 404, { message: "Unknown activity operation." });
     if (String(req.headers["content-type"]).split(";")[0] !== "application/json") return send(res, 415, { message: "JSON is required." });
     const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
-    if (!token) return send(res, 401, { message: req.headers.authorization
+    if (!token && name !== "sevt_announcements_active") return send(res, 401, { message: req.headers.authorization
       ? "The local service rejected the SEVT session format."
       : "The local service received no authorization header." });
     let body = "";
@@ -113,6 +118,10 @@ const server = createServer(async (req, res) => {
       if (body.length > 4096) return send(res, 413, { message: "Activity request too large." });
     }
     const args = JSON.parse(body);
+    if (name === "sevt_announcements_active") {
+      const result = await db.query(procedures.get(name), [args.p_audience ?? null]);
+      return send(res, 200, result.rows[0].result);
+    }
     const account = await identify(token);
     if (!account) return send(res, 401, { message: "A verified SEVT profile is required." });
 
@@ -133,6 +142,9 @@ const server = createServer(async (req, res) => {
       })]);
       await tx.exec("set local role authenticated");
       let params = [];
+      if (name === "sevt_announcements_publish") params = [
+        args.p_audience, args.p_kind, args.p_message, args.p_direction, args.p_start, args.p_end
+      ];
       if (name === "sevt_activity_record") params = [
         args.p_session, args.p_page, args.p_media ?? null, args.p_playback ?? "idle", args.p_position ?? null, args.p_duration ?? null
       ];

@@ -1,0 +1,14 @@
+.sevt-notice{position:relative;overflow:hidden;padding:.7rem 0;background:var(--panel,var(--card));color:var(--text);border-bottom:1px solid var(--border);font-size:1.05rem;line-height:1.5}
+.sevt-notice[hidden]{display:none}
+.sevt-notice.removing{opacity:0;transition:opacity .35s ease}
+.sevt-notice-track{display:block;width:max-content;padding-inline:1rem;animation:sevt-notice-slide var(--notice-speed,22s) linear infinite}
+.sevt-notice-track[dir=rtl]{animation-direction:reverse}
+.sevt-notice:hover .sevt-notice-track,.sevt-notice:focus .sevt-notice-track{animation-play-state:paused}
+@keyframes sevt-notice-slide{from{transform:translateX(-100%)}to{transform:translateX(var(--notice-width,100vw))}}
+.sevt-notice-popup{position:fixed;inset:auto 1rem 1rem auto;z-index:2147483000;max-width:min(28rem,calc(100vw - 2rem));padding:1rem;background:var(--panel,var(--card,#24272b));color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 22px #0008}
+.sevt-notice-popup p{margin:.35rem 0 .65rem;overflow-wrap:anywhere}
+#sevtDeveloperPanel{margin-top:14px}
+#sevtDeveloperPanel form{display:grid;gap:10px;margin-block:12px}
+#sevtDeveloperPanel textarea{resize:vertical;min-height:90px}
+#sevtDeveloperPanel [type=datetime-local]{color-scheme:dark}
+@media(prefers-reduced-motion:reduce){.sevt-notice-track{animation:none;width:auto;white-space:normal}.sevt-notice.removing{transition:none}}

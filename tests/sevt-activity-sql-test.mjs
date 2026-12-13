@@ -99,6 +99,7 @@ try {
   await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/0028_developer_activity_sessions.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/0029_plexla_library_visibility.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/0030_sevt_announcements.sql", import.meta.url), "utf8"));
   await sql("insert into public.sevt_developer_tokens(account_id,token_hash) values ($1,sha256(convert_to('test-token','UTF8')))", [owner]);
   await as("authenticated", owner);
   assert.equal((await sql("select public.sevt_activity_access_status() as access"))[0].access, null);
@@ -129,6 +130,23 @@ try {
   await setVisibility("17", false);
   assert.deepEqual(await visibility(), { hidden: [], can_manage: true });
   console.log("PASS library visibility is reversible and server-enforced");
+  const publish = (audience, start, end) => sql(
+    "select public.sevt_announcements_publish($1,'notice','Fixture','rtl',now()+$2::interval,now()+$3::interval)", [audience,start,end]);
+  const notices = async audience => (await sql("select public.sevt_announcements_active($1) as announcements",[audience]))[0].announcements;
+  await publish("plexla","-1 minute","1 hour");
+  await publish("all","1 hour","2 hours");
+  await assert.rejects(publish("all","-2 hours","-1 hour"), {code:"22023"});
+  await as("authenticated", visitor);
+  await assert.rejects(publish("all","0 hours","1 hour"), {code:"42501"});
+  await as("anon");
+  await assert.rejects(publish("all","0 hours","1 hour"), {code:"42501"});
+  assert.deepEqual(await notices("sevt"),[]);
+  const [notice] = await notices("plexla");
+  assert.equal(notice.message,"Fixture");
+  assert.equal(notice.direction,"rtl");
+  await assert.rejects(sql("select * from public.sevt_announcements"), {code:"42501"});
+  await as("authenticated", owner);
+  console.log("PASS announcements enforce publisher roles, audiences and schedule windows");
   await as("authenticated", visitor);
   await assert.rejects(snapshot(), { code: "42501" });
   await as("authenticated", owner);

@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=62"); });
+        function () { launchPlexla("apps/plexla.html?v=63"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1400,6 +1400,15 @@
 
   /* ---------- Tabs / routing ---------- */
   var activityUsage;
+  var announcements;
+  function startAnnouncements() {
+    if (announcements) return;
+    announcements = window.SevtAnnouncements.start({
+      strip: $("#sevtNotice"), audience: "sevt", url: SUPABASE_URL, publicKey: SUPABASE_ANON,
+      showStrip: function () { return state.view === "home"; },
+      canReload: function () { return state.view !== "navigate" && !$("#developerDialog").open; }
+    });
+  }
   function startActivityUsage() {
     if (activityUsage || !window.SevtActivity || !sb) return;
     window.SevtActivity.configure(SUPABASE_URL, SUPABASE_ANON);
@@ -1428,6 +1437,7 @@
     if (name === "youtube") { openYoutubeNormal(); return; }
     var leavingNav = state.view === "navigate" && name !== "navigate";
     state.view = name;
+    if (announcements) announcements.render();
     if (activityUsage) activityUsage.changed();
     if (name !== "car" && watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (name !== "home" && gSpeedWatch != null) { try { navigator.geolocation.clearWatch(gSpeedWatch); } catch (e) {} gSpeedWatch = null; }
@@ -1446,7 +1456,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=62"); } catch (e) { window.location.href = "apps/plexla.html?v=62"; }
+    try { launchPlexla("apps/plexla.html?v=63"); } catch (e) { window.location.href = "apps/plexla.html?v=63"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2535,13 +2545,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=62";
+    location.href = url || "apps/plexla.html?v=63";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=62", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=63", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3054,7 +3064,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=62&sini=1";
+      window.location.href = "apps/plexla.html?v=63&sini=1";
     }, 260);
     return true;
   }
@@ -3280,7 +3290,7 @@
       '<button class="sini-dock-btn" id="siniDockBtn" aria-label="Open ' + esc(siniName()) + '">' +
         '<span class="sini-dot"></span><span id="siniDockName">' + esc(siniName()) + '</span><span class="sini-live" id="siniLive"></span></button>' +
       '<div class="sini-panel" id="siniPanel" hidden>' +
-        '<div class="sini-head"><b>' + siniName() + '</b><span class="sub">Your SEVT assistant</span><span class="sini-state" id="siniState">Wake word off</span><button class="sini-micoff" id="siniMicOff" title="Turn off wake microphone">Mic off</button><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
+        '<div class="sini-head"><b>' + siniName() + '</b><span class="sub">Your SEVT assistant</span><span class="sini-state" id="siniState">Wake word off</span><button class="sini-micoff" id="siniMicOff" title="Turn off wake microphone">Mic off</button><button class="sini-micoff" id="siniDockExit" type="button">Exit</button><button class="sini-x" id="siniDockClose" aria-label="Close">\u00d7</button></div>' +
         '<div class="sini-log" id="siniDockLog"></div>' +
         '<div class="sini-input"><input class="input" id="siniDockInput" placeholder="Ask ' + siniName() + '\u2026"><button class="mic" id="siniDockMic" aria-label="Voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button class="btn primary" id="siniDockSend">Send</button></div>' +
       '</div>';
@@ -3289,7 +3299,19 @@
       var p = document.getElementById("siniPanel"); p.hidden = !p.hidden;
       if (!p.hidden) { siniConsumeResult(); var l = document.getElementById("siniDockLog"); if (l && !l.children.length) siniDockAppend("bot", "Hi, I'm " + siniName() + ". Ask me to play something from PLEXLA, or tell me what you need."); var i = document.getElementById("siniDockInput"); if (i) i.focus(); }
     });
-    document.getElementById("siniDockClose").addEventListener("click", function () { document.getElementById("siniPanel").hidden = true; });
+    var panel = document.getElementById("siniPanel");
+    function closeChat() {
+      panel.hidden = true;
+      document.getElementById("siniDockBtn").focus({ preventScroll: true });
+    }
+    document.getElementById("siniDockClose").addEventListener("click", closeChat);
+    document.getElementById("siniDockExit").addEventListener("click", closeChat);
+    document.addEventListener("click", function (event) {
+      if (panel.hidden || wrap.contains(event.target) || event.pointerType !== "touch") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeChat();
+    }, true);
     document.getElementById("siniMicOff").addEventListener("click", function () {
       if (window.SiniHandsFree) window.SiniHandsFree.setUserEnabled(false);
       siniHandsState("DISABLED", { label: "Wake word off", detail: "" });
@@ -3673,7 +3695,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=62");
+      launchPlexla("apps/plexla.html?v=63");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3735,7 +3757,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=62", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=63", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5369,7 +5391,8 @@
       '<div class="field"><label>Time format</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (timeFormat === "24h" ? " primary" : "") + '" id="tf24">24-hour</button><button class="btn' + (timeFormat === "12h" ? " primary" : "") + '" id="tf12">12-hour (AM/PM)</button></div></div>' +
       '<div class="field"><label>Avatar size (top bar)</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (avatarSize === "small" ? " primary" : "") + '" id="asS">Small</button><button class="btn' + (avatarSize === "medium" ? " primary" : "") + '" id="asM">Medium</button><button class="btn' + (avatarSize === "large" ? " primary" : "") + '" id="asL">Large</button></div></div>' +
       '<div class="field"><label>Avatar shape</label><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn' + (avatarShape === "circle" ? " primary" : "") + '" id="ashC">Circle</button><button class="btn' + (avatarShape === "rect" ? " primary" : "") + '" id="ashR">Rectangle</button></div></div>' +
-      '</div>';
+      '<div class="field"><label><input id="sevtPopupPreference" type="checkbox"> Show announcement pop-ups</label></div></div>';
+    window.SevtAnnouncements.bindPopupSetting($("#sevtPopupPreference"));
     $("#tf24").addEventListener("click", function () { setTimeFormat("24h"); });
     $("#tf12").addEventListener("click", function () { setTimeFormat("12h"); });
     $("#asS").addEventListener("click", function () { setAvatarSize("small"); });
@@ -6174,17 +6197,15 @@
     container.innerHTML = '<div class="panel">' + sh("About") +
       '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p>' +
       '<button class="acct-btn" type="button" id="sevtAboutVersion"></button>' +
-      '<button class="acct-btn" type="button" id="sevtDeveloperOff" hidden>Exit developer mode</button>' +
-      '<ul id="sevtReleaseNotes"></ul><a href="old-versions.html" target="_blank" rel="noopener">Old versions</a></div>';
+      '<ul id="sevtReleaseNotes"></ul><a href="old-versions.html" target="_blank" rel="noopener">Old versions</a></div><div class="panel" id="sevtDeveloperPanel" hidden></div>';
     var version = $("#sevtAboutVersion");
-    var off = $("#sevtDeveloperOff");
     version.textContent = "Version " + window.SEVT_RELEASE.version;
     window.SEVT_RELEASE.notes.forEach(function (note) {
       var item = document.createElement("li");
       item.textContent = note;
       $("#sevtReleaseNotes").append(item);
     });
-    off.hidden = !window.SevtActivity.hasDeveloperSession();
+    refreshDeveloperPanel();
     var count = 0;
     var last = 0;
     version.addEventListener("click", function () {
@@ -6198,10 +6219,96 @@
       $("#developerToken").value = "";
       popup.showModal();
     });
-    off.addEventListener("click", async function () {
-      await window.SevtActivity.lock(activityUsage.getToken);
-      off.hidden = true;
+  }
+
+  var developerPanelCheck = 0;
+  function developerRequest(name, params) {
+    return window.SevtActivity.request(name, params, activityUsage.getToken);
+  }
+  async function refreshDeveloperPanel() {
+    var panel = $("#sevtDeveloperPanel");
+    if (!panel) return;
+    var seq = ++developerPanelCheck;
+    if (!currentUser || !activityUsage || !window.SevtActivity.hasDeveloperSession()) {
+      panel.hidden = true;
+      panel.replaceChildren();
+      return;
+    }
+    var uid = currentUser.id;
+    var role = await developerRequest("sevt_activity_access_status", {}).catch(function () { return null; });
+    if (seq !== developerPanelCheck || !panel.isConnected) return;
+    if (!currentUser || currentUser.id !== uid || !role || !(role.manager || role.viewer)) {
+      panel.hidden = true;
+      panel.replaceChildren();
+      return;
+    }
+    if (!panel.hidden && panel.childElementCount) return;
+    panel.hidden = false;
+    panel.innerHTML = sh("Developer Mode") +
+      '<label><input type="checkbox" id="developerActivityShortcut"> Show Activity shortcut</label>' +
+      '<form id="developerAnnouncement"><label for="developerAnnouncementBody">Announcement</label>' +
+      '<textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
+      '<label>Audience <select class="input" name="audience"><option value="all">SEVT and Plexla</option><option value="sevt">SEVT</option><option value="plexla">Plexla</option></select></label>' +
+      '<label>Text direction <select class="input" name="direction"><option value="ltr">English / left to right</option><option value="rtl">Arabic / right to left</option></select></label>' +
+      '<label>Starts (Dubai time) <input class="input" type="datetime-local" name="start" required></label>' +
+      '<label>Ends (Dubai time) <input class="input" type="datetime-local" name="end" required></label>' +
+      '<output id="developerDuration"></output><div><button class="btn primary" type="submit">Publish announcement</button></div></form>' +
+      '<button class="btn" type="button" id="developerForceUpdate">Force update</button> ' +
+      '<button class="btn" type="button" id="sevtDeveloperOff">Exit developer mode</button><p role="status" id="developerPanelStatus"></p>';
+    var shortcut = $("#developerActivityShortcut");
+    shortcut.checked = !window.SevtAnnouncements.shortcutHidden();
+    shortcut.addEventListener("change", function () {
+      localStorage.setItem(window.SevtAnnouncements.shortcutKey, shortcut.checked ? "on" : "off");
       activityUsage.refreshRole();
+    });
+    var form = $("#developerAnnouncement");
+    var start = form.elements.namedItem("start");
+    var end = form.elements.namedItem("end");
+    function dubaiField(ms) { return new Date(ms + 4 * 3600000).toISOString().slice(0, 16); }
+    start.value = dubaiField(Date.now());
+    end.value = dubaiField(Date.now() + 3600000);
+    function schedule() {
+      return { start: Date.parse(start.value + "+04:00"), end: Date.parse(end.value + "+04:00") };
+    }
+    function duration() {
+      var times = schedule();
+      var minutes = (times.end - times.start) / 60000;
+      $("#developerDuration").textContent = minutes > 0 ? Math.floor(minutes / 1440) + "d " +
+        Math.floor(minutes % 1440 / 60) + "h " + minutes % 60 + "m" : "End time must be after start time.";
+    }
+    form.addEventListener("input", duration);
+    duration();
+    async function publish(kind, button) {
+      var times = schedule();
+      if (kind === "refresh") {
+        if (!confirm("Reload open SEVT and Plexla pages for the selected audience? Playback and GPS navigation will finish first.")) return;
+        times = { start: Date.now(), end: Date.now() + 900000 };
+      }
+      var status = $("#developerPanelStatus");
+      if (!(times.end > Math.max(times.start, Date.now()))) { status.textContent = "Choose a future end time."; return; }
+      button.disabled = true;
+      try {
+        await developerRequest("sevt_announcements_publish", {
+          p_audience: form.elements.namedItem("audience").value, p_kind: kind,
+          p_message: kind === "refresh" ? "Reload to check for an update." : form.elements.namedItem("message").value,
+          p_direction: form.elements.namedItem("direction").value,
+          p_start: new Date(times.start).toISOString(), p_end: new Date(times.end).toISOString()
+        });
+        status.textContent = kind === "refresh" ? "Refresh requested." : "Announcement scheduled.";
+      } catch (error) { status.textContent = error.message || "Publishing failed."; }
+      finally { button.disabled = false; }
+    }
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      publish("notice", event.submitter || form.querySelector("[type=submit]"));
+    });
+    $("#developerForceUpdate").addEventListener("click", function (event) { publish("refresh", event.currentTarget); });
+    $("#sevtDeveloperOff").addEventListener("click", async function () {
+      panel.hidden = true;
+      panel.replaceChildren();
+      developerPanelCheck++;
+      try { await window.SevtActivity.lock(activityUsage.getToken); }
+      finally { activityUsage.refreshRole(); }
     });
   }
   function wireDeveloperDialog() {
@@ -6218,8 +6325,7 @@
         input.value = "";
         if (!accepted) { message.textContent = "Token rejected or temporarily locked. Check your token and account."; return; }
         dialog.close();
-        var off = $("#sevtDeveloperOff");
-        if (off) off.hidden = false;
+        refreshDeveloperPanel();
         activityUsage.refreshRole();
         toast("Developer mode active");
       } catch (_) { message.textContent = "Developer activation is unavailable. Check the local activity service."; }
@@ -6643,6 +6749,8 @@
     }
     wireAuthUI();
     wireDeveloperDialog();
+    startAnnouncements();
+    setInterval(refreshDeveloperPanel, 15000);
     applyTheme(currentTheme);
     if (sb) {
       startActivityUsage();
@@ -6694,6 +6802,7 @@
     return loadSites();
   }
   function updateAuthUI() {
+    refreshDeveloperPanel();
     var sIn = $("#signinBtn"), sUp = $("#signupBtn"), acct = $("#accountBtn");
     if (sIn) sIn.hidden = !!currentUser;
     if (sUp) sUp.hidden = !!currentUser;

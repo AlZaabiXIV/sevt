@@ -803,6 +803,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 .poster-avail.partial{background:#e0a020;color:#111}
 #activityDashboardLink[hidden]{display:none!important}
 </style>
+<link rel="stylesheet" href="../src/sevt-announcements.css?v=1">
 </head>
 <body>
 <div id="app">
@@ -854,6 +855,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       </div>
     </header>
     <div class="offline-banner" id="offlineBanner" hidden><span id="offlineMsg">⚠ Plex Library is offline. Showing cached content; playback and refresh are unavailable.</span><button id="offlineRetry">Retry</button></div>
+    <div class="sevt-notice" id="plexlaNotice" hidden tabindex="0" aria-label="Announcements"><span class="sevt-notice-track"></span></div>
     <div class="content" id="content"></div>
   </div>
 </div>
@@ -967,6 +969,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       <div class="settings-panes" id="settingsPane">
         <section class="settings-pane on" data-pane="general">
           <h4>General</h4>
+          <div class="motion-row"><label><input type="checkbox" id="plexlaPopupPreference"> Show announcement pop-ups</label></div>
           <div class="motion-row"><span class="lbl">Reduce interface animation</span><select class="input" id="setReduceMotion"><option value="off">Off</option><option value="on">On</option></select></div>
           <div class="motion-note">Uses fewer transitions on slower browsers such as the Tesla screen.</div>
           <div class="motion-row"><span class="lbl">Floating AI Assistant</span><button type="button" class="btn" id="setResetAssistant">Reset position</button></div>
@@ -1099,8 +1102,9 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=4"></script>
-<script src="../src/sevt-activity.js?v=3"></script>
+<script src="../src/sevt-version.js?v=5"></script>
+<script src="../src/sevt-activity.js?v=4"></script>
+<script src="../src/sevt-announcements.js?v=1"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -8252,6 +8256,14 @@ function clearArtCache() {
     if (!MEDIA.sevtUser) { showRestricted("auth"); return; }
     if (!consumeLaunch()) { showRestricted("launch"); return; }
     hideRestricted();
+    if (window.SevtAnnouncements) {
+      window.SevtAnnouncements.bindPopupSetting($("#plexlaPopupPreference"));
+      window.SevtAnnouncements.start({
+      strip: $("#plexlaNotice"), audience: "plexla", url: SUPABASE_URL, publicKey: SUPABASE_ANON,
+      showStrip: function () { return state.view === "home"; },
+      canReload: function () { return $("#player").hidden; }
+      });
+    }
     startArtObserver();
     $("#video").addEventListener("play", stopSeriesTheme);
     siniPlexBuild();
