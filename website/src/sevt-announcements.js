@@ -27,23 +27,37 @@
   };
   function fontFamily(font) { return Object.hasOwn(fonts, font) ? fonts[font][1] : ""; }
   var emojiPattern = /[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{1,2}|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\p{Emoji_Modifier}?(?:[\u{E0020}-\u{E007E}]+\u{E007F})?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\p{Emoji_Modifier}?)*/gu;
-  function appendText(target, text) {
+  var rainbowColors = ["#ff8383","#ffad70","#ffe86f","#7bffcc","#8ccaff","#fbb0ff"];
+  function appendText(target, text, rainbow) {
+    function appendWords(value) {
+      if (!rainbow) { target.append(value); return; }
+      value.split(/(\s+)/).forEach(function (piece) {
+        if (!piece || /^\s+$/.test(piece)) { target.append(piece); return; }
+        var word = document.createElement("span");
+        var index = rainbow.index++ % rainbowColors.length;
+        word.className = "sevt-rainbow-word";
+        word.style.color = rainbowColors[index];
+        word.style.animationDelay = (-index * 0.7) + "s";
+        word.textContent = piece;
+        target.append(word);
+      });
+    }
     var last = 0;
     for (var match of text.matchAll(emojiPattern)) {
-      if (match.index > last) target.append(text.slice(last, match.index));
+      if (match.index > last) appendWords(text.slice(last, match.index));
       var emoji = document.createElement("span");
       emoji.className = "sevt-emoji";
       emoji.textContent = match[0];
       target.append(emoji);
       last = match.index + match[0].length;
     }
-    if (last < text.length) target.append(text.slice(last));
+    if (last < text.length) appendWords(text.slice(last));
   }
 
-  function formatText(parent, text, style) {
+  function formatText(parent, text, style, rainbow) {
     var hex = /^#[0-9a-f]{6}$/i;
     if (!style || !Object.keys(style).some(function (key) { return key !== "start" && key !== "end"; })) {
-      appendText(parent, text);
+      appendText(parent, text, rainbow);
       return;
     }
     var span = document.createElement("span");
@@ -53,7 +67,7 @@
     if (style.italic === true) span.style.fontStyle = "italic";
     if (style.underline === true) span.style.textDecoration = "underline";
     if (Number.isInteger(style.size) && style.size >= 14 && style.size <= 48) span.style.fontSize = style.size + "px";
-    appendText(span, text);
+    appendText(span, text, hex.test(style.color) ? null : rainbow);
     parent.append(span);
   }
 
@@ -78,18 +92,18 @@
     target.style.fontWeight = style.bold === true ? "700" : "";
     target.style.fontSize = Number.isInteger(style.size) && style.size >= 14 && style.size <= 48 ? style.size + "px" : "";
     target.style.color = style.mode === "solid" && hex.test(style.color) ? style.color : "";
-    target.classList.toggle("sevt-notice-rainbow", style.mode === "rainbow");
+    var rainbow = style.mode === "rainbow" ? { index:0 } : null;
     target.replaceChildren();
     var runs = Array.isArray(style.messageRuns) ? style.messageRuns : legacyRuns(message, style);
     var cursor = 0;
     runs.forEach(function (run) {
       var end = Math.min(run.end, message.length);
       if (end <= cursor || run.start < cursor) return;
-      appendText(target, message.slice(cursor, run.start));
-      formatText(target, message.slice(run.start, end), run);
+      appendText(target, message.slice(cursor, run.start), rainbow);
+      formatText(target, message.slice(run.start, end), run, rainbow);
       cursor = end;
     });
-    appendText(target, message.slice(cursor));
+    appendText(target, message.slice(cursor), rainbow);
   }
 
   function selectionEditor(surface, field, onChange) {

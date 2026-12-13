@@ -109,7 +109,7 @@
       method: "POST",
       headers: headers,
       body: JSON.stringify(args || {}),
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(name === "sevt_developer_github" ? 22000 : 12000)
     });
     var data = reply.status === 204 ? null : await reply.json();
     if (!reply.ok) throw new Error(data && data.message || "Local activity request failed.");
@@ -117,7 +117,21 @@
   }
 
   async function unlock(value, getToken) {
-    var entry = await request("sevt_developer_unlock", { p_token: value }, getToken);
+    var entry;
+    if (isLocalPreview()) {
+      entry = await request("sevt_developer_github", { token: value }, getToken);
+    } else {
+      var session = await getToken();
+      if (!session || !authEndpoint) throw new Error("Sign in to SEVT first.");
+      var result = await fetch(authEndpoint + "/functions/v1/developer-github", {
+        method: "POST",
+        headers: { apikey: apiKey, Authorization: "Bearer " + session, "Content-Type": "application/json" },
+        body: JSON.stringify({ token: value }),
+        signal: AbortSignal.timeout(22000)
+      });
+      entry = await result.json();
+      if (!result.ok) throw new Error(entry.message || "GitHub developer verification is unavailable.");
+    }
     if (!entry || !entry.session) return false;
     localStorage.setItem(accessKey, JSON.stringify(entry));
     return true;

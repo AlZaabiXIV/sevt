@@ -807,7 +807,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 .poster-avail.partial{background:#e0a020;color:#111}
 #activityDashboardLink[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="../src/sevt-announcements.css?v=9">
+<link rel="stylesheet" href="../src/sevt-announcements.css?v=10">
 </head>
 <body>
 <div id="app">
@@ -1106,9 +1106,9 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=7"></script>
-<script src="../src/sevt-activity.js?v=4"></script>
-<script src="../src/sevt-announcements.js?v=8"></script>
+<script src="../src/sevt-version.js?v=8"></script>
+<script src="../src/sevt-activity.js?v=5"></script>
+<script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -5897,7 +5897,7 @@ function clearArtCache() {
       if (MEDIA.sevtUser && MEDIA.sevtUser.accessToken) o.headers.Authorization = "Bearer " + MEDIA.sevtUser.accessToken;
       return fetch(url, o);
     }).then(function (r) {
-      if ((r.status === 401 || r.status === 403) && !retried) {
+      if (r.status === 401 && !retried) {
         return ensureWebSession(true).then(function (ok) {
           if (!ok) return r;
           return webAuthFetch(url, opts, true);
@@ -7226,13 +7226,14 @@ function clearArtCache() {
 
   function renderLibraryRecovery(res) {
     var h = $("#content"); if (!h) return;
+    var denied = res && res.status === "forbidden";
     var auto = LIBRETRY.attempts < LIBRETRY.MAX
       ? "Automatic retry " + (LIBRETRY.attempts + 1) + " of " + LIBRETRY.MAX + " will start shortly."
       : "Automatic retries are paused. The connection monitor will still recover automatically when Plex returns.";
     h.innerHTML = '<div class="state" style="max-width:560px;margin:0 auto">' +
-      '<h2 style="margin-bottom:8px">Media server temporarily unavailable</h2>' +
+      '<h2 style="margin-bottom:8px">' + (denied ? "Plexla access is restricted" : "Media server temporarily unavailable") + '</h2>' +
       '<p style="color:var(--muted);margin-bottom:8px">' + esc(libraryErrorText(res)) + '</p>' +
-      '<p style="color:var(--muted);margin-bottom:6px">' + esc(auto) + '</p>' +
+      '<p style="color:var(--muted);margin-bottom:6px">' + esc(denied ? "The Media PC connector has not granted this account library access." : auto) + '</p>' +
       '<p style="color:var(--muted);font-size:.85rem;margin-bottom:16px">Signed in as ' + esc(displayName()) + '. Your account and preferences are unchanged.</p>' +
       '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="retryLib">Retry now</button><a class="btn" href="https://alzaabixiv.github.io/sevt/">Back to SEVT</a></div></div>';
     var b = $("#retryLib");
@@ -7272,7 +7273,8 @@ function clearArtCache() {
         return true;
       }
       if (res && (res.status === "auth" || res.status === "forbidden")) {
-        setConn("err", "Authorization unavailable");
+        setConn("err", res.status === "forbidden" ? "Account access restricted" : "Sign-in required");
+        clearTimeout(LIBRETRY.timer);
         renderLibraryRecovery(res);
         return false;
       }

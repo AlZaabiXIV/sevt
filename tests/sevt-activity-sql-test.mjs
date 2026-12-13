@@ -26,7 +26,7 @@ async function snapshot() {
 
 try {
   await db.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as
@@ -250,4 +250,15 @@ try {
   }
   assert.equal((await sql("select public.sevt_developer_unlock('test-token') as session"))[0].session, null);
   console.log("PASS developer token, role and session enforcement, sign-out and retry limit");
+  await db.exec("reset role");
+  await db.exec(await readFile(new URL("../supabase/migrations/0036_sevt_github_developer_access.sql", import.meta.url), "utf8"));
+  await as("authenticated", owner);
+  await assert.rejects(sql("select public.sevt_github_developer_session($1)", [owner]), {code:"42501"});
+  await db.exec("reset role; set role service_role");
+  for (let attempt=1; attempt<=9; attempt++) {
+    assert.equal((await sql("select public.sevt_github_developer_attempt($1) as allowed", [owner]))[0].allowed,attempt<=8);
+  }
+  assert.equal((await sql("select public.sevt_github_developer_session($1) as unlocked", [visitor]))[0].unlocked,null);
+  assert.ok((await sql("select public.sevt_github_developer_session($1) as unlocked", [owner]))[0].unlocked.session);
+  console.log("PASS GitHub session permissions, owner restriction and attempt limit");
 } finally { await db.close(); }

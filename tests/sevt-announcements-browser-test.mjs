@@ -108,6 +108,9 @@ try {
   await bodyEditor.fill("Enjoy 🥰 👩🏽‍💻 🇦🇪 1️⃣");
   await page.getByText("Overall announcement style",{exact:true}).click();
   await page.locator("[name=colorMode]").selectOption("rainbow");
+  const rainbowWord = page.locator("#developerColorPreview .sevt-rainbow-word").first();
+  assert.match(await rainbowWord.evaluate(el=>getComputedStyle(el).color), /^rgb\(/);
+  assert.equal(await rainbowWord.evaluate(el=>getComputedStyle(el.parentElement).backgroundImage), "none");
   const emoji = page.locator("#developerColorPreview .sevt-emoji");
   assert.deepEqual(await emoji.allTextContents(),["🥰","👩🏽‍💻","🇦🇪","1️⃣"]);
   assert.equal(await emoji.first().evaluate(el=>getComputedStyle(el).display),"inline-block");
@@ -155,9 +158,9 @@ try {
   await bodyEditor.press("Control+u");
   await page.locator("#developerSelectionFontSummary").click();
   await page.locator('#developerSelectionFontOptions [data-font="amiri"]').click();
-  assert.match(await page.locator("#developerColorPreview span").nth(1).evaluate(el=>el.style.fontFamily), /Amiri/);
+  assert.match(await page.locator("#developerColorPreview > span:not(.sevt-rainbow-word):not(.sevt-emoji)").nth(1).evaluate(el=>el.style.fontFamily), /Amiri/);
   assert.equal(await titleEditor.locator("span").first().evaluate(el=>el.style.fontWeight),"700");
-  const previewWords = await page.locator("#developerColorPreview span").evaluateAll(spans=>
+  const previewWords = await page.locator("#developerColorPreview > span:not(.sevt-rainbow-word):not(.sevt-emoji)").evaluateAll(spans=>
     spans.map(span=>[span.textContent,span.style.fontStyle,span.style.textDecoration,span.style.fontSize]));
   assert.deepEqual(previewWords,[["Fixture","italic","","43px"],["announcement","","underline",""]]);
   await page.locator("[name=start]").fill("2026-12-14T01:00");

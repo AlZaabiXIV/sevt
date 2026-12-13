@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Released account profiles with private optional fields and live age display, and optional one-time announcement overlays with a ticker across SEVT and PLEXLA.",
+      "PLEXLA adds series and season browsing, episode layouts, silent previews, customizable Home rows and quicker playlist creation.",
+      "Android voice companion 1.3.11 adds distinct wake, reply and stop-listening chimes."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-13",
     "changes": [

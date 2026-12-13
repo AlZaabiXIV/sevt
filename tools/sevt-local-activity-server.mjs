@@ -1,3 +1,4 @@
+import { githubDeveloperAllowed, isFineGrainedToken } from "../supabase/functions/_shared/github-developer.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -77,6 +78,12 @@ if (!(await db.query("select to_regprocedure('public.sevt_announcements_color_sa
 if (!(await db.query("select to_regprocedure('public.sevt_announcement_validate_runs(jsonb,integer)') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0035_sevt_announcement_selection_formatting.sql", import.meta.url), "utf8"));
 }
+if (!(await db.query("select to_regprocedure('public.sevt_github_developer_session(uuid)') as installed")).rows[0].installed) {
+  if (!(await db.query("select exists(select 1 from pg_roles where rolname='service_role') as installed")).rows[0].installed) {
+    await db.exec("create role service_role");
+  }
+  await db.exec(await readFile(new URL("../supabase/migrations/0036_sevt_github_developer_access.sql", import.meta.url), "utf8"));
+}
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
   await writeFile(tokenFile, randomBytes(32).toString("base64url") + "\n", { flag: "wx", mode: 0o600 });
@@ -130,7 +137,7 @@ const server = createServer(async (req, res) => {
     res.setHeader("Vary", "Origin");
     if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
     const name = req.url?.startsWith("/rpc/") && req.url.slice(5);
-    if (req.method !== "POST" || !procedures.has(name)) return send(res, 404, { message: "Unknown activity operation." });
+    if (req.method !== "POST" || (!procedures.has(name) && name !== "sevt_developer_github")) return send(res, 404, { message: "Unknown activity operation." });
     if (String(req.headers["content-type"]).split(";")[0] !== "application/json") return send(res, 415, { message: "JSON is required." });
     const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
     if (!token && name !== "sevt_announcements_active") return send(res, 401, { message: req.headers.authorization
@@ -149,6 +156,16 @@ const server = createServer(async (req, res) => {
     }
     const account = await identify(token);
     if (!account) return send(res, 401, { message: "A verified SEVT profile is required." });
+    if (name === "sevt_developer_github") {
+      if (!isFineGrainedToken(args.token)) return send(res, 400, { message: "Enter a GitHub fine-grained token." });
+      const attempt = (await db.query("select public.sevt_github_developer_attempt($1) as allowed", [account.id])).rows[0].allowed;
+      if (!attempt) return send(res, 403, { message: "Owner access unavailable. If you retried repeatedly, wait five minutes." });
+      if (!await githubDeveloperAllowed(args.token)) {
+        return send(res, 403, { message: "GitHub did not confirm administrator access to AlZaabiXIV/sevt for this token." });
+      }
+      const session = (await db.query("select public.sevt_github_developer_session($1) as session", [account.id])).rows[0].session;
+      return session ? send(res, 200, session) : send(res, 403, { message: "SEVT owner access required." });
+    }
 
     const result = await db.transaction(async tx => {
       await tx.query("insert into auth.users values ($1) on conflict do nothing", [account.id]);
