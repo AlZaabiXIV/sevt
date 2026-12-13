@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=70"); });
+        function () { launchPlexla("apps/plexla.html?v=71"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1462,7 +1462,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=70"); } catch (e) { window.location.href = "apps/plexla.html?v=70"; }
+    try { launchPlexla("apps/plexla.html?v=71"); } catch (e) { window.location.href = "apps/plexla.html?v=71"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2551,13 +2551,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=70";
+    location.href = url || "apps/plexla.html?v=71";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=70", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=71", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3070,7 +3070,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=70&sini=1";
+      window.location.href = "apps/plexla.html?v=71&sini=1";
     }, 260);
     return true;
   }
@@ -3701,7 +3701,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=70");
+      launchPlexla("apps/plexla.html?v=71");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3763,7 +3763,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=70", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=71", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6333,9 +6333,9 @@
       '<label id="developerAnnouncementBodyLabel">Announcement</label>' +
       '<input type="hidden" name="message"><div class="emoji-field"><div class="input announcement-editor announcement-editor-body" id="developerAnnouncementBody" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-labelledby="developerAnnouncementBodyLabel"></div>' +
       '<button class="btn" type="button" data-emoji-target="message" aria-label="Add emoji to announcement message" aria-controls="developerEmojiPicker" aria-expanded="false">Emoji</button></div>' +
-      '<div class="announcement-toolbar" role="group" aria-label="Selection formatting"><button class="btn" type="button" data-format="bold" aria-label="Bold"><b>B</b></button>' +
-      '<button class="btn" type="button" data-format="italic" aria-label="Italic"><i>I</i></button><button class="btn" type="button" data-format="underline" aria-label="Underline"><u>U</u></button>' +
-      '<label title="Selection font size"><input class="input" type="number" id="developerSelectionSize" min="14" max="48" step="1" placeholder="Size" aria-label="Selection font size"> px</label>' +
+      '<div class="announcement-toolbar" role="group" aria-label="Selection formatting"><button class="btn" type="button" data-format="bold" aria-label="Bold" aria-keyshortcuts="Control+B Meta+B" title="Bold (Ctrl+B)"><b>B</b></button>' +
+      '<button class="btn" type="button" data-format="italic" aria-label="Italic" aria-keyshortcuts="Control+I Meta+I" title="Italic (Ctrl+I)"><i>I</i></button><button class="btn" type="button" data-format="underline" aria-label="Underline" aria-keyshortcuts="Control+U Meta+U" title="Underline (Ctrl+U)"><u>U</u></button>' +
+      '<button type="button" class="btn" data-size-step="-1" aria-label="Decrease selection font size">−</button><label title="Selection font size"><input class="input" type="number" id="developerSelectionSize" min="14" max="48" step="1" placeholder="Size" aria-label="Selection font size"> px</label><button type="button" class="btn" data-size-step="1" aria-label="Increase selection font size">+</button>' +
       '<label title="Selection color"><input type="color" id="developerSelectionColor" aria-label="Selection color"></label>' +
       '<button type="button" class="btn" id="developerClearSelectionStyle" aria-label="Clear selection formatting">Tx</button></div>' +
       '<details class="sevt-font-picker"><summary id="developerSelectionFontSummary">Selection font</summary><div id="developerSelectionFontOptions" role="group" aria-label="Selection font"></div></details>' +
@@ -6353,7 +6353,7 @@
       '<label>Ticker movement <select class="input" name="direction"><option value="ltr">English / right to left</option><option value="rtl">Arabic / left to right</option></select></label>' +
       '<label>Starts (Dubai time) <input class="input" type="datetime-local" name="start" required></label>' +
       '<label>Ends (Dubai time) <input class="input" type="datetime-local" name="end" required></label>' +
-      '<output id="developerDuration"></output><div><button class="btn primary" type="submit">Publish announcement</button> <button class="btn" type="button" id="developerCancelEdit" hidden>Cancel edit</button></div></form>' +
+      '<output id="developerDuration"></output><div><button class="btn primary" type="button" id="developerPublishAnnouncement">Publish announcement</button> <button class="btn" type="button" id="developerCancelEdit" hidden>Cancel edit</button></div></form>' +
       '<h3>Announcements</h3><div id="developerAnnouncementList"></div></section>' +
       '<button class="btn" type="button" id="sevtDeveloperOff">Exit developer mode</button><p role="status" id="developerPanelStatus"></p>';
     var shortcut = $("#developerActivityShortcut");
@@ -6457,33 +6457,85 @@
       applySelection({font:id || null});
     });
     editorApi.bindEmojiPicker(form,editors);
+    var sizeButtons = Array.from(form.querySelectorAll("[data-size-step]"));
+    function selectionHighlight() {
+      if (!window.Highlight || !window.CSS || !CSS.highlights) return;
+      CSS.highlights.delete("sevt-announcement-selection");
+      if (document.activeElement === selectionSize && activeEditor.hasSelection()) {
+        CSS.highlights.set("sevt-announcement-selection",new Highlight(activeEditor.selectionRange()));
+      }
+    }
+    developerPanelLifetime.signal.addEventListener("abort",function () {
+      if (window.CSS && CSS.highlights) CSS.highlights.delete("sevt-announcement-selection");
+    });
+    function boldDefault() { return activeEditor === editors.message && bold.checked; }
+    function sizeDefault() { return activeEditor === editors.message ? fontSize.valueAsNumber || 18 : Math.round(parseFloat(getComputedStyle(activeEditor.surface).fontSize)) || 18; }
     function syncSelection() {
-      Object.values(editors).forEach(function (editor) { if (editor.read()) activeEditor=editor; });
+      Object.values(editors).forEach(function (editor) {
+        if (editor.surface.contains(document.activeElement) && editor.read()) activeEditor=editor;
+      });
       formatButtons.forEach(function (button) {
         var key=button.dataset.format;
-        var pressed=activeEditor.value(key,key === "bold" && activeEditor === editors.message && bold.checked) === true;
+        var pressed=activeEditor.value(key,key === "bold" && boldDefault()) === true;
         button.setAttribute("aria-pressed",String(pressed));
         button.classList.toggle("primary",pressed);
       });
-      if (document.activeElement !== selectionSize) selectionSize.value=activeEditor.value("size") || "";
+      if (document.activeElement !== selectionSize) {
+        var size = activeEditor.value("size",sizeDefault());
+        selectionSize.value = activeEditor.hasSelection() && Number.isFinite(size) ? String(size) : "";
+      }
+      sizeButtons.forEach(function (button) { button.disabled = !activeEditor.hasSelection(); });
       selectedFont(activeEditor.value("font") || "");
+      selectionHighlight();
     }
     document.addEventListener("selectionchange",syncSelection,{signal:developerPanelLifetime.signal});
     Object.values(editors).forEach(function (editor) {
       editor.surface.addEventListener("focus",function () { activeEditor=editor; syncSelection(); });
+      editor.surface.addEventListener("keydown",function (event) {
+        var action = {b:"bold",i:"italic",u:"underline"}[event.key.toLowerCase()];
+        if (!action || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        activeEditor=editor;
+        editor.read();
+        toggleFormat(action);
+      });
     });
-    function applySelection(patch) {
-      if (activeEditor.patch(patch)) { syncSelection(); status.textContent=""; }
+    function applySelection(patch,options) {
+      if (activeEditor.patch(patch,options)) { syncSelection(); status.textContent=""; }
       else status.textContent="Highlight text in Name or Announcement first.";
+    }
+    function toggleFormat(action) {
+      var on = activeEditor.value(action,action === "bold" && boldDefault()) === true;
+      applySelection({[action]:!on},{allowCaret:true});
     }
     formatButtons.forEach(function (button) {
       button.addEventListener("pointerdown",function (event) { event.preventDefault(); });
+      button.addEventListener("click",function () { toggleFormat(button.dataset.format); });
+    });
+    sizeButtons.forEach(function (button) {
+      button.addEventListener("pointerdown",function (event) { event.preventDefault(); });
       button.addEventListener("click",function () {
-        applySelection({[button.dataset.format]:button.getAttribute("aria-pressed") !== "true"});
+        var current=Number(selectionSize.value) || activeEditor.value("size",sizeDefault()) || sizeDefault();
+        applySelection({size:Math.min(48,Math.max(14,current + Number(button.dataset.sizeStep)))});
       });
     });
-    selectionSize.addEventListener("change",function () {
-      if (selectionSize.validity.valid) applySelection({size:selectionSize.valueAsNumber || null});
+    selectionSize.addEventListener("focus",selectionHighlight);
+    selectionSize.addEventListener("blur",function () {
+      setTimeout(function () { if (form.isConnected) syncSelection(); },0);
+    });
+    selectionSize.addEventListener("input",function () {
+      if (selectionSize.value && selectionSize.validity.valid) {
+        applySelection({size:selectionSize.valueAsNumber},{keepFocus:true});
+      }
+    });
+    selectionSize.addEventListener("keydown",function (event) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (selectionSize.validity.valid && activeEditor.hasSelection()) {
+        activeEditor.focus();
+        syncSelection();
+      }
     });
     selectionColor.addEventListener("change",function () { applySelection({color:selectionColor.value}); });
     $("#developerClearSelectionStyle").addEventListener("click",function () {
@@ -6505,7 +6557,7 @@
     fontSize.addEventListener("input",previewColors);
     bold.addEventListener("change",previewColors);
     var editId = null;
-    var submit = form.querySelector("[type=submit]");
+    var submit = $("#developerPublishAnnouncement");
     var cancelEdit = $("#developerCancelEdit");
     var list = $("#developerAnnouncementList");
     var status = $("#developerPanelStatus");
@@ -6611,6 +6663,41 @@
     }
     form.addEventListener("input", duration);
     duration();
+    function reviewAnnouncement(args, editing) {
+      return new Promise(function (resolve) {
+        var dialog=document.createElement("dialog");
+        dialog.className="announcement-review";
+        dialog.setAttribute("aria-labelledby","developerReviewHeading");
+        dialog.innerHTML='<h3 id="developerReviewHeading">Review announcement</h3><p>Are you sure you want to ' +
+          (editing ? "save these changes?" : "publish this announcement?") + '</p>' +
+          '<p class="announcement-review-name"></p><p class="announcement-review-schedule"></p>' +
+          '<div class="announcement-review-preview" aria-label="Formatted announcement preview"></div>' +
+          '<div class="announcement-review-actions"><button class="btn" type="button" data-review-back autofocus>Back to editing</button> ' +
+          '<button class="btn primary" type="button" data-review-confirm>' + (editing ? "Confirm changes" : "Confirm and publish") + '</button></div>';
+        editorApi.paint(dialog.querySelector(".announcement-review-name"),args.p_title,"auto",{messageRuns:args.p_presentation.titleRuns});
+        var audience={all:"SEVT and Plexla",sevt:"SEVT",plexla:"Plexla"}[args.p_audience];
+        dialog.querySelector(".announcement-review-schedule").textContent=audience + " · " +
+          dateLabel.format(new Date(args.p_start)) + " to " + dateLabel.format(new Date(args.p_end)) + " Dubai time";
+        editorApi.paint(dialog.querySelector(".announcement-review-preview"),args.p_message,args.p_direction,args.p_presentation);
+        var confirmed=false;
+        function closeReview() { if (dialog.open) dialog.close(); }
+        var signal=developerPanelLifetime.signal;
+        signal.addEventListener("abort",closeReview,{once:true});
+        dialog.addEventListener("close",function () {
+          signal.removeEventListener("abort",closeReview);
+          dialog.remove();
+          resolve(confirmed);
+        },{once:true});
+        dialog.querySelector("[data-review-back]").addEventListener("click",closeReview);
+        dialog.querySelector("[data-review-confirm]").addEventListener("click",function () {
+          confirmed=true;
+          closeReview();
+        });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        dialog.querySelector("[data-review-back]").focus();
+      });
+    }
     async function publish(kind, button) {
       var times = schedule();
       if (kind === "refresh") {
@@ -6639,6 +6726,7 @@
           args.p_title = editors.title.payload().text;
           if (!args.p_title || !args.p_message) { status.textContent="Enter a name and announcement."; return; }
           args.p_presentation = presentation();
+          if (!await reviewAnnouncement(args,editing) || !panel.isConnected || panel.hidden || !currentUser || currentUser.id !== uid) return;
           await developerRequest("sevt_announcements_color_save", args);
           status.textContent = editing ? "Announcement updated." : "Announcement scheduled.";
           resetForm();
@@ -6648,10 +6736,8 @@
       } catch (error) { status.textContent = error.message || "Publishing failed."; }
       finally { button.disabled = false; }
     }
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      publish("notice", event.submitter || form.querySelector("[type=submit]"));
-    });
+    form.addEventListener("submit",function (event) { event.preventDefault(); });
+    submit.addEventListener("click",function () { publish("notice",submit); });
     $("#developerForceUpdate").addEventListener("click", function (event) { publish("refresh", event.currentTarget); });
     $("#sevtDeveloperOff").addEventListener("click", async function () {
       if (developerPanelLifetime) developerPanelLifetime.abort();

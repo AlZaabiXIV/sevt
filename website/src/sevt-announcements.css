@@ -56,3 +56,10 @@ body:has(#plexlaNotice:not([hidden])) :is(#detailOverlay,#player,#settingsModal)
 .announcement-toolbar button{min-width:36px}
 .announcement-toolbar input[type=number]{width:5rem}
 .announcement-overall>summary,.sevt-font-picker>summary{cursor:pointer}
+::highlight(sevt-announcement-selection){background:#225a9b;color:#fff}
+.announcement-review{width:min(640px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;background:var(--panel,#222);color:var(--text,#fff);border:1px solid var(--border,#444);border-radius:14px;padding:1.2rem}
+.announcement-review::backdrop{background:#000a}
+.announcement-review-name{font-weight:600;overflow-wrap:anywhere}
+.announcement-review-schedule{color:var(--muted,#bbb)}
+.announcement-review-preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:1rem 0}
+.announcement-review-actions{display:flex;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}

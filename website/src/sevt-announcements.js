@@ -96,6 +96,7 @@
     var text = "";
     var styles = [];
     var selection = { start:0,end:0 };
+    var typingStyle = null;
     var max = field.name === "title" ? 100 : 500;
 
     function collect(values) {
@@ -121,7 +122,7 @@
       selection = { start:start,end:start + range.toString().length };
       return true;
     }
-    function restoreSelection() {
+    function selectionRange() {
       var range = document.createRange();
       var walker = document.createTreeWalker(surface,NodeFilter.SHOW_TEXT);
       var offset = 0, node;
@@ -137,9 +138,12 @@
         if (selection.end <= end) { range.setEnd(node,Math.max(0,selection.end - offset)); break; }
         offset = end;
       }
+      return range;
+    }
+    function restoreSelection() {
       var selected = window.getSelection();
       selected.removeAllRanges();
-      selected.addRange(range);
+      selected.addRange(selectionRange());
     }
     function render(restore) {
       field.value = text;
@@ -153,12 +157,16 @@
       if (field.name === "title") value = value.replace(/[\r\n]+/g," ");
       if (text.length - (end - start) + value.length > max) return false;
       text = text.slice(0,start) + value + text.slice(end);
-      styles.splice(start,end-start,...Array(value.length).fill(null));
+      styles.splice(start,end-start,...Array(value.length).fill(typingStyle));
       selection = { start:start + value.length,end:start + value.length };
       surface.focus({ preventScroll:true });
       render(true);
       return true;
     }
+    surface.addEventListener("pointerdown",function () { typingStyle = null; });
+    surface.addEventListener("keydown",function (event) {
+      if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(event.key)) typingStyle = null;
+    });
     surface.addEventListener("beforeinput",function (event) {
       if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
         event.preventDefault();
@@ -184,7 +192,7 @@
       while (start < text.length && start < next.length && text[start] === next[start]) start++;
       while (end < text.length - start && end < next.length - start &&
           text[text.length - 1 - end] === next[next.length - 1 - end]) end++;
-      var inherited = styles[start] || styles[start - 1] || null;
+      var inherited = typingStyle || styles[start] || styles[start - 1] || null;
       styles.splice(start,text.length - start - end,...Array(next.length - start - end).fill(inherited));
       text = next;
       render(true);
@@ -193,9 +201,15 @@
       surface:surface,
       read:readSelection,
       insert:insert,
-      focus:function () { surface.focus({ preventScroll:true }); restoreSelection(); },
+      focus:function () {
+        var saved = Object.assign({},selection);
+        surface.focus({ preventScroll:true });
+        selection = saved;
+        restoreSelection();
+      },
       set:function (value,runs) {
         text = value;
+        typingStyle = null;
         styles = Array(text.length).fill(null);
         runs.forEach(function (run) {
           var style = Object.assign({},run);
@@ -206,19 +220,31 @@
         selection = { start:text.length,end:text.length };
         render(false);
       },
-      patch:function (patch) {
-        if (selection.start === selection.end) return false;
-        for (var i=selection.start; i<selection.end; i++) {
+      selectionRange:selectionRange,
+      hasSelection:function () { return selection.start < selection.end; },
+      patch:function (patch,options) {
+        options = options || {};
+        var saved = Object.assign({},selection);
+        if (saved.start === saved.end) {
+          if (!options.allowCaret) return false;
+          typingStyle = Object.assign({},styles[saved.start - 1],typingStyle,patch);
+          return true;
+        }
+        for (var i=saved.start; i<saved.end; i++) {
           var style = Object.assign({},styles[i],patch);
           Object.keys(style).forEach(function (key) { if (style[key] == null) delete style[key]; });
           styles[i] = style;
         }
-        surface.focus({ preventScroll:true });
-        render(true);
+        if (!options.keepFocus) surface.focus({ preventScroll:true });
+        selection = saved;
+        render(!options.keepFocus);
         return true;
       },
       value:function (key,fallback) {
-        if (selection.start === selection.end) return undefined;
+        if (selection.start === selection.end) {
+          var style = typingStyle || styles[selection.start - 1];
+          return style && style[key] != null ? style[key] : fallback;
+        }
         var values = styles.slice(selection.start,selection.end).map(function (style) { return style && style[key] != null ? style[key] : fallback; });
         return values.every(function (value) { return value === values[0]; }) ? values[0] : undefined;
       },
