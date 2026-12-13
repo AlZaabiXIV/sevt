@@ -7,6 +7,7 @@ const announcement = await readFile(new URL("../website/src/sevt-announcements.j
 const about = source.slice(source.indexOf("  function renderAboutSettings("),source.indexOf("  /* ---------- Themes ---------- */"));
 const chat = source.slice(source.indexOf("  function siniDockBuild("),source.indexOf("  function siniDockSend("));
 const profile = source.slice(source.indexOf("  function profileToday("),source.indexOf("  function renderEmblemsTab("));
+const noticeCSS = await readFile(new URL("../website/src/sevt-announcements.css", import.meta.url), "utf8");
 const browser = await chromium.launch({executablePath:"C:/Program Files/Google/Chrome/Application/chrome.exe"});
 try {
   const page = await browser.newPage({hasTouch:true});
@@ -15,14 +16,15 @@ try {
   let notice = [];
   await page.route("http://localhost:8765/**", route=> {
     if (route.request().url().includes("/rest/")) return route.fulfill({json:notice});
-    return route.fulfill({contentType:"text/html",body:'<main id="settings"></main><button id="outside">Outside chat</button><div id="strip" hidden><span></span></div><dialog id="developerDialog"><form id="developerForm"><input id="developerToken"><p id="developerResult"></p><button type="button" id="developerCancel">Cancel</button><button id="developerActivate">Activate</button></form></dialog>'});
+    return route.fulfill({contentType:"text/html",body:'<main id="settings"></main><button id="outside">Outside chat</button><div id="strip" class="sevt-notice" hidden><span class="sevt-notice-track"></span></div><dialog id="developerDialog"><form id="developerForm"><input id="developerToken"><p id="developerResult"></p><button type="button" id="developerCancel">Cancel</button><button id="developerActivate">Activate</button></form></dialog>'});
   });
   await page.goto("http://localhost:8765/");
   await page.clock.install();
+  await page.addStyleTag({content:noticeCSS});
   await page.addScriptTag({content:announcement});
   await page.addScriptTag({content:`
     var $ = selector=>document.querySelector(selector);
-    var currentUser={id:"developer"}, unlocked=false, published;
+    var currentUser={id:"developer"}, unlocked=false, published, announcements, managed=[];
     var activityUsage={getToken(){},refreshRole(){}};
     var SEVT_RELEASE={version:"1.5.0",notes:[]};
     var SevTNoop=()=>{};
@@ -36,7 +38,16 @@ try {
       async lock(){ unlocked=false; },
       async request(name,args){
         if(name==="sevt_activity_access_status") return unlocked ? SevTAccess : null;
-        published=args;
+        if(name==="sevt_announcements_list") return managed;
+        if(name==="sevt_announcements_save") {
+          published=args;
+          managed=[{id:1,title:args.p_title,message:args.p_message,audience:args.p_audience,direction:args.p_direction,
+            starts_at:args.p_start,ends_at:args.p_end}];
+        }
+        if(name==="sevt_announcements_remove") {
+          if(args.p_delete) managed=[];
+          else managed[0].stopped_at=new Date().toISOString();
+        }
       }
     };
     ${about}
@@ -52,6 +63,7 @@ try {
   await page.locator("#developerToken").fill("fixture");
   await page.locator("#developerActivate").click();
   await page.getByRole("heading",{name:"Developer Mode",exact:true}).waitFor();
+  await page.locator("[name=title]").fill("Fixture title");
   await page.locator("[name=message]").fill("Fixture announcement");
   await page.locator("[name=direction]").selectOption("rtl");
   await page.locator("[name=start]").fill("2026-12-14T01:00");
@@ -59,6 +71,17 @@ try {
   assert.equal(await page.locator("#developerDuration").textContent(),"1d 1h 0m");
   await page.getByRole("button",{name:"Publish announcement"}).click();
   assert.equal(await page.evaluate(()=>published.p_start),"2026-12-13T21:00:00.000Z");
+  await page.getByRole("button",{name:"Edit",exact:true}).click();
+  assert.equal(await page.locator("[name=title]").inputValue(),"Fixture title");
+  await page.locator("[name=title]").fill("Renamed notice");
+  await page.getByRole("button",{name:"Save changes"}).click();
+  assert.equal(await page.evaluate(()=>published.p_id),1);
+  await page.getByText("Renamed notice",{exact:true}).waitFor();
+  await page.locator("#developerAnnouncementList").getByRole("button",{name:"Stop",exact:true}).click();
+  await page.getByText(/Stopped ·/).waitFor();
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Delete",exact:true}).click();
+  await page.getByText("No announcements yet.").waitFor();
   await page.locator("#developerActivityShortcut").uncheck();
   assert.equal(await page.evaluate(()=>window.SevtAnnouncements.shortcutHidden()),true);
   await page.getByRole("button",{name:"Exit developer mode"}).click();
@@ -70,9 +93,29 @@ try {
   assert.equal(await page.locator("#strip span").textContent(),"<b>Fixture notice</b>");
   assert.equal(await page.locator("#strip span").getAttribute("dir"),"rtl");
   assert.equal(await page.locator(".sevt-notice-popup").count(),1);
-  await page.getByRole("button",{name:"Dismiss"}).click();
+  const viewport = page.viewportSize();
+  const box = await page.locator(".sevt-notice-popup").boundingBox();
+  assert.ok(Math.abs(box.x + box.width/2 - viewport.width/2) < 2);
+  assert.ok(Math.abs(box.y + box.height/2 - viewport.height/2) < 2);
+  await page.evaluate(()=>document.querySelector(".sevt-notice-popup").remove());
+  const direction = () => page.locator("#strip span").evaluate(track => {
+    const animation = track.getAnimations()[0];
+    animation.pause();
+    animation.currentTime = 0;
+    const start = track.getBoundingClientRect().left;
+    animation.currentTime = animation.effect.getTiming().duration / 2;
+    return track.getBoundingClientRect().left - start;
+  });
+  assert.ok(await direction() < 0);
+  notice[0] = {...notice[0], direction:"ltr", id:2};
+  await page.evaluate(()=>noticeUi.refresh());
+  assert.ok(await direction() > 0);
+  notice=[];
+  await page.evaluate(()=>noticeUi.refresh());
+  assert.equal(await page.locator(".sevt-notice-popup").count(),0);
+  notice=[{id:3,kind:"notice",message:"Opt-out fixture",direction:"ltr",
+    starts_at:new Date(Date.now()-10000).toISOString(),ends_at:new Date(Date.now()+60000).toISOString()}];
   await page.evaluate(()=>localStorage.setItem("sevt.announcements.popups","off"));
-  notice[0].id=2;
   await page.evaluate(()=>noticeUi.refresh());
   assert.equal(await page.locator(".sevt-notice-popup").count(),0);
   assert.equal(await page.locator("#strip").isVisible(),true);

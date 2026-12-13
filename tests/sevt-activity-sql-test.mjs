@@ -148,6 +148,26 @@ try {
   await assert.rejects(sql("select * from public.sevt_announcements"), {code:"42501"});
   await as("authenticated", owner);
   console.log("PASS announcements enforce publisher roles, audiences and schedule windows");
+  await db.exec("reset role");
+  await db.exec(await readFile(new URL("../supabase/migrations/0032_sevt_announcement_management.sql", import.meta.url), "utf8"));
+  await as("authenticated",owner);
+  const announcementList = async () => (await sql("select public.sevt_announcements_list() as list"))[0].list;
+  const saveNotice = async (id,direction) => (await sql(
+    "select public.sevt_announcements_save($1,'Named fixture','sevt','Updated text',$2,now()-interval '1 min',now()+interval '1 hour') as id",[id,direction]))[0].id;
+  assert.equal((await announcementList()).find(row=>row.audience==="plexla").title,"Fixture");
+  const managedId = await saveNotice(null,"ltr");
+  await saveNotice(managedId,"rtl");
+  assert.equal((await notices("sevt"))[0].direction,"rtl");
+  await sql("select public.sevt_announcements_remove($1,false)",[managedId]);
+  assert.deepEqual(await notices("sevt"),[]);
+  assert.ok((await announcementList()).find(row=>row.id===managedId).stopped_at);
+  await sql("select public.sevt_announcements_remove($1,true)",[managedId]);
+  assert.ok(!(await announcementList()).some(row=>row.id===managedId));
+  await as("authenticated",visitor);
+  await assert.rejects(announcementList(), {code:"42501"});
+  await assert.rejects(saveNotice(null,"ltr"), {code:"42501"});
+  await as("authenticated",owner);
+  console.log("PASS existing announcements migrate and named notices can be edited, stopped and deleted");
   const profile = async () => (await sql("select public.sevt_profile_details_get() as details"))[0].details;
   const saveProfile = (name) => sql("select public.sevt_profile_details_save($1,'姓','Engineer','Books')",[name]);
   assert.equal(await profile(),null);

@@ -18,6 +18,9 @@ if (!authOrigin || !publicKey) throw new Error("The existing SEVT sign-in config
 
 const origins = new Set(["http://localhost:8765", "http://127.0.0.1:8765"]);
 const procedures = new Map([
+  ["sevt_announcements_list", "select public.sevt_announcements_list() as result"],
+  ["sevt_announcements_save", "select public.sevt_announcements_save($1,$2,$3,$4,$5,$6,$7) as result"],
+  ["sevt_announcements_remove", "select public.sevt_announcements_remove($1,$2) is null as result"],
   ["sevt_profile_details_get", "select public.sevt_profile_details_get() as result"],
   ["sevt_profile_details_save", "select public.sevt_profile_details_save($1,$2,$3,$4) as result"],
   ["sevt_announcements_active", "select public.sevt_announcements_active($1) as result"],
@@ -57,6 +60,9 @@ if (!(await db.query("select to_regclass('public.sevt_announcements') as install
 }
 if (!(await db.query("select to_regclass('public.sevt_profile_details') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0031_sevt_profile_details.sql", import.meta.url), "utf8"));
+}
+if (!(await db.query("select to_regprocedure('public.sevt_announcements_list()') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0032_sevt_announcement_management.sql", import.meta.url), "utf8"));
 }
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
@@ -147,6 +153,10 @@ const server = createServer(async (req, res) => {
       })]);
       await tx.exec("set local role authenticated");
       let params = [];
+      if (name === "sevt_announcements_save") params = [
+        args.p_id ?? null, args.p_title, args.p_audience, args.p_message, args.p_direction, args.p_start, args.p_end
+      ];
+      if (name === "sevt_announcements_remove") params = [args.p_id, args.p_delete];
       if (name === "sevt_profile_details_save") params = [
         args.p_first_name, args.p_last_name, args.p_occupation, args.p_interests
       ];
