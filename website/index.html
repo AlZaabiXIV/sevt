@@ -833,6 +833,10 @@ body.ine-immersive .sini-panel{bottom:66px}
 .aih-r-sub{color:var(--muted);font-size:.72rem}
 .aih-empty{padding:16px;color:var(--muted);font-size:.82rem}
 body.aih-modal-open{overflow:hidden}
+#activityDashboardLink{display:inline-grid;place-items:center;min-width:42px;min-height:40px}
+#developerDialog{max-width:min(440px,92vw);background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:20px}
+#developerDialog::backdrop{background:#0009}
+#developerDialog input{width:100%;margin:8px 0}
 #activityDashboardLink[hidden]{display:none!important}
 </style>
 </head>
@@ -849,7 +853,7 @@ body.aih-modal-open{overflow:hidden}
   </div>
   <div class="topbar-right" style="display:flex;align-items:center;gap:10px">
     <button id="autoSync" class="autosync" type="button" hidden aria-live="polite" aria-label="Account sync status"><span class="as-ico"></span><span class="as-lbl">Synced</span></button>
-    <a class="acct-btn" id="activityDashboardLink" href="apps/activity.html" hidden>Activity</a>
+    <a class="acct-btn" id="activityDashboardLink" href="apps/activity.html" hidden aria-label="Activity" title="Activity"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg></a>
     <button class="acct-btn" id="signinBtn">Sign in</button>
     <button class="acct-btn gold" id="signupBtn">Sign up</button>
     <button class="acct-btn" id="accountBtn" hidden></button>
@@ -1010,7 +1014,19 @@ body.aih-modal-open{overflow:hidden}
 </style>
 <script src="src/phone-voice.js?v=4"></script>
 <script src="src/plexla-pimc.js?v=1"></script>
-<script src="src/sevt-activity.js?v=2"></script>
-<script src="src/main.js?v=98"></script>
+<dialog id="developerDialog" aria-labelledby="developerDialogTitle">
+  <form id="developerForm">
+    <h2 id="developerDialogTitle">Developer mode</h2>
+    <label for="developerToken">Developer token</label>
+    <input id="developerToken" type="password" class="input" maxlength="256" autocomplete="off" required>
+    <p id="developerResult" role="status"></p>
+    <button class="acct-btn" type="button" id="developerCancel">Cancel</button>
+    <button class="acct-btn gold" type="submit" id="developerActivate">Activate</button>
+  </form>
+</dialog>
+<script src="src/sevt-version.js?v=3"></script>
+<script src="src/sevt-theme.js?v=1"></script>
+<script src="src/sevt-activity.js?v=3"></script>
+<script src="src/main.js?v=99"></script>
 </body>
 </html>

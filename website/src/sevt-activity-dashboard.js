@@ -5,6 +5,9 @@
   var source = null;
   if (!source && window.supabase) source = window.supabase.createClient("https://hambdrilihbarknynxic.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhbWJkcmlsaWhiYXJrbnlueGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzYwODcsImV4cCI6MjExMTU1MjA4N30.Gyiz82ZgRoS1GpSf_NPbDKVeoD2BdVVijv9bVx2lroE");
   var status = byId("connection");
+  if (source && window.SevtActivity.hasDeveloperSession()) {
+    window.SevtActivity.configure(source.supabaseUrl, source.supabaseKey);
+  }
   if (window.SevtActivity.isLocalPreview()) {
     connector = "";
     byId("networkStatus").textContent = "IP and bandwidth require the monitored Plex connector. Local activity uses the isolated test database.";
@@ -103,7 +106,8 @@
     networkPending = true;
     try {
       var response = await fetch(connector.replace(/\/$/, "") + "/activity/network", {
-        headers: { Authorization: "Bearer " + session.access_token }
+        headers: { Authorization: "Bearer " + session.access_token,
+          "X-SEVT-Developer-Session": window.SevtActivity.developerSession() }
       });
       if (!response.ok) throw new Error("Network metrics unavailable");
       var data = await response.json();
@@ -167,7 +171,9 @@
       access = permissions;
       if (!permissions || !permissions.viewer) {
         clearDashboard();
-        status.textContent = permissions && permissions.manager ? "Assign dashboard access to the account you want to use." : "This account does not have activity dashboard access.";
+        status.textContent = permissions && permissions.manager ? "Assign dashboard access to the account you want to use." :
+          window.SevtActivity.hasDeveloperSession() ? "This account does not have activity dashboard access." :
+          "Developer mode is required. Open Settings → About in SEVT to activate it.";
         return;
       }
       var data = await call("sevt_activity_snapshot");

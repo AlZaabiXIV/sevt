@@ -62,27 +62,66 @@
     window.addEventListener("online", update);
     setInterval(update, 10000);
     update();
-    return { changed: changed, refresh: update };
+    return { changed: changed, refresh: update, refreshRole: function () {
+      roleCheck = 0;
+      retryAt = 0;
+      if (link) link.hidden = true;
+      update();
+    } };
   }
 
   function isLocalPreview() {
     return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === "8765";
   }
 
+  var accessKey = "sevt.developer.session";
+  var authEndpoint = "";
+  var apiKey = "";
+  function configure(endpoint, key) {
+    authEndpoint = endpoint;
+    apiKey = key;
+  }
+  function developerSession() {
+    try {
+      var entry = JSON.parse(localStorage.getItem(accessKey));
+      if (entry && Date.parse(entry.expires_at) > Date.now()) return entry.session;
+      localStorage.removeItem(accessKey);
+    } catch (_) {}
+    return "";
+  }
   async function request(name, args, getToken, hosted) {
-    if (!isLocalPreview()) return hosted(name, args);
+    if (!isLocalPreview() && (name === "sevt_activity_record" || !authEndpoint)) return hosted(name, args);
     var token = await getToken();
     if (!token) throw new Error("The browser's SEVT session is unavailable.");
-    var reply = await fetch("http://127.0.0.1:8766/rpc/" + name, {
+    var endpoint = isLocalPreview() ? "http://127.0.0.1:8766/rpc/" : authEndpoint + "/rest/v1/rpc/";
+    var headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+    if (!isLocalPreview()) headers.apikey = apiKey;
+    var developer = developerSession();
+    if (developer) headers["X-SEVT-Developer-Session"] = developer;
+    var reply = await fetch(endpoint + name, {
       method: "POST",
-      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      headers: headers,
       body: JSON.stringify(args || {}),
       signal: AbortSignal.timeout(12000)
     });
-    var data = await reply.json();
+    var data = reply.status === 204 ? null : await reply.json();
     if (!reply.ok) throw new Error(data && data.message || "Local activity request failed.");
     return data;
   }
 
-  window.SevtActivity = { start: start, request: request, isLocalPreview: isLocalPreview };
+  async function unlock(value, getToken) {
+    var entry = await request("sevt_developer_unlock", { p_token: value }, getToken);
+    if (!entry || !entry.session) return false;
+    localStorage.setItem(accessKey, JSON.stringify(entry));
+    return true;
+  }
+  async function lock(getToken) {
+    try { await request("sevt_developer_lock", {}, getToken); }
+    finally { localStorage.removeItem(accessKey); }
+  }
+  window.SevtActivity = {
+    start: start, request: request, isLocalPreview: isLocalPreview, configure: configure,
+    developerSession: developerSession, hasDeveloperSession: function () { return !!developerSession(); },
+    unlock: unlock, lock: lock
+  };
 })();

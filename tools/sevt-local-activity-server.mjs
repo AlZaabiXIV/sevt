@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
-import { readFile, mkdir } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const dependency = process.env.SEVT_LOCAL_ACTIVITY_PGLITE;
@@ -22,6 +22,8 @@ const procedures = new Map([
   ["sevt_activity_snapshot", "select public.sevt_activity_snapshot() as result"],
   ["sevt_activity_configure", "select public.sevt_activity_configure($1,$2) as result"],
   ["sevt_activity_record", "select public.sevt_activity_record($1,$2,$3,$4,$5,$6) as result"],
+  ["sevt_developer_unlock", "select public.sevt_developer_unlock($1) as result"],
+  ["sevt_developer_lock", "select public.sevt_developer_lock() as result"],
 ]);
 await mkdir(dataDir, { recursive: true });
 const db = new PGlite(dataDir);
@@ -38,6 +40,18 @@ if (!(await db.query("select to_regclass('public.sevt_activity_access') as insta
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/0027_activity_dashboard.sql", import.meta.url), "utf8"));
 }
+if (!(await db.query("select to_regclass('public.sevt_developer_tokens') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0028_developer_activity_sessions.sql", import.meta.url), "utf8"));
+}
+const tokenFile = join(dirname(dataDir), "developer-token.txt");
+try {
+  await writeFile(tokenFile, randomBytes(32).toString("base64url") + "\n", { flag: "wx", mode: 0o600 });
+} catch (error) {
+  if (error.code !== "EEXIST") throw error;
+}
+const ownerTokenHash = createHash("sha256").update((await readFile(tokenFile, "utf8")).trim()).digest();
+await db.query(`insert into public.sevt_developer_tokens(account_id,token_hash)
+  select owner_id,$1 from public.sevt_activity_access on conflict do nothing`, [ownerTokenHash]);
 
 const authCache = new Map();
 async function identify(token) {
@@ -78,7 +92,7 @@ const server = createServer(async (req, res) => {
     if (!origins.has(origin)) return send(res, 403, { message: "Loopback preview origin required." });
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-SEVT-Developer-Session");
     res.setHeader("Vary", "Origin");
     if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
     const name = req.url?.startsWith("/rpc/") && req.url.slice(5);
@@ -104,14 +118,21 @@ const server = createServer(async (req, res) => {
       if (account.username === ownerName) {
         await tx.query("insert into public.sevt_activity_access (owner_id,viewer_id,capture) values ($1,$1,true) on conflict do nothing",
           [account.id]);
+        await tx.query(`insert into public.sevt_developer_tokens(account_id,token_hash)
+          select owner_id,$1 from public.sevt_activity_access where owner_id=$2 on conflict do nothing`,
+          [ownerTokenHash, account.id]);
       }
       await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [account.id]);
+      await tx.query("select set_config('request.headers',$1,true)", [JSON.stringify({
+        "x-sevt-developer-session": req.headers["x-sevt-developer-session"] || ""
+      })]);
       await tx.exec("set local role authenticated");
       let params = [];
       if (name === "sevt_activity_record") params = [
         args.p_session, args.p_page, args.p_media ?? null, args.p_playback ?? "idle", args.p_position ?? null, args.p_duration ?? null
       ];
       if (name === "sevt_activity_configure") params = [args.p_username ?? null, args.p_capture ?? false];
+      if (name === "sevt_developer_unlock") params = [args.p_token ?? null];
       return (await tx.query(procedures.get(name), params)).rows[0].result;
     });
     send(res, 200, result ?? null);

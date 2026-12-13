@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=59"); });
+        function () { launchPlexla("apps/plexla.html?v=60"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1402,14 +1402,16 @@
   var activityUsage;
   function startActivityUsage() {
     if (activityUsage || !window.SevtActivity || !sb) return;
+    window.SevtActivity.configure(SUPABASE_URL, SUPABASE_ANON);
+    var getToken = async function () {
+      var session = (await sb.auth.getSession()).data.session;
+      return session && currentUser && session.user.id === currentUser.id ? session.access_token : "";
+    };
     activityUsage = window.SevtActivity.start({
       link: $("#activityDashboardLink"),
       uid: function () { return currentUser ? currentUser.id : ""; },
       request: function (name, args) {
-        return window.SevtActivity.request(name, args, async function () {
-          var session = (await sb.auth.getSession()).data.session;
-          return session && currentUser && session.user.id === currentUser.id ? session.access_token : "";
-        }, async function (rpc, params) {
+        return window.SevtActivity.request(name, args, getToken, async function (rpc, params) {
           var result = await sb.rpc(rpc, params);
           if (result.error) throw result.error;
           return result.data;
@@ -1420,6 +1422,7 @@
         return { p_page: ["home", "gps", "media", "car", "assistant", "settings"].includes(view) ? view : "home" };
       }
     });
+    activityUsage.getToken = getToken;
   }
   function switchView(name) {
     if (name === "youtube") { openYoutubeNormal(); return; }
@@ -1443,7 +1446,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=59"); } catch (e) { window.location.href = "apps/plexla.html?v=59"; }
+    try { launchPlexla("apps/plexla.html?v=60"); } catch (e) { window.location.href = "apps/plexla.html?v=60"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2532,13 +2535,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=59";
+    location.href = url || "apps/plexla.html?v=60";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=59", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=60", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3051,7 +3054,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=59&sini=1";
+      window.location.href = "apps/plexla.html?v=60&sini=1";
     }, 260);
     return true;
   }
@@ -3670,7 +3673,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=59");
+      launchPlexla("apps/plexla.html?v=60");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3732,7 +3735,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=59", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=60", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -5359,7 +5362,7 @@
     else if (settingsTab === "display") renderDisplayTab(d);
     else if (settingsTab === "sync") renderSyncTab(d);
     else if (settingsTab === "backup") renderBackupTab(d);
-    else d.innerHTML = '<div class="panel">' + sh("About") + '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p><p style="color:var(--muted);margin-top:8px">Version 1.0</p></div>';
+    else renderAboutSettings(d);
   }
   function renderGeneralTab(d) {
     d.innerHTML = '<div class="panel">' + sh("General") +
@@ -6167,19 +6170,65 @@
     });
   }
 
+  function renderAboutSettings(container) {
+    container.innerHTML = '<div class="panel">' + sh("About") +
+      '<p style="color:var(--muted)">SEVT — Sinistero Electric Vehicle Tools. Built for Tesla.</p>' +
+      '<button class="acct-btn" type="button" id="sevtAboutVersion"></button>' +
+      '<button class="acct-btn" type="button" id="sevtDeveloperOff" hidden>Exit developer mode</button>' +
+      '<ul id="sevtReleaseNotes"></ul><a href="old-versions.html" target="_blank" rel="noopener">Old versions</a></div>';
+    var version = $("#sevtAboutVersion");
+    var off = $("#sevtDeveloperOff");
+    version.textContent = "Version " + window.SEVT_RELEASE.version;
+    window.SEVT_RELEASE.notes.forEach(function (note) {
+      var item = document.createElement("li");
+      item.textContent = note;
+      $("#sevtReleaseNotes").append(item);
+    });
+    off.hidden = !window.SevtActivity.hasDeveloperSession();
+    var count = 0;
+    var last = 0;
+    version.addEventListener("click", function () {
+      if (Date.now() - last > 12000) count = 0;
+      last = Date.now();
+      if (++count !== 8) return;
+      count = 0;
+      if (!currentUser) { toast("Sign in to SEVT to activate developer mode."); return; }
+      var popup = $("#developerDialog");
+      $("#developerResult").textContent = "";
+      $("#developerToken").value = "";
+      popup.showModal();
+    });
+    off.addEventListener("click", async function () {
+      await window.SevtActivity.lock(activityUsage.getToken);
+      off.hidden = true;
+      activityUsage.refreshRole();
+    });
+  }
+  function wireDeveloperDialog() {
+    var dialog = $("#developerDialog");
+    $("#developerCancel").addEventListener("click", function () { dialog.close(); });
+    $("#developerForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      var input = $("#developerToken");
+      var message = $("#developerResult");
+      var button = $("#developerActivate");
+      button.disabled = true;
+      try {
+        var accepted = await window.SevtActivity.unlock(input.value.trim(), activityUsage.getToken);
+        input.value = "";
+        if (!accepted) { message.textContent = "Token rejected or temporarily locked. Check your token and account."; return; }
+        dialog.close();
+        var off = $("#sevtDeveloperOff");
+        if (off) off.hidden = false;
+        activityUsage.refreshRole();
+        toast("Developer mode active");
+      } catch (_) { message.textContent = "Developer activation is unavailable. Check the local activity service."; }
+      finally { button.disabled = false; }
+    });
+  }
+
   /* ---------- Themes ---------- */
-  var THEMES = [
-    { id: "default", name: "Amber", vars: { "--accent": "#f0a820", "--accent2": "#ffd97a", "--bg": "#07090c", "--bg2": "#0c1015", "--panel": "#10151b", "--panel2": "#151b22", "--border": "#1e252e", "--text": "#f2f4f7", "--muted": "#8a94a0" } },
-    { id: "vintage", name: "Vintage", vars: { "--accent": "#c9a06a", "--accent2": "#e6cfa6", "--bg": "#0e0b08", "--bg2": "#15110b", "--panel": "#1a150e", "--panel2": "#221b12", "--border": "#332a1e", "--text": "#f3ece0", "--muted": "#a69582" } },
-    { id: "golden", name: "Golden", vars: { "--accent": "#ffcf3f", "--accent2": "#ffe9a3", "--bg": "#0a0906", "--bg2": "#12100a", "--panel": "#181509", "--panel2": "#201b0e", "--border": "#31290f", "--text": "#fff8e6", "--muted": "#b3a576" } },
-    { id: "tiffany", name: "Tiffany", vars: { "--accent": "#0abab5", "--accent2": "#7ff0ea", "--bg": "#04100f", "--bg2": "#071a19", "--panel": "#0a2221", "--panel2": "#0e2b29", "--border": "#14403d", "--text": "#e6fbf9", "--muted": "#7fb8b3" } },
-    { id: "rose", name: "Rose", vars: { "--accent": "#ff5c8a", "--accent2": "#ffb3c7", "--bg": "#0f0709", "--bg2": "#170b10", "--panel": "#1e1016", "--panel2": "#28141c", "--border": "#3a1e29", "--text": "#ffeef2", "--muted": "#b98a99" } },
-    { id: "ocean", name: "Ocean", vars: { "--accent": "#3aa0ff", "--accent2": "#9ccbff", "--bg": "#050a12", "--bg2": "#081020", "--panel": "#0b1730", "--panel2": "#0f1f3f", "--border": "#1a2f55", "--text": "#e6f1ff", "--muted": "#7f97bb" } },
-    { id: "forest", name: "Forest", vars: { "--accent": "#3ecf7a", "--accent2": "#a3f0c4", "--bg": "#060f09", "--bg2": "#0a1810", "--panel": "#0d2016", "--panel2": "#11291d", "--border": "#1a3d2b", "--text": "#e8fff1", "--muted": "#84b39a" } },
-    { id: "mono", name: "Mono", vars: { "--accent": "#cfd6df", "--accent2": "#ffffff", "--bg": "#070809", "--bg2": "#0e1013", "--panel": "#14171b", "--panel2": "#1b1f24", "--border": "#2a3037", "--text": "#f2f4f7", "--muted": "#8a94a0" } },
-    { id: "ev", name: "EV", vars: { "--accent": "#2ee6d6", "--accent2": "#a8ff60", "--bg": "#04090c", "--bg2": "#07141a", "--panel": "#0a1a22", "--panel2": "#0e232c", "--border": "#163a44", "--text": "#e8feff", "--muted": "#7fb0b8" } },
-    { id: "tesla", name: "Tesla", vars: { "--accent": "#ffffff", "--accent2": "#cfd6df", "--bg": "#000000", "--bg2": "#0a0a0a", "--panel": "#0f0f0f", "--panel2": "#171717", "--border": "#2a2a2a", "--text": "#ffffff", "--muted": "#8a8a8a" } }
-  ];
+  var THEMES = window.SevtTheme.list;
   var currentTheme = localStorage.getItem("sevt.theme") || "default";
   var SEVT_MARK = '<defs><linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd97a"/><stop offset="1" stop-color="#f0a820"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="none" stroke="#f0a820" stroke-width="2" opacity=".35"/><path d="M27 6 10 28h11l-2.5 14L38 21H26l1-15z" fill="url(#bolt)"/>';
   var TESLA_MARK = '<path d="M7 9 h34 v6 h-34 z" fill="currentColor"/><path d="M21 15 h6 l1 23 l-4 6 l-4 -6 z" fill="currentColor"/>';
@@ -6191,9 +6240,7 @@
   }
   function applyTheme(id) {
     currentTheme = id;
-    var t = THEMES.filter(function (x) { return x.id === id; })[0] || THEMES[0];
-    var root = document.documentElement;
-    Object.keys(t.vars).forEach(function (k) { root.style.setProperty(k, t.vars[k]); });
+    window.SevtTheme.apply(id);
     try { localStorage.setItem("sevt.theme", id); } catch (e) {}
     renderBrand();
     if (sb && currentUser) saveSettings();
@@ -6595,6 +6642,7 @@
       try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { persistSession: true, autoRefreshToken: true }); } catch (e) { sb = null; }
     }
     wireAuthUI();
+    wireDeveloperDialog();
     applyTheme(currentTheme);
     if (sb) {
       startActivityUsage();

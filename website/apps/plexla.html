@@ -829,7 +829,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       </div>
       <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
-      <a class="back-sevt" id="activityDashboardLink" href="activity.html" hidden>Activity</a>
+      <a class="back-sevt" id="activityDashboardLink" href="activity.html" hidden aria-label="Activity" title="Activity"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg></a>
       <div class="account-chip" id="accountChip" title="Signed in to SEVT">
         <span class="pav" id="accountAvatar">?</span>
         <span class="pname" id="accountName">Guest</span>
@@ -1081,7 +1081,8 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-activity.js?v=2"></script>
+<script src="../src/sevt-version.js?v=3"></script>
+<script src="../src/sevt-activity.js?v=3"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -3736,7 +3737,7 @@ function clearArtCache() {
     $("#setProfileInfo").textContent = MEDIA.active ? MEDIA.active.name : "None selected";
     $("#setAccountInfo").textContent = MEDIA.sevtUser ? (MEDIA.sevtUser.email || "Signed in") : "Guest";
     $("#setAboutConnector").textContent = "v" + CONNECTOR_VERSION;
-    $("#setAboutVersion").textContent = "Plexla v41 · " + (location.host || "local");
+    $("#setAboutVersion").textContent = "SEVT " + window.SEVT_RELEASE.version + " · " + (location.host || "local");
     $("#settingsModal").hidden = false;
     setSettingsCat("general");
   }
@@ -7870,6 +7871,7 @@ function clearArtCache() {
     siniConsumeCmd();
     startPhonePlaybackReceiver();
     if (window.SevtActivity) {
+      window.SevtActivity.configure(SUPABASE_URL, SUPABASE_ANON);
       var activityVideo = $("#video");
       var activity = window.SevtActivity.start({
         link: $("#activityDashboardLink"),

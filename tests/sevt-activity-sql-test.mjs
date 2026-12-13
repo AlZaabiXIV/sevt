@@ -95,4 +95,29 @@ try {
   assert.deepEqual(data.active, []);
   assert.equal(data.recent.length, 2);
   console.log("PASS assignment revokes former viewer and disabling clears live sessions");
+
+  await db.exec("reset role");
+  await db.exec(await readFile(new URL("../supabase/migrations/0028_developer_activity_sessions.sql", import.meta.url), "utf8"));
+  await sql("insert into public.sevt_developer_tokens(account_id,token_hash) values ($1,sha256(convert_to('test-token','UTF8')))", [owner]);
+  await as("authenticated", owner);
+  assert.equal((await sql("select public.sevt_activity_access_status() as access"))[0].access, null);
+  await assert.rejects(snapshot(), { code: "42501" });
+  await assert.rejects(sql("select public.sevt_activity_snapshot_internal()"), { code: "42501" });
+  await assert.rejects(sql("select public.sevt_activity_configure('owner',true)"), { code: "42501" });
+  assert.equal((await sql("select public.sevt_developer_unlock('wrong') as session"))[0].session, null);
+  const unlock = (await sql("select public.sevt_developer_unlock('test-token') as session"))[0].session;
+  assert.ok(unlock.session);
+  await sql("select set_config('request.headers',$1,false)", [JSON.stringify({ "x-sevt-developer-session": unlock.session })]);
+  assert.equal((await sql("select public.sevt_activity_access_status() as access"))[0].access.viewer, true);
+  assert.equal((await snapshot()).capture, false);
+  await as("authenticated", visitor);
+  await assert.rejects(snapshot(), { code: "42501" });
+  await as("authenticated", owner);
+  await sql("select public.sevt_developer_lock()");
+  await assert.rejects(snapshot(), { code: "42501" });
+  for (let i=0; i<8; i++) {
+    assert.equal((await sql("select public.sevt_developer_unlock('wrong') as session"))[0].session, null);
+  }
+  assert.equal((await sql("select public.sevt_developer_unlock('test-token') as session"))[0].session, null);
+  console.log("PASS developer token, role and session enforcement, sign-out and retry limit");
 } finally { await db.close(); }

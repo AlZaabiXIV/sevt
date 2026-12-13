@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 const { chromium } = await import(pathToFileURL(process.env.SEVT_ACTIVITY_PLAYWRIGHT));
 const files = new Map([
   ["/apps/activity.html", ["../website/apps/activity.html", "text/html"]],
+  ["/src/sevt-version.js", ["../website/src/sevt-version.js", "text/javascript"]],
+  ["/src/sevt-theme.js", ["../website/src/sevt-theme.js", "text/javascript"]],
   ["/src/sevt-activity.js", ["../website/src/sevt-activity.js", "text/javascript"]],
   ["/src/sevt-activity-dashboard.js", ["../website/src/sevt-activity-dashboard.js", "text/javascript"]]
 ]);
@@ -22,6 +24,12 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("sevt.theme", "ocean");
+    localStorage.setItem("sevt.developer.session", JSON.stringify({
+      session: "isolated-test-session", expires_at: new Date(Date.now() + 300000).toISOString()
+    }));
+  });
   await page.route("**/connector-config.js?*", route => route.fulfill({
     contentType: "text/javascript",
     body: 'window.SEVT_CONNECTOR_CONFIG = { endpoint: "https://fixture.example" };'
@@ -64,6 +72,12 @@ try {
   const url = `http://127.0.0.1:${server.address().port}/apps/activity.html`;
   await page.goto(url + "?account=owner");
   await page.getByRole("heading", { name: "Sinistero — Dashboard" }).waitFor();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), "#3aa0ff");
+  await page.evaluate(() => {
+    localStorage.setItem("sevt.theme", "rose");
+    window.dispatchEvent(new StorageEvent("storage", { key: "sevt.theme" }));
+  });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), "#ff5c8a");
   await page.getByText("Playing Example film", { exact: true }).first().waitFor();
   assert.equal(await page.locator("#accounts").textContent(), "2");
   assert.equal(await page.locator("#streams").textContent(), "1");

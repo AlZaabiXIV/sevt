@@ -104,7 +104,7 @@ function cors(origin) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Accept, Range, Content-Type",
+    "Access-Control-Allow-Headers": "Authorization, Accept, Range, Content-Type, X-SEVT-Developer-Session",
     "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type, Accept-Ranges, Content-Disposition",
     "Vary": "Origin"
   };
@@ -258,10 +258,12 @@ async function releaseStaleTranscode(pathOnly, query) {
 const activityNetwork = new Map();
 let activityCapture = { until: 0, active: false, pending: null };
 
-async function activityRpc(name, token) {
+async function activityRpc(name, token, developer) {
+  const headers = { apikey: SUPABASE_ANON, Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  if (developer) headers["X-SEVT-Developer-Session"] = developer;
   const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
-    headers: { apikey: SUPABASE_ANON, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    headers,
     body: "{}",
     signal: AbortSignal.timeout(3500)
   });
@@ -313,7 +315,8 @@ function activityNetworkBody(req, auth, received, sent) {
 }
 
 async function activityNetworkReply(req, res, origin, token) {
-  const permissions = await activityRpc("sevt_activity_access_status", token).catch(function () { return null; });
+  const permissions = await activityRpc("sevt_activity_access_status", token, req.headers["x-sevt-developer-session"])
+    .catch(function () { return null; });
   if (!permissions || !permissions.viewer) return json(res, 403, { error: "dashboard access required" }, origin);
   if (!permissions.capture || !ACTIVITY_NETWORK) {
     if (!permissions.capture) activityNetwork.clear();
