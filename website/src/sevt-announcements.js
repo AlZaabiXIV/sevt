@@ -14,28 +14,48 @@
 
   function revision(row) { return row.id + ":" + (row.updated_at || ""); }
 
+  var fonts = {
+    site: ["Site font", "inherit"],
+    serif: ["Serif", "Georgia, serif"],
+    mono: ["Monospace", "ui-monospace, monospace"],
+    "noto-sans-arabic": ["Noto Sans Arabic", '"Noto Sans Arabic", Tahoma, sans-serif'],
+    "noto-naskh-arabic": ["Noto Naskh Arabic", '"Noto Naskh Arabic", "Times New Roman", serif'],
+    cairo: ["Cairo", "Cairo, Tahoma, sans-serif"],
+    tajawal: ["Tajawal", "Tajawal, Tahoma, sans-serif"],
+    amiri: ["Amiri", 'Amiri, "Times New Roman", serif'],
+    "plex-arabic": ["IBM Plex Sans Arabic", '"IBM Plex Sans Arabic", Tahoma, sans-serif']
+  };
+  function fontFamily(font) { return Object.hasOwn(fonts, font) ? fonts[font][1] : ""; }
   function paint(target, message, direction, presentation) {
     var style = presentation || {};
     var hex = /^#[0-9a-f]{6}$/i;
     target.dir = direction === "rtl" ? "rtl" : "ltr";
-    var fonts = { serif: 'Georgia, serif', mono: 'ui-monospace, monospace' };
-    target.style.fontFamily = fonts[style.font] || "";
+    target.style.fontFamily = fontFamily(style.font);
     target.style.fontWeight = style.bold === true ? "700" : "";
     target.style.fontSize = Number.isInteger(style.size) && style.size >= 14 && style.size <= 48 ? style.size + "px" : "";
     target.style.color = style.mode === "solid" && hex.test(style.color) ? style.color : "";
     target.classList.toggle("sevt-notice-rainbow", style.mode === "rainbow");
     target.replaceChildren();
-    if (style.mode !== "words") {
+    var wordFormats = style.wordFormats || {};
+    if (style.mode !== "words" && !Object.keys(wordFormats).length) {
       target.textContent = message;
       return;
     }
     var index = 0;
     message.split(/(\s+)/).forEach(function (token) {
       if (!token || /^\s+$/.test(token)) { target.append(token); return; }
-      var color = style.words && style.words[index++];
-      if (!hex.test(color)) { target.append(token); return; }
+      var color = style.mode === "words" && style.words && style.words[index];
+      var format = wordFormats[index++];
+      if (!format && !hex.test(color)) { target.append(token); return; }
       var word = document.createElement("span");
-      word.style.color = color;
+      if (hex.test(color)) word.style.color = color;
+      if (format) {
+        if (format.font) word.style.fontFamily = fontFamily(format.font);
+        if (typeof format.bold === "boolean") word.style.fontWeight = format.bold ? "700" : "400";
+        if (format.italic === true) word.style.fontStyle = "italic";
+        if (format.underline === true) word.style.textDecoration = "underline";
+        if (Number.isInteger(format.size) && format.size >= 14 && format.size <= 48) word.style.fontSize = format.size + "px";
+      }
       word.textContent = token;
       target.append(word);
     });
@@ -155,5 +175,5 @@
     return { refresh: poll, render: render };
   }
 
-  window.SevtAnnouncements = { start: start, paint: paint, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
+  window.SevtAnnouncements = { start: start, paint: paint, fonts: fonts, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
 })();

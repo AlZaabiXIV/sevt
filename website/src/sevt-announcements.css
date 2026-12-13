@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Cairo:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&family=Tajawal:wght@400;700&display=swap");
 .sevt-notice{position:relative;overflow:hidden;direction:ltr;padding:.7rem 0;background:var(--panel,var(--card));color:var(--text);border-bottom:1px solid var(--border);font-size:1.05rem;line-height:1.5}
 .sevt-notice[hidden]{display:none}
 .sevt-notice.removing{opacity:0;transition:opacity .35s ease}
@@ -33,3 +34,10 @@ body:has(#plexlaNotice:not([hidden])) :is(#detailOverlay,#player,#settingsModal)
 @media(prefers-reduced-motion:reduce){.sevt-notice-rainbow,.sevt-notice-track.sevt-notice-rainbow{animation:none}.sevt-notice-popup{transition:none}}
 .sevt-font-controls{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .sevt-font-controls input[type=number]{width:5rem}
+.sevt-word-formatting{display:grid;gap:.7rem;min-width:0;margin:0;padding:.75rem;border:1px solid var(--border);border-radius:8px}
+.sevt-word-formatting[hidden]{display:none}
+.sevt-word-formatting label input{width:6rem}
+.sevt-font-picker>summary{cursor:pointer;min-height:40px;padding:.45rem 0}
+.sevt-font-picker>[role=group]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.45rem}
+.sevt-font-picker button{min-height:44px;text-align:left;white-space:normal}
+.sevt-font-picker button span{display:inline-block;margin-inline-start:.3rem}

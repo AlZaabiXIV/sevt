@@ -69,6 +69,9 @@ if (!(await db.query("select to_regprocedure('public.sevt_announcements_list()')
 if (!(await db.query("select to_regclass('public.sevt_announcement_views') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0033_sevt_announcement_presentation.sql", import.meta.url), "utf8"));
 }
+if (!(await db.query("select to_regprocedure('public.sevt_announcements_color_save_internal(bigint,text,text,text,text,timestamptz,timestamptz,jsonb)') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0034_sevt_announcement_word_formatting.sql", import.meta.url), "utf8"));
+}
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
   await writeFile(tokenFile, randomBytes(32).toString("base64url") + "\n", { flag: "wx", mode: 0o600 });
@@ -131,7 +134,7 @@ const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req.setEncoding("utf8")) {
       body += chunk;
-      if (body.length > 8192) return send(res, 413, { message: "Activity request too large." });
+      if (body.length > 24576) return send(res, 413, { message: "Activity request too large." });
     }
     const args = JSON.parse(body);
     if (name === "sevt_announcements_active") {

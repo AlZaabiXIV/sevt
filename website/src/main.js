@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=66"); });
+        function () { launchPlexla("apps/plexla.html?v=68"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1462,7 +1462,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=66"); } catch (e) { window.location.href = "apps/plexla.html?v=66"; }
+    try { launchPlexla("apps/plexla.html?v=68"); } catch (e) { window.location.href = "apps/plexla.html?v=68"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2551,13 +2551,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=66";
+    location.href = url || "apps/plexla.html?v=68";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=66", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=68", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3070,7 +3070,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=66&sini=1";
+      window.location.href = "apps/plexla.html?v=68&sini=1";
     }, 260);
     return true;
   }
@@ -3701,7 +3701,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=66");
+      launchPlexla("apps/plexla.html?v=68");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3763,7 +3763,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=66", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=68", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6319,11 +6319,19 @@
       '<input class="input" id="developerAnnouncementTitle" name="title" maxlength="100" required>' +
       '<label for="developerAnnouncementBody">Announcement</label>' +
       '<textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
-      '<label>Font <select class="input" name="font"><option value="site">Site font</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></label>' +
+      '<details id="developerFontChoices" class="sevt-font-picker"><summary id="developerFontSummary">Announcement font</summary><div id="developerFontOptions" role="group" aria-label="Announcement font"></div></details>' +
       '<div class="sevt-font-controls"><label>Size <input class="input" type="number" name="fontSize" min="14" max="48" step="1" value="18" required> px</label><label><input type="checkbox" name="bold"> Bold</label></div>' +
       '<label>Color style <select class="input" name="colorMode"><option value="default">Default</option><option value="solid">One color</option><option value="words">Individual words</option><option value="rainbow">Rainbow</option></select></label>' +
       '<label id="developerSentenceColor" hidden>Announcement color <input type="color" name="sentenceColor" value="#ffe38a"></label>' +
-      '<div id="developerWordColors" hidden></div><div id="developerColorPreview" aria-label="Color preview"></div>' +
+      '<div id="developerWordColors" hidden></div>' +
+      '<fieldset id="developerWordFormatting" class="sevt-word-formatting" hidden><legend>Word formatting</legend>' +
+      '<label>Word <select class="input" id="developerFormatWord"></select></label>' +
+      '<div class="sevt-font-controls"><button class="btn" type="button" data-word-format="bold" aria-label="Bold word">B</button>' +
+      '<button class="btn" type="button" data-word-format="italic" aria-label="Italic word"><i>I</i></button>' +
+      '<button class="btn" type="button" data-word-format="underline" aria-label="Underline word"><u>U</u></button>' +
+      '<label>Word size <input class="input" type="number" id="developerWordSize" min="14" max="48" step="1" placeholder="Default"> px</label>' +
+      '<button class="btn" type="button" id="developerResetWord">Reset word</button></div><details id="developerWordFontChoices" class="sevt-font-picker"><summary id="developerWordFontSummary">Word font</summary><div id="developerWordFontOptions" role="group" aria-label="Word font"></div></details></fieldset>' +
+      '<div id="developerColorPreview" aria-label="Announcement preview"></div>' +
       '<label>Audience <select class="input" name="audience"><option value="all">SEVT and Plexla</option><option value="sevt">SEVT</option><option value="plexla">Plexla</option></select></label>' +
       '<label>Ticker movement <select class="input" name="direction"><option value="ltr">English / right to left</option><option value="rtl">Arabic / left to right</option></select></label>' +
       '<label>Starts (Dubai time) <input class="input" type="datetime-local" name="start" required></label>' +
@@ -6346,27 +6354,130 @@
     var direction = form.elements.namedItem("direction");
     var colorMode = form.elements.namedItem("colorMode");
     var sentenceColor = form.elements.namedItem("sentenceColor");
-    var font = form.elements.namedItem("font");
+    var font = "site";
+    var fontChoices = window.SevtAnnouncements.fonts;
+    function fontPicker(optionsSelector, summarySelector, heading, inherit, onPick) {
+      var options = $(optionsSelector);
+      var summary = $(summarySelector);
+      var entries = Object.entries(fontChoices);
+      if (inherit) entries.unshift(["", ["Same as announcement", "inherit"]]);
+      entries.forEach(function (entry) {
+        var id = entry[0], label = entry[1];
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn";
+        button.dataset.font = id;
+        button.style.fontFamily = label[1];
+        button.textContent = label[0];
+        if (id && ["site", "serif", "mono"].indexOf(id) < 0) {
+          var sample = document.createElement("span");
+          sample.lang = "ar";
+          sample.textContent = "العربية";
+          button.append(" ", sample);
+        }
+        button.addEventListener("click", function () { onPick(id); });
+        options.appendChild(button);
+      });
+      return function (value) {
+        var selected = entries.find(function (entry) { return entry[0] === value; }) || entries[0];
+        summary.textContent = heading + " · " + selected[1][0];
+        Array.from(options.children).forEach(function (button) {
+          var active = button.dataset.font === selected[0];
+          button.setAttribute("aria-pressed", String(active));
+          button.classList.toggle("primary", active);
+        });
+      };
+    }
+    var selectFont = fontPicker("#developerFontOptions", "#developerFontSummary", "Announcement font", false, function (id) {
+      font = id;
+      selectFont(id);
+      previewColors();
+    });
+    var selectWordFont = fontPicker("#developerWordFontOptions", "#developerWordFontSummary", "Word font", true, function (id) {
+      var format = Object.assign({}, wordFormats[wordPicker.value]);
+      if (id) format.font = id;
+      else delete format.font;
+      saveWordFormat(format);
+      renderWordControls();
+    });
     var fontSize = form.elements.namedItem("fontSize");
     var bold = form.elements.namedItem("bold");
     var wordHost = $("#developerWordColors");
     var wordColors = {};
+    var wordFormats = {};
+    var wordPicker = $("#developerFormatWord");
+    var wordSize = $("#developerWordSize");
+    var buttons = Array.from(form.querySelectorAll("[data-word-format]"));
     var previousWords = [];
     function presentation() {
-      var style = { mode: colorMode.value, font: font.value, size: fontSize.valueAsNumber, bold: bold.checked };
+      var style = { mode: colorMode.value, font: font, size: fontSize.valueAsNumber, bold: bold.checked };
       if (style.mode === "solid") style.color = sentenceColor.value;
       if (style.mode === "words") style.words = Object.assign({}, wordColors);
+      if (Object.keys(wordFormats).length) style.wordFormats = Object.assign({}, wordFormats);
       return style;
     }
     function previewColors() {
       window.SevtAnnouncements.paint($("#developerColorPreview"), message.value, direction.value, presentation());
     }
+    function wordIsFormatted(format, kind) {
+      return typeof format[kind] === "boolean" ? format[kind] : kind === "bold" && bold.checked;
+    }
+    function renderWordControls() {
+      var format = wordFormats[wordPicker.value] || {};
+      buttons.forEach(function (button) {
+        var selected = wordIsFormatted(format, button.dataset.wordFormat);
+        button.setAttribute("aria-pressed", String(selected));
+        button.classList.toggle("primary", selected);
+      });
+      wordSize.value = format.size || "";
+      selectWordFont(format.font || "");
+    }
+    function saveWordFormat(format) {
+      var index = wordPicker.value;
+      if (index === "") return;
+      if (Object.keys(format).length) wordFormats[index] = format;
+      else delete wordFormats[index];
+      previewColors();
+    }
+    wordPicker.addEventListener("change", renderWordControls);
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var format = Object.assign({}, wordFormats[wordPicker.value]);
+        var kind = button.dataset.wordFormat;
+        var next = !wordIsFormatted(format, kind);
+        if (kind === "bold") format.bold = next;
+        else if (next) format[kind] = true;
+        else delete format[kind];
+        saveWordFormat(format);
+        renderWordControls();
+      });
+    });
+    wordSize.addEventListener("input", function () {
+      if (!wordSize.validity.valid) return;
+      var format = Object.assign({}, wordFormats[wordPicker.value]);
+      if (wordSize.value) format.size = wordSize.valueAsNumber;
+      else delete format.size;
+      saveWordFormat(format);
+    });
+    $("#developerResetWord").addEventListener("click", function () {
+      saveWordFormat({});
+      renderWordControls();
+    });
     function syncColorFields() {
       var words = message.value.match(/\S+/g) || [];
       Object.keys(wordColors).forEach(function (index) {
         if (words[index] !== previousWords[index]) delete wordColors[index];
       });
+      Object.keys(wordFormats).forEach(function (index) {
+        if (words[index] !== previousWords[index]) delete wordFormats[index];
+      });
+      var selectedWord = wordPicker.value;
+      wordPicker.replaceChildren();
+      words.forEach(function (word, index) { wordPicker.add(new Option((index + 1) + ". " + word, String(index))); });
+      if (words[selectedWord]) wordPicker.value = selectedWord;
       previousWords = words;
+      $("#developerWordFormatting").hidden = !words.length;
+      renderWordControls();
       $("#developerSentenceColor").hidden = colorMode.value !== "solid";
       wordHost.hidden = colorMode.value !== "words";
       wordHost.replaceChildren();
@@ -6390,9 +6501,8 @@
     colorMode.addEventListener("change", syncColorFields);
     sentenceColor.addEventListener("input", previewColors);
     direction.addEventListener("change", previewColors);
-    font.addEventListener("change", previewColors);
     fontSize.addEventListener("input", previewColors);
-    bold.addEventListener("change", previewColors);
+    bold.addEventListener("change", function () { renderWordControls(); previewColors(); });
     var editId = null;
     var submit = form.querySelector("[type=submit]");
     var cancelEdit = $("#developerCancelEdit");
@@ -6401,7 +6511,10 @@
     function resetForm() {
       editId = null;
       form.reset();
+      font = "site";
+      selectFont(font);
       wordColors = {};
+      wordFormats = {};
       syncColorFields();
       start.value = dubaiField(Date.now());
       end.value = dubaiField(Date.now() + 3600000);
@@ -6453,11 +6566,13 @@
             form.elements.namedItem("direction").value = record.direction;
             var colors = record.presentation || {};
             colorMode.value = colors.mode || "default";
-            font.value = colors.font || "site";
+            font = colors.font || "site";
+            selectFont(font);
             fontSize.value = colors.size || 18;
             bold.checked = colors.bold === true;
             sentenceColor.value = colors.color || "#ffe38a";
             wordColors = Object.assign({}, colors.words);
+            wordFormats = Object.assign({}, colors.wordFormats);
             previousWords = message.value.match(/\S+/g) || [];
             syncColorFields();
             start.value = dubaiField(Date.parse(record.starts_at));
