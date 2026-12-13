@@ -65,6 +65,8 @@ try {
   await page.getByRole("heading",{name:"Developer Mode",exact:true}).waitFor();
   await page.locator("[name=title]").fill("Fixture title");
   await page.locator("[name=message]").fill("Fixture announcement");
+  assert.equal(await page.locator('[name=direction] option[value="ltr"]').textContent(),"English / right to left");
+  assert.equal(await page.locator('[name=direction] option[value="rtl"]').textContent(),"Arabic / left to right");
   await page.locator("[name=direction]").selectOption("rtl");
   await page.locator("[name=start]").fill("2026-12-14T01:00");
   await page.locator("[name=end]").fill("2026-12-15T02:00");
@@ -106,10 +108,10 @@ try {
     animation.currentTime = animation.effect.getTiming().duration / 2;
     return track.getBoundingClientRect().left - start;
   });
-  assert.ok(await direction() < 0);
+  assert.ok(await direction() > 0, "Arabic enters from the left and moves right");
   notice[0] = {...notice[0], direction:"ltr", id:2};
   await page.evaluate(()=>noticeUi.refresh());
-  assert.ok(await direction() > 0);
+  assert.ok(await direction() < 0, "English enters from the right and moves left");
   notice=[];
   await page.evaluate(()=>noticeUi.refresh());
   assert.equal(await page.locator(".sevt-notice-popup").count(),0);

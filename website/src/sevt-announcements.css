@@ -1,8 +1,8 @@
 .sevt-notice{position:relative;overflow:hidden;direction:ltr;padding:.7rem 0;background:var(--panel,var(--card));color:var(--text);border-bottom:1px solid var(--border);font-size:1.05rem;line-height:1.5}
 .sevt-notice[hidden]{display:none}
 .sevt-notice.removing{opacity:0;transition:opacity .35s ease}
-.sevt-notice-track{display:block;width:max-content;padding-inline:1rem;animation:sevt-notice-ltr var(--notice-speed,22s) linear infinite}
-.sevt-notice-track[dir=rtl]{animation-name:sevt-notice-rtl}
+.sevt-notice-track{display:block;width:max-content;padding-inline:1rem;animation:sevt-notice-rtl var(--notice-speed,22s) linear infinite}
+.sevt-notice-track[dir=rtl]{animation-name:sevt-notice-ltr}
 .sevt-notice:hover .sevt-notice-track,.sevt-notice:focus .sevt-notice-track{animation-play-state:paused}
 @keyframes sevt-notice-ltr{from{transform:translateX(-100%)}to{transform:translateX(var(--notice-width,100vw))}}
 @keyframes sevt-notice-rtl{from{transform:translateX(var(--notice-width,100vw))}to{transform:translateX(-100%)}}
