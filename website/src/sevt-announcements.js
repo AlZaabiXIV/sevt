@@ -14,6 +14,33 @@
 
   function revision(row) { return row.id + ":" + (row.updated_at || ""); }
 
+  function paint(target, message, direction, presentation) {
+    var style = presentation || {};
+    var hex = /^#[0-9a-f]{6}$/i;
+    target.dir = direction === "rtl" ? "rtl" : "ltr";
+    var fonts = { serif: 'Georgia, serif', mono: 'ui-monospace, monospace' };
+    target.style.fontFamily = fonts[style.font] || "";
+    target.style.fontWeight = style.bold === true ? "700" : "";
+    target.style.fontSize = Number.isInteger(style.size) && style.size >= 14 && style.size <= 48 ? style.size + "px" : "";
+    target.style.color = style.mode === "solid" && hex.test(style.color) ? style.color : "";
+    target.classList.toggle("sevt-notice-rainbow", style.mode === "rainbow");
+    target.replaceChildren();
+    if (style.mode !== "words") {
+      target.textContent = message;
+      return;
+    }
+    var index = 0;
+    message.split(/(\s+)/).forEach(function (token) {
+      if (!token || /^\s+$/.test(token)) { target.append(token); return; }
+      var color = style.words && style.words[index++];
+      if (!hex.test(color)) { target.append(token); return; }
+      var word = document.createElement("span");
+      word.style.color = color;
+      word.textContent = token;
+      target.append(word);
+    });
+  }
+
   function start(options) {
     var strip = options.strip;
     var track = strip.firstElementChild;
@@ -22,8 +49,54 @@
     var dismissTimer;
     var busy = false;
     var key = "sevt.announcement.lastRefresh." + options.audience;
-    var seenKey = "sevt.announcement.popup." + options.audience;
-    var seen = new Set(JSON.parse(sessionStorage.getItem(seenKey) || "[]"));
+    var identity = "";
+    var presentSince = 0;
+    var checkedClaims = new Set();
+    var claiming = false;
+    var overlay;
+    function presence() {
+      var uid = document.hidden ? "" : options.uid();
+      if (uid !== identity) {
+        identity = uid;
+        presentSince = uid ? Date.now() : 0;
+        checkedClaims.clear();
+        if (overlay) overlay.remove();
+      }
+    }
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      document.documentElement.style.setProperty("--sevt-notice-height", strip.getBoundingClientRect().height + "px");
+    }).observe(strip);
+
+    async function showNotice(notices) {
+      if (!identity || claiming || localStorage.getItem(popupKey) === "off" ||
+          document.querySelector(".sevt-notice-popup")) return;
+      var next = notices.find(function (row) {
+        return !checkedClaims.has(row.id) && Date.parse(row.activated_at || row.starts_at) > presentSince;
+      });
+      if (!next) return;
+      claiming = true;
+      var uid = identity;
+      var entry = presentSince;
+      try {
+        var claimed = await options.claim(next.id, new Date(entry).toISOString());
+        if (identity !== uid || presentSince !== entry) return;
+        checkedClaims.add(next.id);
+        if (!claimed || document.hidden || localStorage.getItem(popupKey) === "off" ||
+            !rows.some(function (row) { return revision(row) === revision(next) && Date.parse(row.ends_at) > Date.now(); })) return;
+
+        var popup = overlay = document.createElement("aside");
+        popup.dataset.noticeRevision = revision(next);
+        popup.className = "sevt-notice-popup";
+        popup.setAttribute("role", "status");
+        var body = document.createElement("p");
+        paint(body, next.message, next.direction, next.presentation);
+        popup.append(body);
+        document.body.appendChild(popup);
+        var duration = Math.min(4000, Date.parse(next.ends_at) - Date.now());
+        setTimeout(function () { popup.classList.add("removing"); }, Math.max(0, duration - 400));
+        setTimeout(function () { popup.remove(); }, Math.max(0, duration));
+      } catch (_) {} finally { claiming = false; }
+    }
     async function poll() {
       if (busy) return;
       busy = true;
@@ -40,6 +113,7 @@
       } catch (_) {} finally { busy = false; render(); }
     }
     function render() {
+      presence();
       var now = Date.now();
       var active = rows.filter(function (row) { return Date.parse(row.starts_at) <= now && Date.parse(row.ends_at) > now; });
       var refresh = active.filter(function (row) { return row.kind === "refresh"; }).at(-1);
@@ -52,7 +126,7 @@
       var notice = notices.length ? notices.at(Math.floor(now / 25000) % notices.length) : null;
       var popup = document.querySelector(".sevt-notice-popup");
       if (popup && !notices.some(function (row) { return revision(row) === popup.dataset.noticeRevision; })) popup.remove();
-      if (!notice || !options.showStrip()) {
+      if (!notice) {
         if (!strip.hidden && !strip.classList.contains("removing")) {
           strip.classList.add("removing");
           dismissTimer = setTimeout(function () { strip.hidden = true; }, 350);
@@ -64,40 +138,22 @@
         var newNotice = rendered !== revision(notice);
         if (newNotice) {
           rendered = revision(notice);
-          track.dir = notice.direction;
-          track.textContent = notice.message;
+          paint(track, notice.message, notice.direction, notice.presentation);
         }
         var distance = strip.clientWidth + track.scrollWidth;
         track.style.setProperty("--notice-width", strip.clientWidth + "px");
         track.style.setProperty("--notice-speed", Math.max(12, distance / 65) + "s");
         if (newNotice) track.getAnimations().forEach(function (animation) { animation.currentTime = 0; });
       }
-      if (localStorage.getItem(popupKey) !== "off" && !document.hidden &&
-          !document.querySelector(".sevt-notice-popup")) {
-        var next = notices.find(function (row) { return !seen.has(revision(row)); });
-        if (!next) return;
-        seen.add(revision(next));
-        sessionStorage.setItem(seenKey, JSON.stringify(Array.from(seen).slice(-50)));
-        popup = document.createElement("aside");
-        popup.dataset.noticeRevision = revision(next);
-        popup.className = "sevt-notice-popup";
-        popup.setAttribute("role", "status");
-        var body = document.createElement("p");
-        body.dir = next.direction;
-        body.textContent = next.message;
-        function dismiss() { popup.remove(); }
-        popup.append(body);
-        document.body.appendChild(popup);
-        setTimeout(dismiss, Math.max(0, Math.min(15000, Date.parse(next.ends_at) - now)));
-      }
+      showNotice(notices);
     }
     window.addEventListener("focus", poll);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+    document.addEventListener("visibilitychange", function () { presence(); if (!document.hidden) poll(); });
     setInterval(poll, 5000);
     setInterval(render, 1000);
     poll();
     return { refresh: poll, render: render };
   }
 
-  window.SevtAnnouncements = { start: start, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
+  window.SevtAnnouncements = { start: start, paint: paint, bindPopupSetting: bindPopupSetting, shortcutHidden: shortcutHidden, shortcutKey: shortcutKey };
 })();

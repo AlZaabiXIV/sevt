@@ -67,6 +67,7 @@ await page.route("**/*",async route=>{
     if (p==="/library/sections/1/all") data={Metadata:[movie(21,"English Fixture",1)],totalSize:1};
     if (p==="/library/sections/2/all") data={Metadata:[movie(22,"Anime Fixture",2)],totalSize:1};
     if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="2"?[show]:[episode1,episode2],totalSize:url.searchParams.get("type")==="2"?1:2};
+    if (p==="/library/metadata/21") data={Metadata:[movie(21,"English Fixture",1)]};
     if (p==="/library/metadata/22") data={Metadata:[movie(22,"Anime Fixture",2)]};
     if (p==="/library/metadata/10/theme/123") return route.fulfill({contentType:"audio/mpeg",body:"fixture audio"});
     if (p==="/library/metadata/10") data={Metadata:[show]};
@@ -103,6 +104,21 @@ try {
   await page.locator('.lib-item[data-key="2"]').click();
   assert.equal(await page.locator('[aria-current=page]').innerText(),"Anime Movies");
   assert.equal(await page.locator('[aria-current=page]').evaluate(el=>getComputedStyle(el).color),"rgb(245, 196, 81)");
+  for (const [key,title] of [["22","Anime Fixture"],["21","English Fixture"]]) {
+    if (key === "21") await page.locator('.lib-item[data-key="1"]').click();
+    await page.locator('#libBody .poster[data-key="'+key+'"]').click({button:"right"});
+    await page.locator('#ctxMenu [data-action="pladd"]').click({timeout:10000});
+    const picker = page.getByRole("dialog",{name:"Add to Playlist"});
+    assert.equal(await picker.getByLabel("New playlist name").inputValue(),title);
+    if (key === "21") {
+      assert.equal(await picker.getByRole("button",{name:/Anime Fixture/}).count(),1);
+      await picker.getByRole("button",{name:/Anime Fixture/}).click();
+    } else await picker.getByRole("button",{name:"Create",exact:true}).click();
+    await picker.waitFor({state:"detached"});
+  }
+  await page.locator('[data-nav="playlists"]').click();
+  await page.getByText("Anime Fixture",{exact:true}).click();
+  await page.locator("#content .poster").filter({hasText:"English Fixture"}).waitFor();
   await page.locator('#searchInput').fill(show.title);
   await page.locator('#searchInput').press("Enter");
   assert.equal(await page.locator('[aria-current=page]').count(),0);
@@ -180,7 +196,7 @@ try {
   await page.locator('.lib-item[data-key="1"] .library-hidden-label').waitFor({state:"detached"});
   assert.deepEqual(hidden,[]);
   assert.deepEqual(errors,[]);
-  console.log("PASS library and season navigation, home layout and visibility, timed silent previews, touch slide, and Home exclusion");
+  console.log("PASS library and season navigation, home layout and visibility, timed silent previews, touch slide, Home exclusion, and playlist creation and reuse");
 } finally {
   if (errors.length) console.error(errors);
   await browser.close();

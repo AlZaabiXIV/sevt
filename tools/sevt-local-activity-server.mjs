@@ -18,6 +18,8 @@ if (!authOrigin || !publicKey) throw new Error("The existing SEVT sign-in config
 
 const origins = new Set(["http://localhost:8765", "http://127.0.0.1:8765"]);
 const procedures = new Map([
+  ["sevt_announcements_claim", "select public.sevt_announcements_claim($1,$2,$3) as result"],
+  ["sevt_announcements_color_save", "select public.sevt_announcements_color_save($1,$2,$3,$4,$5,$6,$7,$8) as result"],
   ["sevt_announcements_list", "select public.sevt_announcements_list() as result"],
   ["sevt_announcements_save", "select public.sevt_announcements_save($1,$2,$3,$4,$5,$6,$7) as result"],
   ["sevt_announcements_remove", "select public.sevt_announcements_remove($1,$2) is null as result"],
@@ -63,6 +65,9 @@ if (!(await db.query("select to_regclass('public.sevt_profile_details') as insta
 }
 if (!(await db.query("select to_regprocedure('public.sevt_announcements_list()') as installed")).rows[0].installed) {
   await db.exec(await readFile(new URL("../supabase/migrations/0032_sevt_announcement_management.sql", import.meta.url), "utf8"));
+}
+if (!(await db.query("select to_regclass('public.sevt_announcement_views') as installed")).rows[0].installed) {
+  await db.exec(await readFile(new URL("../supabase/migrations/0033_sevt_announcement_presentation.sql", import.meta.url), "utf8"));
 }
 const tokenFile = join(dirname(dataDir), "developer-token.txt");
 try {
@@ -126,7 +131,7 @@ const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req.setEncoding("utf8")) {
       body += chunk;
-      if (body.length > 4096) return send(res, 413, { message: "Activity request too large." });
+      if (body.length > 8192) return send(res, 413, { message: "Activity request too large." });
     }
     const args = JSON.parse(body);
     if (name === "sevt_announcements_active") {
@@ -153,6 +158,11 @@ const server = createServer(async (req, res) => {
       })]);
       await tx.exec("set local role authenticated");
       let params = [];
+      if (name === "sevt_announcements_claim") params = [args.p_id,args.p_audience,args.p_present_since];
+      if (name === "sevt_announcements_color_save") params = [
+        args.p_id ?? null,args.p_title,args.p_audience,args.p_message,args.p_direction,args.p_start,args.p_end,
+        JSON.stringify(args.p_presentation ?? {})
+      ];
       if (name === "sevt_announcements_save") params = [
         args.p_id ?? null, args.p_title, args.p_audience, args.p_message, args.p_direction, args.p_start, args.p_end
       ];

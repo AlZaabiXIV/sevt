@@ -168,6 +168,28 @@ try {
   await assert.rejects(saveNotice(null,"ltr"), {code:"42501"});
   await as("authenticated",owner);
   console.log("PASS existing announcements migrate and named notices can be edited, stopped and deleted");
+  await db.exec("reset role");
+  await db.exec(await readFile(new URL("../supabase/migrations/0033_sevt_announcement_presentation.sql", import.meta.url), "utf8"));
+  await as("authenticated",owner);
+  const colorNotice = async style => (await sql(
+    "select public.sevt_announcements_color_save(null,'Color fixture','all','Two words','ltr',now()-interval '1 min',now()+interval '1 hour',$1) as id",
+    [JSON.stringify(style)]))[0].id;
+  await assert.rejects(colorNotice({mode:"solid",color:"url(fake)"}), {code:"22023"});
+  await assert.rejects(colorNotice({mode:"default",size:100}), {code:"22023"});
+  const colorId = await colorNotice({mode:"words",words:{"0":"#00ffaa"},font:"serif",size:36,bold:true});
+  assert.deepEqual((await notices("sevt"))[0].presentation,
+    {mode:"words",words:{"0":"#00ffaa"},font:"serif",size:36,bold:true});
+  const claimNotice = async (audience, presentSince) => (await sql(
+    "select public.sevt_announcements_claim($1,$2,now()+$3::interval) as claimed",[colorId,audience,presentSince]))[0].claimed;
+  await as("anon");
+  await assert.rejects(claimNotice("sevt","-1 minute"),{code:"42501"});
+  await as("authenticated",visitor);
+  assert.equal(await claimNotice("sevt","0 seconds"),false);
+  assert.equal(await claimNotice("sevt","-1 minute"),true);
+  assert.equal(await claimNotice("plexla","-1 minute"),false);
+  await as("authenticated",owner);
+  assert.equal(await claimNotice("plexla","-1 minute"),true);
+  console.log("PASS validated styling, guest and late-arrival exclusions, and account-wide deduplication");
   const profile = async () => (await sql("select public.sevt_profile_details_get() as details"))[0].details;
   const saveProfile = (name) => sql("select public.sevt_profile_details_save($1,'姓','Engineer','Books')",[name]);
   assert.equal(await profile(),null);

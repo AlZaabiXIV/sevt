@@ -1024,7 +1024,7 @@
       (!intent.service || intent.service === "plexla") && !(pendingMedia && siniPendingAnswer(pendingMedia, command));
     if (phone && (window.SevtPhoneVoice.movieRequest(command) || namedMovie || pimcLauncherIntent(command))) {
       var route = window.SevtPhoneVoice.forward("plexla", currentUser.id, ITDM.id, p, { id: requestId }, deadline,
-        function () { launchPlexla("apps/plexla.html?v=65"); });
+        function () { launchPlexla("apps/plexla.html?v=66"); });
       if (route === "expired") uvrsAck(cid, route, p.deviceId, "That movie request expired. Ask again when you're ready.");
       return;
     }
@@ -1405,7 +1405,13 @@
     if (announcements) return;
     announcements = window.SevtAnnouncements.start({
       strip: $("#sevtNotice"), audience: "sevt", url: SUPABASE_URL, publicKey: SUPABASE_ANON,
-      showStrip: function () { return state.view === "home"; },
+      uid: function () { return currentUser ? currentUser.id : ""; },
+      claim: function (id, presentSince) {
+        if (!activityUsage) return Promise.resolve(false);
+        return window.SevtActivity.request("sevt_announcements_claim", {
+          p_id: id, p_audience: "sevt", p_present_since: presentSince
+        }, activityUsage.getToken);
+      },
       canReload: function () { return state.view !== "navigate" && !$("#developerDialog").open; }
     });
   }
@@ -1456,7 +1462,7 @@
   if (navPlexlaBtn) navPlexlaBtn.addEventListener("click", function () {
     $$(".tab").forEach(function (t) { t.classList.remove("active"); });
     navPlexlaBtn.classList.add("active");
-    try { launchPlexla("apps/plexla.html?v=65"); } catch (e) { window.location.href = "apps/plexla.html?v=65"; }
+    try { launchPlexla("apps/plexla.html?v=66"); } catch (e) { window.location.href = "apps/plexla.html?v=66"; }
   });
   var fsBtn = $("#fsBtn");
   if (fsBtn) fsBtn.addEventListener("mousedown", function () { confirmLeave("You are about to leave SEVT and open YouTube in full screen. Continue?", goFullScreenYoutube); });
@@ -2545,13 +2551,13 @@
   }
   function launchPlexla(url) {
     markPlexlaLaunch();
-    location.href = url || "apps/plexla.html?v=65";
+    location.href = url || "apps/plexla.html?v=66";
   }
   // Central application registry for manual and AI navigation. AI commands may
   // bypass the manual Leave SEVT confirmation only for these approved destinations.
   var APP_REGISTRY = {
     youtube: { name: "YouTube", kind: "external", url: "https://www.youtube.com", aliases: ["youtube", "you tube", "yt"] },
-    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=65", aliases: ["plexla", "plexer", "plex la", "media"] },
+    plexla: { name: "PLEXLA", kind: "plexla", url: "apps/plexla.html?v=66", aliases: ["plexla", "plexer", "plex la", "media"] },
     dashboard: { name: "Dashboard", kind: "page", url: "apps/dashboard.html", aliases: ["dashboard"] },
     weather: { name: "Weather", kind: "page", url: "apps/weather.html", aliases: ["weather", "forecast"] },
     gps: { name: "GPS", kind: "tab", tab: "navigate", aliases: ["gps", "navigation", "navigate", "maps"] },
@@ -3064,7 +3070,7 @@
       deadline ? "playback-handoff" : "ok");
     setTimeout(function () {
       if (deadline && (document.hidden || Date.now() >= deadline)) return;
-      window.location.href = "apps/plexla.html?v=65&sini=1";
+      window.location.href = "apps/plexla.html?v=66&sini=1";
     }, 260);
     return true;
   }
@@ -3695,7 +3701,7 @@
     if (!phone && sb && currentUser && (pimcLauncherIntent(t) || window.SevtPhoneVoice.movieRequest(t))) {
       sessionStorage.setItem(SINI_CMD_KEY, JSON.stringify({ uid: currentUser.id, at: Date.now(), action: "pimc", text: t }));
       siniSay("Opening PLEXLA for that request.", botEl, cb, true, "playback-handoff");
-      launchPlexla("apps/plexla.html?v=65");
+      launchPlexla("apps/plexla.html?v=66");
       return true;
     }
     var navPend = siniNavPendingGet();
@@ -3757,7 +3763,7 @@
   function renderMedia() {
     var c = $("#view-media");
     var custom = load("sevt.media", []);
-    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=65", icon: "assets/branding/plexla/plexla-app-tile.png" }]
+    var items = [{ name: "PLEXLA", internal: "apps/plexla.html?v=66", icon: "assets/branding/plexla/plexla-app-tile.png" }]
       .concat(MEDIA_SERVICES)
       .concat(custom.map(function (m) { return { name: m.name, url: m.url, domain: domainOf(m.url) }; }));
     c.innerHTML = '<div class="head"><h1>Media</h1><span class="sub">Your streaming services</span></div><div class="media-grid" id="mediaGrid"></div>';
@@ -6313,6 +6319,11 @@
       '<input class="input" id="developerAnnouncementTitle" name="title" maxlength="100" required>' +
       '<label for="developerAnnouncementBody">Announcement</label>' +
       '<textarea class="input" id="developerAnnouncementBody" name="message" maxlength="500" required></textarea>' +
+      '<label>Font <select class="input" name="font"><option value="site">Site font</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></label>' +
+      '<div class="sevt-font-controls"><label>Size <input class="input" type="number" name="fontSize" min="14" max="48" step="1" value="18" required> px</label><label><input type="checkbox" name="bold"> Bold</label></div>' +
+      '<label>Color style <select class="input" name="colorMode"><option value="default">Default</option><option value="solid">One color</option><option value="words">Individual words</option><option value="rainbow">Rainbow</option></select></label>' +
+      '<label id="developerSentenceColor" hidden>Announcement color <input type="color" name="sentenceColor" value="#ffe38a"></label>' +
+      '<div id="developerWordColors" hidden></div><div id="developerColorPreview" aria-label="Color preview"></div>' +
       '<label>Audience <select class="input" name="audience"><option value="all">SEVT and Plexla</option><option value="sevt">SEVT</option><option value="plexla">Plexla</option></select></label>' +
       '<label>Ticker movement <select class="input" name="direction"><option value="ltr">English / right to left</option><option value="rtl">Arabic / left to right</option></select></label>' +
       '<label>Starts (Dubai time) <input class="input" type="datetime-local" name="start" required></label>' +
@@ -6331,6 +6342,57 @@
     var start = form.elements.namedItem("start");
     var end = form.elements.namedItem("end");
     function dubaiField(ms) { return new Date(ms + 4 * 3600000).toISOString().slice(0, 16); }
+    var message = form.elements.namedItem("message");
+    var direction = form.elements.namedItem("direction");
+    var colorMode = form.elements.namedItem("colorMode");
+    var sentenceColor = form.elements.namedItem("sentenceColor");
+    var font = form.elements.namedItem("font");
+    var fontSize = form.elements.namedItem("fontSize");
+    var bold = form.elements.namedItem("bold");
+    var wordHost = $("#developerWordColors");
+    var wordColors = {};
+    var previousWords = [];
+    function presentation() {
+      var style = { mode: colorMode.value, font: font.value, size: fontSize.valueAsNumber, bold: bold.checked };
+      if (style.mode === "solid") style.color = sentenceColor.value;
+      if (style.mode === "words") style.words = Object.assign({}, wordColors);
+      return style;
+    }
+    function previewColors() {
+      window.SevtAnnouncements.paint($("#developerColorPreview"), message.value, direction.value, presentation());
+    }
+    function syncColorFields() {
+      var words = message.value.match(/\S+/g) || [];
+      Object.keys(wordColors).forEach(function (index) {
+        if (words[index] !== previousWords[index]) delete wordColors[index];
+      });
+      previousWords = words;
+      $("#developerSentenceColor").hidden = colorMode.value !== "solid";
+      wordHost.hidden = colorMode.value !== "words";
+      wordHost.replaceChildren();
+      if (!wordHost.hidden) words.forEach(function (word, index) {
+        var label = document.createElement("label");
+        label.textContent = word;
+        var input = document.createElement("input");
+        input.type = "color";
+        input.value = wordColors[index] || "#ffffff";
+        input.setAttribute("aria-label", "Color for word " + (index + 1) + " " + word);
+        input.addEventListener("input", function () {
+          wordColors[index] = input.value;
+          previewColors();
+        });
+        label.appendChild(input);
+        wordHost.appendChild(label);
+      });
+      previewColors();
+    }
+    message.addEventListener("input", syncColorFields);
+    colorMode.addEventListener("change", syncColorFields);
+    sentenceColor.addEventListener("input", previewColors);
+    direction.addEventListener("change", previewColors);
+    font.addEventListener("change", previewColors);
+    fontSize.addEventListener("input", previewColors);
+    bold.addEventListener("change", previewColors);
     var editId = null;
     var submit = form.querySelector("[type=submit]");
     var cancelEdit = $("#developerCancelEdit");
@@ -6339,6 +6401,8 @@
     function resetForm() {
       editId = null;
       form.reset();
+      wordColors = {};
+      syncColorFields();
       start.value = dubaiField(Date.now());
       end.value = dubaiField(Date.now() + 3600000);
       submit.textContent = "Publish announcement";
@@ -6387,6 +6451,15 @@
             form.elements.namedItem("message").value = record.message;
             form.elements.namedItem("audience").value = record.audience;
             form.elements.namedItem("direction").value = record.direction;
+            var colors = record.presentation || {};
+            colorMode.value = colors.mode || "default";
+            font.value = colors.font || "site";
+            fontSize.value = colors.size || 18;
+            bold.checked = colors.bold === true;
+            sentenceColor.value = colors.color || "#ffe38a";
+            wordColors = Object.assign({}, colors.words);
+            previousWords = message.value.match(/\S+/g) || [];
+            syncColorFields();
             start.value = dubaiField(Date.parse(record.starts_at));
             end.value = dubaiField(Date.parse(record.ends_at));
             submit.textContent = "Save changes";
@@ -6453,7 +6526,8 @@
         } else {
           args.p_id = editId;
           args.p_title = form.elements.namedItem("title").value;
-          await developerRequest("sevt_announcements_save", args);
+          args.p_presentation = presentation();
+          await developerRequest("sevt_announcements_color_save", args);
           status.textContent = editing ? "Announcement updated." : "Announcement scheduled.";
           resetForm();
           await refreshList();

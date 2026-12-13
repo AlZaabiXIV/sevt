@@ -754,6 +754,10 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .pl-art .ph{background:#14181e;display:block}
 .pl-name{font-weight:700;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-count{color:var(--muted);font-size:.76rem}
+.playlist-picker::backdrop{background:#0009}
+.playlist-picker form{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
+.playlist-picker form label{display:grid;gap:.3rem;flex:1;min-width:12rem}
+.playlist-picker .pl-picker-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 .pl-choose{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;margin-bottom:12px}
 .pl-choose-row{display:flex;justify-content:space-between;gap:10px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;cursor:pointer;text-align:left}
 .pl-choose-row:hover{border-color:var(--accent)}
@@ -803,7 +807,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 .poster-avail.partial{background:#e0a020;color:#111}
 #activityDashboardLink[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="../src/sevt-announcements.css?v=3">
+<link rel="stylesheet" href="../src/sevt-announcements.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -1102,9 +1106,9 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=5"></script>
+<script src="../src/sevt-version.js?v=6"></script>
 <script src="../src/sevt-activity.js?v=4"></script>
-<script src="../src/sevt-announcements.js?v=2"></script>
+<script src="../src/sevt-announcements.js?v=3"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
 <script src="hls.min.js"></script>
 <script>
@@ -2026,7 +2030,7 @@ function clearArtCache() {
   function playlistById(id) { return playlists().filter(function (p) { return p.id === id; })[0] || null; }
   function playlistCreate(name) {
     var id = "pl-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    playlists().push({ id: id, name: String(name || "New playlist").slice(0, 60), items: [] });
+    playlists().push({ id: id, name: String(name || "New playlist").slice(0, 60), items: [], usedAt: Date.now() });
     savePrefs();
     return id;
   }
@@ -2038,7 +2042,7 @@ function clearArtCache() {
       if (pl.items.some(function (x) { return String(x.ratingKey) === String(it.ratingKey); })) return;
       pl.items.push(playlistSnap(it)); added++;
     });
-    if (added) savePrefs();
+    if (added) { pl.usedAt = Date.now(); savePrefs(); }
     return added;
   }
   function playlistRemove(plId, key) {
@@ -5278,8 +5282,13 @@ function clearArtCache() {
     { id: "watchlist", group: 3, types: ["movie", "show"], icon: "+", label: function (it) { return inWatchlist(it) ? "Remove from Watchlist" : "Add to Watchlist"; }, run: function (it) { return toggleWatchlist(it); } },
     { id: "queue", group: 1, types: ["movie", "episode", "track"], icon: "≡", label: "Add to Queue", run: function (it) { queueItem(it, false); return Promise.resolve({ status: "ok" }); } },
     { id: "playnext", group: 1, types: ["movie", "episode", "track"], icon: "↪", label: "Play Next", run: function (it) { queueItem(it, true); return Promise.resolve({ status: "ok" }); } },
-    { id: "pladd", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "☰", label: "Add to Playlist", run: function (it) { return new Promise(function (res) { choosePlaylist(function (id) { playlistAdd(id, [it]); res({ status: "ok" }); }); }); } },
-    { id: "plnew", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "+", label: "Create Playlist from This", run: function (it) { var nm = prompt("Playlist name", it.title || "New playlist"); if (!nm) return Promise.resolve({ status: "cancelled" }); var id = playlistCreate(nm); playlistAdd(id, [it]); return Promise.resolve({ status: "ok" }); } },
+    { id: "pladd", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "☰", label: "Add to Playlist", noRefresh: true, run: function (it) {
+      return choosePlaylist(it.title || it.grandparentTitle).then(function (id) {
+        if (!id) return { status: "cancelled" };
+        playlistAdd(id, [it]);
+        return { status: "ok" };
+      });
+    } },
     { id: "plremove", group: 3, types: ["movie", "episode", "show", "season", "track"], icon: "−", avail: function () { return state.view === "playlist"; }, label: "Remove from Playlist", run: function (it) { playlistRemove(state.param, it.ratingKey); return Promise.resolve({ status: "ok" }); } },
     { id: "morelike", group: 4, types: ["movie", "show"], icon: "~", silent: true, label: "More Like This", avail: function () { return discoveryOn() && discoveryCfg().moreLike; }, run: function (it) { openMoreLikeThis(it); } },
     { id: "edit", group: 5, types: ["movie", "show"], icon: "\u270e", silent: true, label: "Edit metadata\u2026", run: function (it) { openEditModal(it); } }
@@ -5307,6 +5316,17 @@ function clearArtCache() {
       b.innerHTML = '<span class="ico">' + esc(a.icon) + '</span><span>' + esc(ctxLabel(it, a)) + '</span>';
       b.addEventListener("click", function () { runContextAction(a, it, b); });
       m.appendChild(b);
+      if (a.id === "pladd") recentPlaylists().slice(0, 3).forEach(function (playlist) {
+        var quick = document.createElement("button");
+        quick.type = "button";
+        quick.textContent = "Add to " + playlist.name;
+        quick.addEventListener("click", function () {
+          playlistAdd(playlist.id, [it]);
+          hideContextMenu();
+          showToast("Added to " + playlist.name, "ok");
+        });
+        m.appendChild(quick);
+      });
     });
     if (!actions.length) m.innerHTML += '<div class="state" style="padding:14px">No actions available.</div>';
     m.onkeydown = function (e) {
@@ -5507,17 +5527,9 @@ function clearArtCache() {
       return;
     }
     if (action === "playlist" || action === "newpl") {
-      if (action === "newpl") {
-        var nm = prompt("Playlist name", "New playlist");
-        if (!nm) return;
-        var id = playlistCreate(nm);
+      choosePlaylist(items.length === 1 ? items[0].title : "").then(function (id) {
+        if (!id) return;
         var n = playlistAdd(id, items);
-        showToast(n + " added to \u201c" + nm + "\u201d", "ok");
-        selClear();
-        return;
-      }
-      choosePlaylist(function (plId) {
-        var n = playlistAdd(plId, items);
         showToast(n + " added to the playlist", "ok");
         selClear();
       });
@@ -5534,26 +5546,42 @@ function clearArtCache() {
       selClear();
     }
   }
-  function choosePlaylist(cb) {
-    var pls = playlists();
-    var w = document.createElement("div");
-    w.className = "modal";
-    w.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true"><h3>Add to playlist</h3>' +
-      '<div class="pl-choose">' + (pls.length ? pls.map(function (p) {
-        return '<button class="pl-choose-row" data-pl-id="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><span class="c">' + p.items.length + '</span></button>';
-      }).join("") : '<div class="state">No playlists yet.</div>') + '</div>' +
-      '<div class="modal-actions"><button class="btn" data-act="new">New playlist\u2026</button><button class="btn" data-act="cancel">Cancel</button></div></div>';
-    document.body.appendChild(w);
-    function close() { if (w.parentNode) w.parentNode.removeChild(w); }
-    w.addEventListener("click", function (e) { if (e.target === w) close(); });
-    w.querySelector('[data-act="cancel"]').addEventListener("click", close);
-    w.querySelector('[data-act="new"]').addEventListener("click", function () {
-      var nm = prompt("Playlist name", "New playlist");
-      if (!nm) return;
-      var id = playlistCreate(nm); close(); cb(id);
-    });
-    Array.prototype.forEach.call(w.querySelectorAll("[data-pl-id]"), function (b) {
-      b.addEventListener("click", function () { close(); cb(b.getAttribute("data-pl-id")); });
+  function recentPlaylists() {
+    return playlists().slice().reverse().sort(function (a, b) { return (b.usedAt || 0) - (a.usedAt || 0); });
+  }
+  function choosePlaylist(title) {
+    return new Promise(function (resolve) {
+      var dialog = document.createElement("dialog");
+      dialog.className = "modal-card playlist-picker";
+      dialog.setAttribute("aria-labelledby", "playlistPickerTitle");
+      dialog.innerHTML = '<div class="pl-picker-head"><h3 id="playlistPickerTitle">Add to Playlist</h3>' +
+        '<button type="button" class="btn" data-close-picker aria-label="Close">×</button></div>' +
+        '<form><label>New playlist name<input class="input" name="playlistName" maxlength="60" required></label>' +
+        '<button class="btn primary" type="submit">Create</button></form><hr>' +
+        '<div class="pl-choose" aria-label="Existing playlists">' + (recentPlaylists().map(function (p) {
+          return '<button type="button" class="pl-choose-row" data-pl-id="' + esc(p.id) + '"><span>' +
+            esc(p.name) + '</span><span class="c">' + p.items.length + '</span></button>';
+        }).join("") || '<div class="state">No playlists yet.</div>') + '</div>';
+      var form = dialog.querySelector("form");
+      var name = form.elements.namedItem("playlistName");
+      name.value = String(title || "").slice(0, 60);
+      var chosen = "";
+      dialog.addEventListener("close", function () { dialog.remove(); resolve(chosen); }, { once: true });
+      dialog.querySelector("[data-close-picker]").addEventListener("click", function () { dialog.close(); });
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var value = name.value.trim();
+        if (!value) { name.focus(); return; }
+        chosen = playlistCreate(value);
+        dialog.close();
+      });
+      dialog.querySelectorAll("[data-pl-id]").forEach(function (button) {
+        button.addEventListener("click", function () { chosen = button.dataset.plId; dialog.close(); });
+      });
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      name.focus();
+      name.select();
     });
   }
   function playResolved(it, opts) {
@@ -8260,7 +8288,12 @@ function clearArtCache() {
       window.SevtAnnouncements.bindPopupSetting($("#plexlaPopupPreference"));
       window.SevtAnnouncements.start({
       strip: $("#plexlaNotice"), audience: "plexla", url: SUPABASE_URL, publicKey: SUPABASE_ANON,
-      showStrip: function () { return state.view === "home"; },
+      uid: SINI_UID,
+      claim: function (id, presentSince) {
+        return activityRequest("sevt_announcements_claim", {
+          p_id: id, p_audience: "plexla", p_present_since: presentSince
+        });
+      },
       canReload: function () { return $("#player").hidden; }
       });
     }

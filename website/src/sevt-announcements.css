@@ -17,3 +17,19 @@
 #sevtDeveloperPanel textarea{resize:vertical;min-height:90px}
 #sevtDeveloperPanel [type=datetime-local]{color-scheme:dark}
 @media(prefers-reduced-motion:reduce){.sevt-notice-track{animation:none;width:auto;white-space:normal}.sevt-notice.removing{transition:none}}
+.sevt-notice-popup{transition:opacity .4s ease}
+.sevt-notice-popup.removing{opacity:0}
+.sevt-notice-rainbow{color:transparent;background-image:linear-gradient(110deg,#ff8383,#ffe86f,#7bffcc,#8ccaff,#fbb0ff,#ff8383);background-size:200% auto;background-clip:text}
+.sevt-notice-rainbow:not(.sevt-notice-track){animation:sevt-notice-colors 4s linear infinite;text-shadow:none}
+.sevt-notice-track.sevt-notice-rainbow{animation:sevt-notice-rtl var(--notice-speed,22s) linear infinite,sevt-notice-colors 4s linear infinite}
+.sevt-notice-track.sevt-notice-rainbow[dir=rtl]{animation-name:sevt-notice-ltr,sevt-notice-colors}
+@keyframes sevt-notice-colors{to{background-position:200% center}}
+body.ine-immersive:has(#sevtNotice:not([hidden])) .stage{height:calc(100dvh - var(--sevt-notice-height,0px))}
+body:has(#plexlaNotice:not([hidden])):has(#detailOverlay:not([hidden]),#player:not([hidden]),#settingsModal:not([hidden])) #plexlaNotice{position:fixed;inset:0 0 auto;z-index:125}
+body:has(#plexlaNotice:not([hidden])) :is(#detailOverlay,#player,#settingsModal){top:var(--sevt-notice-height,0px)}
+#developerWordColors{display:flex;gap:.5rem;flex-wrap:wrap}
+#developerWordColors label{display:flex;gap:.3rem;align-items:center}
+#developerColorPreview{padding:.6rem;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.sevt-notice-rainbow,.sevt-notice-track.sevt-notice-rainbow{animation:none}.sevt-notice-popup{transition:none}}
+.sevt-font-controls{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.sevt-font-controls input[type=number]{width:5rem}

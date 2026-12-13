@@ -39,10 +39,10 @@ try {
       async request(name,args){
         if(name==="sevt_activity_access_status") return unlocked ? SevTAccess : null;
         if(name==="sevt_announcements_list") return managed;
-        if(name==="sevt_announcements_save") {
+        if(name==="sevt_announcements_color_save") {
           published=args;
           managed=[{id:1,title:args.p_title,message:args.p_message,audience:args.p_audience,direction:args.p_direction,
-            starts_at:args.p_start,ends_at:args.p_end}];
+            starts_at:args.p_start,ends_at:args.p_end,presentation:args.p_presentation}];
         }
         if(name==="sevt_announcements_remove") {
           if(args.p_delete) managed=[];
@@ -55,7 +55,10 @@ try {
     renderAboutSettings($("#settings"));
     wireDeveloperDialog();
     siniDockBuild();
-    var noticeUi=window.SevtAnnouncements.start({strip:$("#strip"),audience:"sevt",url:location.origin,publicKey:"mock",showStrip:()=>true,canReload:()=>false});
+    var noticeUid="", claimed=new Set();
+    function claim(id) { if (claimed.has(id)) return false; claimed.add(id); return true; }
+    var noticeOptions={strip:$("#strip"),audience:"sevt",url:location.origin,publicKey:"mock",uid:()=>noticeUid,claim,canReload:()=>false};
+    var noticeUi=window.SevtAnnouncements.start(noticeOptions);
   `});
   for (let i=0;i<7;i++) await page.locator("#sevtAboutVersion").click();
   assert.equal(await page.locator("#developerDialog").isVisible(),false);
@@ -68,11 +71,19 @@ try {
   assert.equal(await page.locator('[name=direction] option[value="ltr"]').textContent(),"English / right to left");
   assert.equal(await page.locator('[name=direction] option[value="rtl"]').textContent(),"Arabic / left to right");
   await page.locator("[name=direction]").selectOption("rtl");
+  await page.locator("[name=font]").selectOption("serif");
+  await page.locator("[name=fontSize]").fill("34");
+  await page.locator("[name=bold]").check();
+  await page.locator("[name=colorMode]").selectOption("words");
+  await page.locator("#developerWordColors input").first().evaluate(input=>{
+    input.value="#00ffaa"; input.dispatchEvent(new Event("input",{bubbles:true}));
+  });
   await page.locator("[name=start]").fill("2026-12-14T01:00");
   await page.locator("[name=end]").fill("2026-12-15T02:00");
   assert.equal(await page.locator("#developerDuration").textContent(),"1d 1h 0m");
   await page.getByRole("button",{name:"Publish announcement"}).click();
   assert.equal(await page.evaluate(()=>published.p_start),"2026-12-13T21:00:00.000Z");
+  assert.deepEqual(await page.evaluate(()=>published.p_presentation),{mode:"words",font:"serif",size:34,bold:true,words:{"0":"#00ffaa"}});
   await page.getByRole("button",{name:"Edit",exact:true}).click();
   assert.equal(await page.locator("[name=title]").inputValue(),"Fixture title");
   await page.locator("[name=title]").fill("Renamed notice");
@@ -92,14 +103,30 @@ try {
   notice = [{id:1,kind:"notice",message:"<b>Fixture notice</b>",direction:"rtl",
     starts_at:new Date(Date.now()-10000).toISOString(),ends_at:new Date(Date.now()+60000).toISOString()}];
   await page.evaluate(()=>noticeUi.refresh());
-  assert.equal(await page.locator("#strip span").textContent(),"<b>Fixture notice</b>");
+  assert.equal(await page.locator("#strip .sevt-notice-track").textContent(),"<b>Fixture notice</b>");
   assert.equal(await page.locator("#strip span").getAttribute("dir"),"rtl");
-  assert.equal(await page.locator(".sevt-notice-popup").count(),1);
+  assert.equal(await page.locator(".sevt-notice-popup").count(),0, "Guests see the ticker only");
+  await page.evaluate(()=>{noticeUid="signed-in"; noticeUi.render();});
+  await page.evaluate(()=>noticeUi.refresh());
+  assert.equal(await page.locator(".sevt-notice-popup").count(),0, "Existing notices do not pop up on arrival");
+  await page.clock.fastForward(1000);
+  const now = await page.evaluate(()=>Date.now());
+  notice[0]={...notice[0],id:4,activated_at:new Date(now).toISOString(),ends_at:new Date(now+60000).toISOString(),
+    presentation:{mode:"solid",color:"#ffe000",font:"mono",size:36,bold:true}};
+  await page.evaluate(()=>noticeUi.refresh());
+  await page.locator(".sevt-notice-popup").waitFor();
+  assert.equal(await page.locator("#strip .sevt-notice-track").evaluate(el=>getComputedStyle(el).fontSize),"36px");
   const viewport = page.viewportSize();
   const box = await page.locator(".sevt-notice-popup").boundingBox();
   assert.ok(Math.abs(box.x + box.width/2 - viewport.width/2) < 2);
   assert.ok(Math.abs(box.y + box.height/2 - viewport.height/2) < 2);
-  await page.evaluate(()=>document.querySelector(".sevt-notice-popup").remove());
+  await page.clock.fastForward(3700);
+  assert.equal(await page.locator(".sevt-notice-popup.removing").count(),1);
+  await page.clock.fastForward(400);
+  assert.equal(await page.locator(".sevt-notice-popup").count(),0);
+  await page.evaluate(()=>window.SevtAnnouncements.start({...noticeOptions,audience:"plexla"}));
+  await page.evaluate(()=>noticeUi.refresh());
+  assert.equal(await page.locator(".sevt-notice-popup").count(),0);
   const direction = () => page.locator("#strip span").evaluate(track => {
     const animation = track.getAnimations()[0];
     animation.pause();
