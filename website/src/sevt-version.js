@@ -1,7 +1,6 @@
 window.SEVT_RELEASE = Object.freeze({
-  version: "1.5.1",
+  version: "1.5.2",
   notes: [
-    "Rainbow announcements keep their lettering and emoji visible on older browsers.",
-    "PLEXLA distinguishes restricted account access from temporary server outages."
+    "PLEXLA requests a compatible stream when a video cannot decode or plays with audio only."
   ]
 });

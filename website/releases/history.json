@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.5.1",
+    "date": "2026-12-13",
+    "changes": [
+      "Rainbow announcements keep their lettering and emoji visible on older browsers.",
+      "PLEXLA distinguishes restricted account access from temporary server outages."
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-12-13",
     "changes": [

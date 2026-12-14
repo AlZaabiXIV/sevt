@@ -933,7 +933,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
     <button class="pl-seek" id="plFf" aria-label="Fast forward" title="Fast-forward — tap for 5 s, hold for continuous">»</button>
   </div>
   <div class="umss-fb" id="plFb" hidden></div>
-  <video id="video" controls autoplay playsinline></video>
+  <video id="video" style="color-scheme:dark" controls playsinline></video>
   <div class="pip-restore" id="pipRestore" hidden>
     <span id="pipRestoreTitle">Playing in Picture-in-Picture</span>
     <button type="button" id="pipReturn">Return to player</button>
@@ -1106,7 +1106,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=8"></script>
+<script src="../src/sevt-version.js?v=9"></script>
 <script src="../src/sevt-activity.js?v=5"></script>
 <script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
@@ -3395,12 +3395,13 @@ function clearArtCache() {
     var ac = (media.audioCodec || "").toLowerCase();
     return c === "mp4" && vc === "h264" && (ac === "aac" || ac === "mp3");
   }
-  function buildTranscodeQuery(it, sessionId, mediaIndex) {
+  function buildTranscodeQuery(it, sessionId, mediaIndex, forceVideoTranscode) {
     var prof = "append-transcode-target-codec%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%29%2Bappend-transcode-target-audio-codec%28type%3DaudioProfile%26context%3Dstreaming%26protocol%3Dhls%29";
     var itemPath = it.ratingKey ? "/library/metadata/" + encodeURIComponent(it.ratingKey) : it.key;
     var session = encodeURIComponent(sessionId);
     return "?hasMDE=1&path=" + encodeURIComponent(itemPath) +
-      "&mediaIndex=" + (mediaIndex || 0) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&directStreamAudio=1" +
+      "&mediaIndex=" + (mediaIndex || 0) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0" +
+      (forceVideoTranscode ? "&directStream=0&directStreamAudio=0&videoResolution=1920x1080&maxVideoBitrate=8000" : "&directStream=1&directStreamAudio=1") +
       "&subtitleSize=100&audioBoost=100&location=lan" +
       "&session=" + session +
       "&X-Plex-Session-Identifier=" + uuid() +
@@ -3591,7 +3592,7 @@ function clearArtCache() {
     // edition after refusing the fresh session.
     var retained = attempt === 2 && playback.retryRetainedSession;
     var sessionId = playback.sessionId = retained ? playback.replaySessionId : uuid();
-    var query = buildTranscodeQuery(it, sessionId, playback.mediaIndex);
+    var query = buildTranscodeQuery(it, sessionId, playback.mediaIndex, playback.forceVideoTranscode);
     // Plex associates the decision and the manifest with the same session
     // and client parameters. Complete the decision before requesting HLS.
     var decision = playback.preparation = Promise.resolve().then(function () {
@@ -3608,7 +3609,7 @@ function clearArtCache() {
     if (decisionResult.status !== "ok" && decisionResult.status !== "empty" && decisionResult.status !== "invalid") {
       console.warn("[PLEXLA] Transcode preparation returned " + decisionResult.status);
     }
-    var offsetNow = attempt === 1 ? playback.offset : 0;
+    var offsetNow = playback.forceVideoTranscode || attempt === 1 ? playback.offset : 0;
     var hls = new H({
       startPosition: offsetNow,
       capLevelToPlayerSize: true,
@@ -3640,20 +3641,25 @@ function clearArtCache() {
       });
     });
     hls.on(H.Events.ERROR, function (evt, data) {
-      if (!data.fatal || stale()) return;
+      if (data.fatal) failAttempt(data);
+    });
+    function failAttempt(data) {
+      if (stale()) return;
       var code = Number((data.response && data.response.code) || (data.networkDetails && data.networkDetails.status));
       if (code >= 400 && code <= 599) {
         console.warn("[PLEXLA] Stream request returned HTTP " + code + " (" + data.details + ")");
       }
-      if (data.type === H.ErrorTypes.MEDIA_ERROR && current.mediaRecovered !== attempt) {
-        current.mediaRecovered = attempt;
-        try { hls.recoverMediaError(); return; } catch (e) {}
+      var decodeFailure = data.type === H.ErrorTypes.MEDIA_ERROR;
+      var tryCompatibleStream = decodeFailure && !playback.forceVideoTranscode;
+      if (tryCompatibleStream) {
+        playback.forceVideoTranscode = true;
+        if (v.videoWidth > 0 && Number.isFinite(v.currentTime) && v.currentTime > 0) playback.offset = v.currentTime;
       }
-      // Retry twice at most before showing the playback error and Retry.
+      // Keep the existing network retries; decode failures get one differently encoded stream.
       playback.retryRetainedSession = attempt === 1 && data.type === H.ErrorTypes.NETWORK_ERROR &&
         (code === 400 || code === 409 || code === 503) && !!playback.replaySessionId;
       teardownPlaybackAttempt(playback);
-      if (attempt < 3) {
+      if (tryCompatibleStream || (!decodeFailure && attempt < 3)) {
         playback.retryTimer = setTimeout(function () {
           playback.retryTimer = null;
           startPlaybackAfterRelease(playback);
@@ -3667,7 +3673,31 @@ function clearArtCache() {
           : "Playback failed before it could start.";
       showPlayerError(reason + " Retry starts a new playback session.");
       if (playback.phone) playback.phone.finish("execution-error", reason);
-    });
+    }
+    var audioOnlyStart = null;
+    function checkVideoTrack() {
+      if (stale() || v.seeking || v.paused || !playback.started) {
+        audioOnlyStart = null;
+        return;
+      }
+      if (v.videoWidth > 0) {
+        audioOnlyStart = null;
+        return;
+      }
+      if (audioOnlyStart === null || v.currentTime < audioOnlyStart) audioOnlyStart = v.currentTime;
+      if (v.currentTime - audioOnlyStart >= 2) failAttempt({ type: H.ErrorTypes.MEDIA_ERROR, details: "no video track" });
+    }
+    function onNativeDecodeError() {
+      if (v.error && (v.error.code === 3 || v.error.code === 4)) {
+        failAttempt({ type: H.ErrorTypes.MEDIA_ERROR, details: "video decode error" });
+      }
+    }
+    v.addEventListener("timeupdate", checkVideoTrack);
+    v.addEventListener("error", onNativeDecodeError);
+    playback.removeAttemptListeners = function () {
+      v.removeEventListener("timeupdate", checkVideoTrack);
+      v.removeEventListener("error", onNativeDecodeError);
+    };
     hls.loadSource(BRIDGE + "/plex/video/:/transcode/universal/start.m3u8" + query);
     if (!stale()) hls.attachMedia(v);
   }
@@ -3677,7 +3707,6 @@ function clearArtCache() {
     var playback = current;
     teardownPlaybackAttempt(playback);
     playback.attempts = 0;
-    playback.mediaRecovered = null;
     playback.retryRetainedSession = false;
     startPlaybackAfterRelease(playback);
   }
@@ -3717,6 +3746,8 @@ function clearArtCache() {
     var video = $("#video");
     var hls = video._hls;
     video._hls = null;
+    if (playback.removeAttemptListeners) playback.removeAttemptListeners();
+    playback.removeAttemptListeners = null;
     if (hls) { try { hls.destroy(); } catch (e) {} }
     try { video.pause(); } catch (e) {}
     video.removeAttribute("src");
