@@ -190,9 +190,20 @@ try {
     card.dispatchEvent(new TouchEvent("touchmove",{bubbles:true,cancelable:true,touches:[finger]}));
   });
   assert.equal(await page.locator('.sneak-video.visible').count(),1);
-  await page.clock.fastForward(10100);
+  await page.clock.fastForward(6500);
+  assert.equal(await page.locator('.sneak-video.visible').count(),1);
+  await page.clock.fastForward(1600);
   assert.equal(await page.locator('.sneak-video.visible').count(),0);
   await episode.evaluate(card=>card.dispatchEvent(new TouchEvent("touchend",{bubbles:true})));
+  await episode.evaluate(card=>card.dispatchEvent(new PointerEvent("pointerover",{bubbles:true,pointerType:"mouse"})));
+  await page.clock.fastForward(1500);
+  assert.equal(await page.locator('.sneak-video.visible').count(),0);
+  await page.clock.fastForward(600);
+  await visible('.sneak-video.visible');
+  assert.ok(await page.locator('.sneak-video.visible').evaluate(video=>video.muted));
+  await episode.evaluate(card=>card.dispatchEvent(new PointerEvent("pointerout",{bubbles:true,pointerType:"mouse"})));
+  assert.equal(await page.locator('.sneak-video.visible').count(),0);
+
   await page.locator('#epList .epi').press("Enter");
   await page.locator("#detailOverlay .mp-title").getByText("Season Two Episode",{exact:true}).waitFor({timeout:10000});
   await page.keyboard.press("Escape");

@@ -504,7 +504,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .epi .go{align-self:center;flex:none}
 .mp-body.season-body{max-width:none}
 .lib-thumb:has(.sneak-video){position:relative;overflow:hidden}
-.sneak-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:3;pointer-events:none;opacity:0;transition:opacity .55s ease}
+.sneak-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:3;pointer-events:none;opacity:0;transition:opacity .8s ease}
 .sneak-video.visible{opacity:1}
 #libBody .poster[data-type="movie"],#epList .epi{ -webkit-touch-callout:none }
 @media(prefers-reduced-motion:reduce){.sneak-video{transition:none}}
@@ -1121,7 +1121,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=11"></script>
+<script src="../src/sevt-version.js?v=12"></script>
 <script src="../src/sevt-activity.js?v=5"></script>
 <script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
@@ -4879,6 +4879,8 @@ function clearArtCache() {
 
   // In-place previews use a separate, read-only HLS session.
   var sneak = null, sneakHeldTouch = false, sneakSuppressUntil = 0;
+  var sneakHoverDelay = 2000, sneakTouchDelay = 5000;
+  var sneakPlaybackDuration = 8000, sneakFadeDuration = 800;
   function sneakCard(target) {
     if (!target.closest || !$("#player").hidden || CTE.open || SEL.active) return null;
     if (target.closest("button, input, select") && !target.closest(".poster-img")) return null;
@@ -4887,25 +4889,31 @@ function clearArtCache() {
     if (["library", "movies"].indexOf(state.view) === -1) return null;
     return target.closest("#libBody .poster[data-type=movie], #libBody .lib-row[data-type=movie]");
   }
-  function stopSneakPreview() {
+  function stopSneakPreview(fadeWhilePlaying) {
     if (!sneak) return;
     var preview = sneak;
     sneak = null;
     clearTimeout(preview.timer);
     clearTimeout(preview.timeout);
-    if (preview.video) {
-      preview.video.pause();
-      preview.video.classList.remove("visible");
-      setTimeout(function () {
-        if (preview.hls) preview.hls.destroy();
+    function release() {
+      if (preview.hls) preview.hls.destroy();
+      if (preview.video) {
+        preview.video.pause();
         preview.video.remove();
-      }, 550);
+      }
+      if (preview.session) {
+        var session = encodeURIComponent(preview.session);
+        Promise.resolve(preview.decision).finally(function () {
+          pmde("/video/:/transcode/universal/stop?session=" + session, "GET", 3500);
+        });
+      }
     }
-    if (preview.session) {
-      var session = encodeURIComponent(preview.session);
-      Promise.resolve(preview.decision).finally(function () {
-        pmde("/video/:/transcode/universal/stop?session=" + session, "GET", 3500);
-      });
+    if (preview.video && preview.video.classList.contains("visible")) {
+      if (!fadeWhilePlaying) preview.video.pause();
+      preview.video.classList.remove("visible");
+      setTimeout(release, prefersReduced() ? 0 : sneakFadeDuration);
+    } else {
+      release();
     }
   }
   async function playSneakPreview(preview) {
@@ -4918,7 +4926,7 @@ function clearArtCache() {
     var host = preview.card.querySelector(".poster-img, .th, .lib-thumb");
     if (!host || !item || !firstPart(item) || !item.duration || !preview.card.isConnected) { stopSneakPreview(); return; }
     var duration = item.duration / 1000;
-    var start = Math.max(0, duration * 0.08 + Math.random() * Math.max(0, duration * 0.84 - 10));
+    var start = Math.max(0, duration * 0.08 + Math.random() * Math.max(0, duration * 0.84 - (sneakPlaybackDuration + sneakFadeDuration) / 1000));
     var video = preview.video = document.createElement("video");
     video.className = "sneak-video";
     video.muted = true;
@@ -4947,7 +4955,9 @@ function clearArtCache() {
       preview.videoStarted = true;
       video.classList.add("visible");
       clearTimeout(preview.timeout);
-      preview.timeout = setTimeout(stopSneakIfCurrent, 10000);
+      preview.timeout = setTimeout(function () {
+        if (sneak === preview) stopSneakPreview(true);
+      }, sneakPlaybackDuration);
     });
     video.addEventListener("ended", stopSneakIfCurrent);
     hls.attachMedia(video);
@@ -4961,7 +4971,7 @@ function clearArtCache() {
       if (preview.touch) sneakHeldTouch = true;
       preview.timeout = setTimeout(function () { if (sneak === preview) stopSneakPreview(); }, 12000);
       playSneakPreview(preview).catch(function () { if (sneak === preview) stopSneakPreview(); });
-    }, 5000);
+    }, touch ? sneakTouchDelay : sneakHoverDelay);
   }
   document.addEventListener("pointerover", function (event) {
     if (event.pointerType !== "mouse") return;

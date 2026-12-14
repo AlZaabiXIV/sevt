@@ -1,6 +1,6 @@
 window.SEVT_RELEASE = Object.freeze({
-  version: "1.6.1",
+  version: "1.6.2",
   notes: [
-    "PLEXLA search offers category filters, poster suggestions, and a full results page."
+    "PLEXLA previews start after a two-second hover and fade out after eight seconds."
   ]
 });
