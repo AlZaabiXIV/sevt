@@ -68,10 +68,15 @@ body.sidebar-collapsed .topbar-brand{display:block}
 .searchbox input{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:.95rem;padding:10px 0;outline:none}
 .searchbox button{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px;display:flex}
 .searchbox button:hover{color:var(--text)}
-#searchSuggestions{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;max-height:min(420px,55vh);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 28px #0008}
-.search-suggestion{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem .85rem;cursor:pointer}
+#searchPanel,#searchCategories{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;max-height:min(420px,55vh);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 28px #0008}
+.search-suggestion{display:flex;align-items:center;gap:.75rem;padding:.65rem .85rem;cursor:pointer}
 .search-suggestion:hover,.search-suggestion[aria-selected="true"]{background:var(--bg);color:var(--accent)}
-.search-suggestion small{color:var(--muted);text-align:right;flex-shrink:0}
+.search-suggestion img{width:32px;height:46px;object-fit:cover;border-radius:4px;background:var(--bg)}
+.search-suggestion small{display:block;color:var(--muted);margin-top:.2rem}
+#searchCategories button,#searchMore{display:block;text-align:start;padding:.65rem .85rem;width:100%;color:var(--text)}
+#searchCategories button[aria-pressed="true"],#searchMore{color:var(--accent)}
+#searchCategories button:hover,#searchMore:hover{background:var(--bg)}
+#searchMore{border-top:1px solid var(--border)}
 .searchbox svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .icon-btn{background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .icon-btn:hover{background:var(--card-hover)}
@@ -854,7 +859,12 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       <div class="searchbox">
         <input id="searchInput" type="search" placeholder="Search movies and TV shows…" aria-label="Search" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false" autocomplete="off">
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-        <div id="searchSuggestions" role="listbox" aria-label="Search suggestions" hidden></div>
+        <button id="searchCategoryButton" type="button" aria-label="Search categories" aria-controls="searchCategories" aria-expanded="false" title="Search categories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4"/></svg></button>
+        <div id="searchCategories" role="group" aria-label="Search categories" hidden></div>
+        <div id="searchPanel" hidden>
+          <div id="searchSuggestions" role="listbox" aria-label="Search suggestions"></div>
+          <button type="button" id="searchMore">View more results</button>
+        </div>
       </div>
       <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
       <a class="back-sevt" id="activityDashboardLink" href="activity.html" hidden aria-label="Activity" title="Activity"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg></a>
@@ -1111,7 +1121,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=10"></script>
+<script src="../src/sevt-version.js?v=11"></script>
 <script src="../src/sevt-activity.js?v=5"></script>
 <script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
@@ -2721,17 +2731,31 @@ function clearArtCache() {
     custPanelOpen = false;
     var c = $("#content");
     var mySeq = ++reqSeq;
-    c.innerHTML = '<div class="page-title">Search Results</div><div id="searchBody">' + spinner() + '</div>';
-    return api("/hubs/search?query=" + encodeURIComponent(q) + "&limit=40").then(function (d) {
+    var libraries = searchLibraries();
+    var category = libraries.length === 1 && searchSection ? libraries[0].title : "All categories";
+    c.innerHTML = '<div class="page-title">Search Results</div><p class="muted">' + esc(category + " · " + q) +
+      '</p><div id="searchBody">' + spinner() + '</div>';
+    var jobs = ["movie", "show"].map(function (type) {
+      var keys = libraries.filter(function (lib) { return lib.type === type; }).map(function (lib) { return lib.key; });
+      return fetchAllPages(keys, "titleSort:asc", type === "movie" ? "1" : "2", searchTitleFilter(q));
+    });
+    return Promise.all(jobs).then(function (results) {
       if (mySeq !== reqSeq) return;
       var body = $("#searchBody"); if (!body) return;
-      var hubs = (d.MediaContainer && d.MediaContainer.Hub) || [];
-      var all = []; hubs.forEach(function (h) { (h.Metadata || []).forEach(function (it) { all.push(it); }); });
-      var dedup = {}; all = all.filter(function (it) { if (dedup[it.ratingKey]) return false; dedup[it.ratingKey] = true; return true; });
-      all = all.map(applyState);
-      body.innerHTML = all.length ? gridHtml(all) : errBox("No results for \u201c" + q + "\u201d.");
+      var items = results.flatMap(function (result) { return result.items || []; });
+      var prefix = searchTitle(q);
+      var all = rankSearchMatches(items.filter(function (item) { return searchTitle(item.title).startsWith(prefix); }), q).map(applyState);
+      if (results.some(function (result) { return result.status !== "ok" && result.status !== "empty"; })) {
+        body.innerHTML = (all.length ? gridHtml(all) : "") + errBox("Some categories could not be searched. Try again.");
+        return all.length;
+      }
+      body.innerHTML = all.length ? gridHtml(all) : errBox("No results for “" + q + "”.");
       return all.length;
-    }).catch(function (e) { var body = $("#searchBody"); if (body) body.innerHTML = errBox("Search failed: " + e.message); return null; });
+    }).catch(function () {
+      var body = $("#searchBody");
+      if (mySeq === reqSeq && body) body.innerHTML = errBox("Search results could not be loaded. Try again.");
+      return null;
+    });
   }
 
   // ---- Revision 01.8B: comprehensive media-information pages ----
@@ -5776,6 +5800,10 @@ function clearArtCache() {
   // Search
   var searchInput = $("#searchInput");
   var searchSuggestions = $("#searchSuggestions");
+  var searchPanel = $("#searchPanel");
+  var searchCategories = $("#searchCategories");
+  var searchCategoryButton = $("#searchCategoryButton");
+  var searchSection = "";
   var suggestionTimer, suggestionSequence = 0;
   var suggestions = [], selectedSuggestion = -1;
 
@@ -5784,7 +5812,7 @@ function clearArtCache() {
     suggestionSequence++;
     suggestions = [];
     selectedSuggestion = -1;
-    searchSuggestions.hidden = true;
+    searchPanel.hidden = true;
     searchSuggestions.replaceChildren();
     searchInput.setAttribute("aria-expanded", "false");
     searchInput.removeAttribute("aria-activedescendant");
@@ -5805,28 +5833,45 @@ function clearArtCache() {
     if (title.split(/\s+/).some(function (word) { return word.startsWith(query); })) return 2;
     return title.includes(query) ? 3 : 4;
   }
+  function searchLibraries() {
+    var libraries = availableLibraries().filter(function (lib) { return lib.type === "movie" || lib.type === "show"; });
+    if (searchSection && !libraries.some(function (lib) { return String(lib.key) === searchSection; })) searchSection = "";
+    return searchSection ? libraries.filter(function (lib) { return String(lib.key) === searchSection; }) : libraries;
+  }
+  function searchTitleFilter(query) { return "&title=" + encodeURIComponent(query); }
+  function rankSearchMatches(items, query) {
+    var normalized = searchTitle(query);
+    var seen = new Set();
+    return items.filter(function (item) {
+      if (!item.ratingKey || !item.title || (item.type !== "movie" && item.type !== "show")) return false;
+      if (seen.has(String(item.ratingKey)) || searchTitleRank(searchTitle(item.title), normalized) === 4) return false;
+      seen.add(String(item.ratingKey));
+      return true;
+    }).sort(function (a, b) {
+      return searchTitleRank(searchTitle(a.title), normalized) - searchTitleRank(searchTitle(b.title), normalized);
+    });
+  }
   function queueSearchSuggestions() {
     closeSearchSuggestions();
     var query = searchInput.value.trim();
     if (!query || !MEDIA.sevtUser || !BRIDGE) return;
+    var libraries = searchLibraries();
+    var section = searchSection && libraries[0];
     var sequence = suggestionSequence;
     suggestionTimer = setTimeout(function () {
-      api("/hubs/search?query=" + encodeURIComponent(query) + "&limit=20").then(function (data) {
+      var path = section
+        ? "/library/sections/" + encodeURIComponent(section.key) + "/all?type=" + (section.type === "show" ? "2" : "1") + "&X-Plex-Container-Size=30" + searchTitleFilter(query)
+        : "/hubs/search?query=" + encodeURIComponent(query) + "&limit=20";
+      api(path).then(function (data) {
         if (sequence !== suggestionSequence || document.activeElement !== searchInput) return;
-        var hubs = (data.MediaContainer && data.MediaContainer.Hub) || [];
-        var allowed = new Set(availableLibraries().map(function (lib) { return String(lib.key); }));
-        var seen = new Set();
-        var normalized = searchTitle(query);
-        suggestions = hubs.flatMap(function (hub) { return hub.Metadata || []; }).filter(function (item) {
-          if (!item.ratingKey || !item.title || (item.type !== "movie" && item.type !== "show")) return false;
-          if (!libraryVisibility.can_manage && libraryVisibility.hidden.length && !allowed.has(String(item.librarySectionID))) return false;
-          if (seen.has(String(item.ratingKey))) return false;
-          seen.add(String(item.ratingKey));
-          return searchTitleRank(searchTitle(item.title), normalized) < 4;
-        }).sort(function (a, b) {
-          return searchTitleRank(searchTitle(a.title), normalized) - searchTitleRank(searchTitle(b.title), normalized);
-        }).slice(0, 10);
-        if (!suggestions.length) return;
+        var container = (data && data.MediaContainer) || {};
+        var items = section ? (container.Metadata || []) :
+          (container.Hub || []).flatMap(function (hub) { return hub.Metadata || []; });
+        if (!section && !libraryVisibility.can_manage && libraryVisibility.hidden.length) {
+          var allowed = new Set(libraries.map(function (lib) { return String(lib.key); }));
+          items = items.filter(function (item) { return allowed.has(String(item.librarySectionID)); });
+        }
+        suggestions = rankSearchMatches(items, query).slice(0, 10);
         suggestions.forEach(function (item, index) {
           var option = document.createElement("div");
           option.id = "searchOption" + index;
@@ -5838,11 +5883,21 @@ function clearArtCache() {
           title.textContent = item.title;
           var info = document.createElement("small");
           info.textContent = (item.type === "show" ? "TV show" : "Movie") + (item.year ? " · " + item.year : "");
-          option.append(title, info);
+          var label = document.createElement("div");
+          label.append(title, info);
+          var poster = img(item.thumb);
+          if (poster) {
+            var artwork = document.createElement("img");
+            artwork.alt = "";
+            artwork.dataset.artSrc = poster;
+            option.append(artwork);
+          }
+          option.append(label);
           searchSuggestions.append(option);
         });
-        searchSuggestions.hidden = false;
+        searchPanel.hidden = false;
         searchInput.setAttribute("aria-expanded", "true");
+        artify(searchSuggestions);
       }).catch(function () {});
     }, 225);
   }
@@ -5855,11 +5910,51 @@ function clearArtCache() {
     var option = event.target.closest("[data-index]");
     if (option) selectSearchSuggestion(Number(option.dataset.index));
   });
+  function closeSearchCategories() {
+    searchCategories.hidden = true;
+    searchCategoryButton.setAttribute("aria-expanded", "false");
+  }
+  searchCategoryButton.addEventListener("click", function () {
+    if (!searchCategories.hidden) { closeSearchCategories(); return; }
+    closeSearchSuggestions();
+    searchLibraries();
+    searchCategories.replaceChildren();
+    var libraryChoices = [{ key: "", title: "All categories" }].concat(availableLibraries().filter(function (lib) {
+      return lib.type === "movie" || lib.type === "show";
+    }));
+    libraryChoices.forEach(function (lib) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = lib.title;
+      button.setAttribute("aria-pressed", String(String(lib.key) === searchSection));
+      button.addEventListener("click", function () {
+        searchSection = String(lib.key);
+        searchCategoryButton.title = "Search category: " + lib.title;
+        searchInput.placeholder = searchSection ? "Search " + lib.title + "…" : "Search movies and TV shows…";
+        closeSearchCategories();
+        searchInput.focus();
+        queueSearchSuggestions();
+      });
+      searchCategories.append(button);
+    });
+    searchCategories.hidden = false;
+    searchCategoryButton.setAttribute("aria-expanded", "true");
+  });
+  searchCategories.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    closeSearchCategories();
+    searchCategoryButton.focus();
+  });
+  $("#searchMore").addEventListener("click", runSearch);
   document.addEventListener("pointerdown", function (event) {
-    if (!searchInput.parentElement.contains(event.target)) closeSearchSuggestions();
+    if (searchInput.parentElement.contains(event.target)) return;
+    closeSearchSuggestions();
+    closeSearchCategories();
   });
   function runSearch() {
     closeSearchSuggestions();
+    closeSearchCategories();
     var q = $("#searchInput").value.trim();
     if (!q) return;
     state.view = "search";
@@ -5871,8 +5966,8 @@ function clearArtCache() {
   $("#searchBtn").addEventListener("click", runSearch);
   searchInput.addEventListener("keydown", function (event) {
     if (event.isComposing) return;
-    if (event.key === "Tab") closeSearchSuggestions();
-    if (event.key === "Escape" && !searchSuggestions.hidden) {
+    if (event.key === "Tab" && event.shiftKey) closeSearchSuggestions();
+    if (event.key === "Escape" && !searchPanel.hidden) {
       event.stopPropagation();
       closeSearchSuggestions();
     }

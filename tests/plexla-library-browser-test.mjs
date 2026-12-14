@@ -120,7 +120,18 @@ try {
   await page.locator("#detailOverlay .mp-title").getByText("English Fixture",{exact:true}).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#detailOverlay").waitFor({state:"hidden"});
+  await search.fill("an");
+  await page.getByRole("button", {name:"Search categories",exact:true}).click();
+  await page.getByRole("group", {name:"Search categories"}).getByRole("button",{name:"Anime Movies",exact:true}).click();
+  await picks.getByRole("option",{name:/Anime Fixture/}).waitFor();
+  assert.equal(await picks.getByRole("option").count(),1);
+  await page.getByRole("button",{name:"View more results",exact:true}).click();
+  await page.locator("#searchBody .poster").filter({hasText:"Anime Fixture"}).waitFor();
+  assert.equal(await page.locator("#searchBody .poster").count(),1);
+  await page.getByRole("button",{name:"Search categories",exact:true}).click();
+  await page.getByRole("button",{name:"All categories",exact:true}).click();
   await search.fill("");
+  await page.getByRole("button",{name:"Home",exact:true}).click();
 
   await visible('.lib-item[data-key="2"]');
   assert.equal(await page.locator('[aria-current=page]').innerText(),"Home");
