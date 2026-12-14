@@ -64,10 +64,14 @@ body.sidebar-collapsed .topbar-brand{display:block}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
 .topbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 24px;border-bottom:1px solid #0f1113}
 .hamburger{display:none;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);width:40px;height:40px;font-size:1.2rem;cursor:pointer}
-.searchbox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;max-width:520px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 14px}
+.searchbox{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:8px;max-width:520px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 14px}
 .searchbox input{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:.95rem;padding:10px 0;outline:none}
 .searchbox button{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px;display:flex}
 .searchbox button:hover{color:var(--text)}
+#searchSuggestions{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;max-height:min(420px,55vh);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 28px #0008}
+.search-suggestion{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem .85rem;cursor:pointer}
+.search-suggestion:hover,.search-suggestion[aria-selected="true"]{background:var(--bg);color:var(--accent)}
+.search-suggestion small{color:var(--muted);text-align:right;flex-shrink:0}
 .searchbox svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .icon-btn{background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .icon-btn:hover{background:var(--card-hover)}
@@ -848,8 +852,9 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu">☰</button>
       <button class="icon-btn" id="sidebarToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
       <div class="searchbox">
-        <input id="searchInput" type="search" placeholder="Search movies and TV shows…" aria-label="Search">
+        <input id="searchInput" type="search" placeholder="Search movies and TV shows…" aria-label="Search" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false" autocomplete="off">
         <button id="searchBtn" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <div id="searchSuggestions" role="listbox" aria-label="Search suggestions" hidden></div>
       </div>
       <span class="conn busy" id="connInd" title="Connection status" role="status">Connecting…</span>
       <a class="back-sevt" id="activityDashboardLink" href="activity.html" hidden aria-label="Activity" title="Activity"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg></a>
@@ -1106,7 +1111,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=9"></script>
+<script src="../src/sevt-version.js?v=10"></script>
 <script src="../src/sevt-activity.js?v=5"></script>
 <script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
@@ -5769,7 +5774,92 @@ function clearArtCache() {
   $("#editModal").addEventListener("click", function (e) { if (e.target === this) closeEditModal(); });
 
   // Search
+  var searchInput = $("#searchInput");
+  var searchSuggestions = $("#searchSuggestions");
+  var suggestionTimer, suggestionSequence = 0;
+  var suggestions = [], selectedSuggestion = -1;
+
+  function closeSearchSuggestions() {
+    clearTimeout(suggestionTimer);
+    suggestionSequence++;
+    suggestions = [];
+    selectedSuggestion = -1;
+    searchSuggestions.hidden = true;
+    searchSuggestions.replaceChildren();
+    searchInput.setAttribute("aria-expanded", "false");
+    searchInput.removeAttribute("aria-activedescendant");
+  }
+  function selectSearchSuggestion(index) {
+    var item = suggestions[index];
+    if (!item) return;
+    closeSearchSuggestions();
+    searchInput.blur();
+    openDetail(item.ratingKey, item.type, { item: item });
+  }
+  function searchTitle(value) {
+    return String(value || "").normalize("NFKC").toLocaleLowerCase().trim();
+  }
+  function searchTitleRank(title, query) {
+    if (title === query) return 0;
+    if (title.startsWith(query)) return 1;
+    if (title.split(/\s+/).some(function (word) { return word.startsWith(query); })) return 2;
+    return title.includes(query) ? 3 : 4;
+  }
+  function queueSearchSuggestions() {
+    closeSearchSuggestions();
+    var query = searchInput.value.trim();
+    if (!query || !MEDIA.sevtUser || !BRIDGE) return;
+    var sequence = suggestionSequence;
+    suggestionTimer = setTimeout(function () {
+      api("/hubs/search?query=" + encodeURIComponent(query) + "&limit=20").then(function (data) {
+        if (sequence !== suggestionSequence || document.activeElement !== searchInput) return;
+        var hubs = (data.MediaContainer && data.MediaContainer.Hub) || [];
+        var allowed = new Set(availableLibraries().map(function (lib) { return String(lib.key); }));
+        var seen = new Set();
+        var normalized = searchTitle(query);
+        suggestions = hubs.flatMap(function (hub) { return hub.Metadata || []; }).filter(function (item) {
+          if (!item.ratingKey || !item.title || (item.type !== "movie" && item.type !== "show")) return false;
+          if (!libraryVisibility.can_manage && libraryVisibility.hidden.length && !allowed.has(String(item.librarySectionID))) return false;
+          if (seen.has(String(item.ratingKey))) return false;
+          seen.add(String(item.ratingKey));
+          return searchTitleRank(searchTitle(item.title), normalized) < 4;
+        }).sort(function (a, b) {
+          return searchTitleRank(searchTitle(a.title), normalized) - searchTitleRank(searchTitle(b.title), normalized);
+        }).slice(0, 10);
+        if (!suggestions.length) return;
+        suggestions.forEach(function (item, index) {
+          var option = document.createElement("div");
+          option.id = "searchOption" + index;
+          option.className = "search-suggestion";
+          option.setAttribute("role", "option");
+          option.setAttribute("aria-selected", "false");
+          option.dataset.index = index;
+          var title = document.createElement("span");
+          title.textContent = item.title;
+          var info = document.createElement("small");
+          info.textContent = (item.type === "show" ? "TV show" : "Movie") + (item.year ? " · " + item.year : "");
+          option.append(title, info);
+          searchSuggestions.append(option);
+        });
+        searchSuggestions.hidden = false;
+        searchInput.setAttribute("aria-expanded", "true");
+      }).catch(function () {});
+    }, 225);
+  }
+  searchInput.addEventListener("input", function (event) {
+    if (!event.isComposing) queueSearchSuggestions();
+  });
+  searchInput.addEventListener("compositionend", queueSearchSuggestions);
+  searchSuggestions.addEventListener("mousedown", function (event) { event.preventDefault(); });
+  searchSuggestions.addEventListener("click", function (event) {
+    var option = event.target.closest("[data-index]");
+    if (option) selectSearchSuggestion(Number(option.dataset.index));
+  });
+  document.addEventListener("pointerdown", function (event) {
+    if (!searchInput.parentElement.contains(event.target)) closeSearchSuggestions();
+  });
   function runSearch() {
+    closeSearchSuggestions();
     var q = $("#searchInput").value.trim();
     if (!q) return;
     state.view = "search";
@@ -5779,7 +5869,29 @@ function clearArtCache() {
     return renderSearch(q);
   }
   $("#searchBtn").addEventListener("click", runSearch);
-  $("#searchInput").addEventListener("keydown", function (e) { if (e.key === "Enter") runSearch(); });
+  searchInput.addEventListener("keydown", function (event) {
+    if (event.isComposing) return;
+    if (event.key === "Tab") closeSearchSuggestions();
+    if (event.key === "Escape" && !searchSuggestions.hidden) {
+      event.stopPropagation();
+      closeSearchSuggestions();
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (selectedSuggestion >= 0) selectSearchSuggestion(selectedSuggestion);
+      else runSearch();
+    }
+    if (!suggestions.length || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    event.preventDefault();
+    if (selectedSuggestion >= 0) searchSuggestions.children[selectedSuggestion].setAttribute("aria-selected", "false");
+    selectedSuggestion = selectedSuggestion < 0
+      ? (event.key === "ArrowDown" ? 0 : suggestions.length - 1)
+      : (selectedSuggestion + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length;
+    var option = searchSuggestions.children[selectedSuggestion];
+    option.setAttribute("aria-selected", "true");
+    searchInput.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+  });
 
   // Keyboard: Escape closes overlays
   document.addEventListener("keydown", function (e) {

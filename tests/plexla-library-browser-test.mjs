@@ -64,6 +64,10 @@ await page.route("**/*",async route=>{
     let data={};
     if (p==="/health") return respond({ok:true,upstream:"online"});
     if (p==="/library/sections") data={Directory:sections};
+    if (p==="/hubs/search") data={Hub:[{Metadata:[
+      movie(21,"English Fixture",1), {...show,librarySectionID:3},
+      movie(22,"Anime Fixture",2), movie(21,"English Fixture",1), episode1
+    ]}]};
     if (p==="/library/sections/1/all") data={Metadata:[movie(21,"English Fixture",1)],totalSize:1};
     if (p==="/library/sections/2/all") data={Metadata:[movie(22,"Anime Fixture",2)],totalSize:1};
     if (p==="/library/sections/3/all") data={Metadata:url.searchParams.get("type")==="2"?[show]:[episode1,episode2],totalSize:url.searchParams.get("type")==="2"?1:2};
@@ -81,7 +85,7 @@ await page.route("**/*",async route=>{
       data={Video:[episode1,...Array.from({length:8},(_,i)=>({...ep(201+i,"Extra episode "+(i+2)),index:i+2}))]};
     }
     if (p==="/library/metadata/12/children") data={Metadata:[episode2],Video:[episode2]};
-    if (p==="/hubs/search") data={Hub:[{Metadata:[show]}]};
+    if (p==="/hubs/search" && url.searchParams.get("limit")!=="20") data={Hub:[{Metadata:[show]}]};
     return respond({MediaContainer:data});
   }
   if (url.origin===origin) {
@@ -99,6 +103,25 @@ await page.route("**/*",async route=>{
 const visible = selector => page.locator(selector).first().waitFor({state:"visible",timeout:10000});
 try {
   await page.goto(origin+"/apps/plexla.html",{waitUntil:"domcontentloaded"});
+  await page.getByRole("button", {name:"English Movies",exact:true}).first().waitFor();
+  const search = page.getByRole("combobox",{name:"Search",exact:true});
+  await search.fill("f");
+  const picks = page.getByRole("listbox",{name:"Search suggestions"});
+  await picks.getByRole("option",{name:/Fixture Series/}).waitFor();
+  assert.match(await picks.getByRole("option").first().textContent(),/Fixture Series/);
+  assert.equal(await picks.getByRole("option").count(),3);
+  await search.fill("fixt");
+  await picks.getByRole("option",{name:/Fixture Series/}).waitFor();
+  await search.fill("en");
+  await picks.getByRole("option",{name:/English Fixture/}).waitFor();
+  assert.equal(await picks.getByRole("option").count(),1);
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await page.locator("#detailOverlay .mp-title").getByText("English Fixture",{exact:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#detailOverlay").waitFor({state:"hidden"});
+  await search.fill("");
+
   await visible('.lib-item[data-key="2"]');
   assert.equal(await page.locator('[aria-current=page]').innerText(),"Home");
   await page.locator('.lib-item[data-key="2"]').click();

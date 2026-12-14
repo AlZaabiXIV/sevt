@@ -1,6 +1,6 @@
 window.SEVT_RELEASE = Object.freeze({
-  version: "1.5.2",
+  version: "1.6.0",
   notes: [
-    "PLEXLA requests a compatible stream when a video cannot decode or plays with audio only."
+    "PLEXLA search suggests movies and TV shows as you type."
   ]
 });
