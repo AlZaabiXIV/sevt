@@ -14,6 +14,8 @@
   }
   if (!source) { status.textContent = "Account service unavailable."; return; }
 
+  var historyPage = 0;
+  var historySize = 10;
   var snapshot = null;
   var snapshotAt = 0;
   var identity = "";
@@ -43,7 +45,15 @@
     var rows = snapshot.recent.filter(function (row) {
       return !query || (row.username + " " + (pageNames[row.page] || row.page) + " " + description(row)).toLowerCase().includes(query);
     });
-    byId("historyRows").replaceChildren.apply(byId("historyRows"), rows.map(function (entry) {
+    var lastPage = Math.max(0, Math.ceil(rows.length / historySize) - 1);
+    historyPage = Math.max(0, Math.min(historyPage, lastPage));
+    var start = historyPage * historySize;
+    var end = Math.min(start + historySize, rows.length);
+    byId("historyPrevious").disabled = historyPage === 0;
+    byId("historyNext").disabled = historyPage === lastPage;
+    var summary = rows.length ? (start + 1) + "–" + end + " of " + rows.length : "0 results";
+    if (byId("historyPageStatus").textContent !== summary) byId("historyPageStatus").textContent = summary;
+    byId("historyRows").replaceChildren.apply(byId("historyRows"), rows.slice(start, end).map(function (entry) {
       var row = element("tr");
       var time = element("time", new Date(entry.occurred_at).toLocaleString());
       time.dateTime = entry.occurred_at;
@@ -198,7 +208,28 @@
     } finally { refreshing = false; }
   }
 
-  byId("historyFilter").addEventListener("input", function () { if (snapshot) renderHistory(); });
+  byId("historyFilter").addEventListener("input", function () {
+    historyPage = 0;
+    if (snapshot) renderHistory();
+  });
+  byId("historySizes").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-size]");
+    if (!button || Number(button.dataset.size) === historySize) return;
+    historySize = Number(button.dataset.size);
+    historyPage = 0;
+    byId("historySizes").querySelectorAll("button").forEach(function (choice) {
+      choice.setAttribute("aria-pressed", String(choice === button));
+    });
+    if (snapshot) renderHistory();
+  });
+  byId("historyPrevious").addEventListener("click", function () {
+    historyPage--;
+    if (snapshot) renderHistory();
+  });
+  byId("historyNext").addEventListener("click", function () {
+    historyPage++;
+    if (snapshot) renderHistory();
+  });
   byId("accessForm").addEventListener("submit", async function (event) {
     event.preventDefault();
     if (!access || !access.manager) return;

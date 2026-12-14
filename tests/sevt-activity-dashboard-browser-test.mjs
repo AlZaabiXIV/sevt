@@ -63,7 +63,7 @@ try {
           if (name === 'sevt_activity_snapshot') return { data: { capture: true, generated_at: now, active: [
             { user_id: 'a', username: 'Viewer', page: 'plexla', media: 'Example film', playback: 'playing', position_seconds: 122, duration_seconds: 600, seen_at: now },
             { user_id: 'b', username: 'Driver', page: 'gps', playback: 'idle', seen_at: now }
-          ], recent: [{ username: 'Driver', page: 'gps', playback: 'idle', occurred_at: now }] } };
+          ], recent: Array.from({ length: 104 }, (_, i) => ({ username: 'Driver ' + (i + 1), page: 'gps', playback: 'idle', occurred_at: now })) } };
           throw new Error('Unexpected RPC');
         }
       }) };
@@ -84,6 +84,19 @@ try {
   assert.equal(await page.locator("#gps").textContent(), "1");
   await page.getByRole("progressbar").waitFor();
   await page.getByText("203.0.113.10 · Server sent 2.0 KiB · Server received 32 B").waitFor();
+  const historyRows = page.locator("#historyRows tr");
+  assert.equal(await historyRows.count(), 10);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  assert.equal(await historyRows.first().locator("td").nth(1).textContent(), "Driver 11");
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  assert.equal(await historyRows.first().locator("td").nth(1).textContent(), "Driver 1");
+  for (const size of [20, 30, 40, 50, 100]) {
+    await page.getByRole("button", { name: String(size), exact: true }).click();
+    assert.equal(await historyRows.count(), size);
+  }
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  assert.equal(await historyRows.count(), 4);
+  assert.ok(await page.getByRole("button", { name: "Next", exact: true }).isDisabled());
   await page.getByRole("searchbox", { name: "Filter activity history" }).fill("no match");
   await page.getByText("No matching activity.").waitFor();
   await page.getByRole("textbox", { name: "Dashboard account username" }).fill("OtherAccount");

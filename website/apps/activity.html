@@ -28,6 +28,12 @@
   .sessions li:last-child,.bars li:last-child{border-bottom:0}
   .session-meta{color:var(--muted);font-variant-numeric:tabular-nums}
   progress,meter{display:block;width:100%;height:.6rem;margin:.4rem 0;accent-color:var(--accent)}
+  .history-pages,.history-sizes{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem}
+  .history-pages{margin-top:.8rem}
+  .history-sizes{margin:.6rem 0}
+  .history-sizes button{background:var(--bg);color:var(--text)}
+  .history-sizes button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+  .history-pages button:disabled{opacity:.5;cursor:default}
   .history-head{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
   .scroll{overflow:auto}
   table{width:100%;border-collapse:collapse;text-align:left}
@@ -74,8 +80,14 @@
     </div>
     <section class="box">
       <div class="history-head"><h2>Activity history</h2><input id="historyFilter" type="search" placeholder="Filter activity" aria-label="Filter activity history"></div>
+      <div id="historySizes" class="history-sizes" role="group" aria-label="Results per page"><span>Results per page</span><button class="btn" type="button" data-size="10" aria-pressed="true">10</button><button class="btn" type="button" data-size="20" aria-pressed="false">20</button><button class="btn" type="button" data-size="30" aria-pressed="false">30</button><button class="btn" type="button" data-size="40" aria-pressed="false">40</button><button class="btn" type="button" data-size="50" aria-pressed="false">50</button><button class="btn" type="button" data-size="100" aria-pressed="false">100</button></div>
       <p id="historyEmpty" class="muted" hidden>No matching activity.</p>
       <div class="scroll"><table aria-label="Recent activity"><thead><tr><th>Time</th><th>Account</th><th>Feature</th><th>Activity</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+      <nav class="history-pages" aria-label="Activity history pages">
+        <button class="btn" type="button" id="historyPrevious" disabled>Previous</button>
+        <span id="historyPageStatus" role="status"></span>
+        <button class="btn" type="button" id="historyNext" disabled>Next</button>
+      </nav>
     </section>
   </div>
 </main>
@@ -84,6 +96,6 @@
 <script src="../src/sevt-version.js?v=3"></script>
 <script src="../src/sevt-theme.js?v=1"></script>
 <script src="../src/sevt-activity.js?v=3"></script>
-<script src="../src/sevt-activity-dashboard.js?v=3"></script>
+<script src="../src/sevt-activity-dashboard.js?v=4"></script>
 </body>
 </html>
