@@ -4053,7 +4053,7 @@ function clearArtCache() {
     hoverTimer: null, touchTimer: null, subTimer: null,
     hoverDismissTimer: null, hoverLockedKey: null, hoverCard: null,
     touch: null, suppressClick: false, submenuOpen: false,
-    last: null, spotWasRotating: false, muted: true,
+    spotWasRotating: false, muted: true,
     kind: null, videoId: null, unavailableTimer: null, homeMedia: null
   };
   CTE.homeMedia = document.getElementById("cteBubble");
@@ -4212,11 +4212,6 @@ function clearArtCache() {
     if (CTE.touch) CTE.touch.active = false;
     clearLoading();
     var v = $("#cteVideo"), f = $("#cteFrame");
-    if (CTE.open && CTE.key && CTE.kind === "plex-mp4" && v && !v.hidden) {
-      CTE.last = { key: CTE.key, kind: CTE.kind, pos: v.currentTime || 0, at: Date.now() };
-    } else if (CTE.open && CTE.key && CTE.kind === "youtube" && CTE.yt) {
-      CTE.last = { key: CTE.key, kind: "youtube", pos: cteYtTime(), at: Date.now() };
-    }
     var wasOpen = CTE.open;
     CTE.open = false;
     cteDestroyYt();
@@ -4362,7 +4357,7 @@ function clearArtCache() {
   }
 
   // Load the official YouTube IFrame Player API once. Needed for supported
-  // playback controls (getCurrentTime/seekTo/mute) and real five-second resume.
+  // playback controls (getCurrentTime/seekTo/mute).
   var CTE_YT_PROMISE = null;
   function cteLoadYtApi() {
     if (window.YT && window.YT.Player) return Promise.resolve(true);
@@ -4392,16 +4387,6 @@ function clearArtCache() {
     if (host && host.parentNode) host.parentNode.removeChild(host);
   }
 
-  function cteYtTime() {
-    try {
-      if (CTE.yt && typeof CTE.yt.getCurrentTime === "function") {
-        var t = CTE.yt.getCurrentTime();
-        return (typeof t === "number" && isFinite(t)) ? t : 0;
-      }
-    } catch (e) {}
-    return 0;
-  }
-
   function ctePlay(card, res, seq) {
     cteApplyPlacement(card);
     var v = $("#cteVideo"), f = $("#cteFrame"), st = $("#cteStatus");
@@ -4422,9 +4407,6 @@ function clearArtCache() {
       f.hidden = true;
       try { f.removeAttribute("src"); } catch (e) {}
       CTE.videoId = res.videoId;
-      var ytResume = 0;
-      if (CTE.last && CTE.last.key === CTE.key && CTE.last.kind === "youtube" && (Date.now() - CTE.last.at) <= 5000) ytResume = CTE.last.pos || 0;
-      CTE.last = null;
       cteDestroyYt();
       st.hidden = false; st.textContent = "Loading official trailer\u2026";
       var org = location.origin || "https://alzaabixiv.github.io";
@@ -4460,11 +4442,10 @@ function clearArtCache() {
                 st.hidden = true;
                 try {
                   if (muted) ev.target.mute(); else ev.target.unMute();
-                  if (ytResume > 0) ev.target.seekTo(ytResume, true);
                   ev.target.playVideo();
                 } catch (e) {}
                 cteCapabilities();
-                cteTrace("youtube-ready", { videoId: res.videoId, resume: ytResume });
+                cteTrace("youtube-ready", { videoId: res.videoId });
               },
               onError: function () {
                 if (seq === CTE.seq) {
@@ -4490,10 +4471,6 @@ function clearArtCache() {
       v.hidden = false;
       var full = /^https?:\/\//i.test(res.url) ? res.url : (BRIDGE + res.url);
       v.muted = muted; v.defaultMuted = muted; v.playsInline = true; v.preload = "auto"; v.loop = true;
-      var resume = 0;
-      if (CTE.last && CTE.last.key === CTE.key && CTE.last.kind === "plex-mp4" && (Date.now() - CTE.last.at) <= 5000) resume = CTE.last.pos || 0;
-      CTE.last = null;
-      v.onloadedmetadata = function () { if (resume > 0) { try { v.currentTime = resume; } catch (e) {} } };
       v.onerror = function () { if (seq === CTE.seq) { CTE.failed[CTE.key] = Date.now(); CTE.failedReason[CTE.key] = "playback-error"; cteShowUnavailable(card, "playback-error"); } };
       v.src = full;
       v.load();
