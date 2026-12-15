@@ -63,6 +63,11 @@ await page.route("**/*",async route=>{
     const p=url.pathname.replace(/^\/plex/,"");
     let data={};
     if (p==="/health") return respond({ok:true,upstream:"online"});
+    if (p==="/trailer") return respond({status:"ok",kind:"plex-mp4",url:"/stream/trailer-fixture",title:"Fixture trailer"});
+    if (p==="/stream/trailer-fixture") return route.fulfill({
+      contentType:"video/mp4",
+      body:await readFile(new URL("./avrc/fixtures/trailer.mp4",import.meta.url))
+    });
     if (p==="/library/sections") data={Directory:sections};
     if (p==="/hubs/search") data={Hub:[{Metadata:[
       movie(21,"English Fixture",1), {...show,librarySectionID:3},
@@ -138,6 +143,21 @@ try {
   await page.locator('.lib-item[data-key="2"]').click();
   assert.equal(await page.locator('[aria-current=page]').innerText(),"Anime Movies");
   assert.equal(await page.locator('[aria-current=page]').evaluate(el=>getComputedStyle(el).color),"rgb(245, 196, 81)");
+  await page.locator('#libBody .poster[data-key="22"]').click({button:"right"});
+  await page.locator('#ctxMenu [data-action="trailer"]').click();
+  const trailer = page.locator("#cteBubble");
+  const volume = page.locator("#cteVolume");
+  await trailer.getByRole("button",{name:"Unmute trailer",exact:true}).waitFor();
+  assert.equal(await volume.isVisible(),false);
+  await trailer.getByRole("button",{name:"Unmute trailer",exact:true}).click();
+  await volume.waitFor();
+  assert.equal(await volume.inputValue(),"25");
+  await volume.fill("38");
+  assert.equal(await page.locator("#cteVideo").evaluate(video=>video.volume),.38);
+  await trailer.getByRole("button",{name:"Mute trailer",exact:true}).click();
+  assert.equal(await volume.isVisible(),false);
+  await trailer.getByRole("button",{name:"Close trailer",exact:true}).click();
+  await page.locator("#cteLayer").waitFor({state:"hidden"});
   for (const [key,title] of [["22","Anime Fixture"],["21","English Fixture"]]) {
     if (key === "21") await page.locator('.lib-item[data-key="1"]').click();
     await page.locator('#libBody .poster[data-key="'+key+'"]').click({button:"right"});

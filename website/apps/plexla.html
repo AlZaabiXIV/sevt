@@ -619,6 +619,7 @@ html[data-density="compact"]{--row-gap:8px;--grid-gap:10px}
 .cte-fs-note{position:absolute;left:0;right:0;bottom:96px;text-align:center;color:#ffd27a;font-size:.8rem;padding:0 14px}
 .cte-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #232a31}
 .cte-tag{font-size:.58rem;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--accent);flex:none}
+.cte-volume{width:clamp(52px,18vw,100px);height:34px;flex:none;margin:0;accent-color:var(--accent)}
 .cte-title{font-size:.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cte-sub{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .cte-spacer{flex:1;min-width:0}
@@ -909,7 +910,8 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       <span class="cte-title" id="cteTitle"></span>
       <span class="cte-sub" id="cteSub"></span>
       <span class="cte-spacer"></span>
-      <button class="cte-btn" id="cteMute" aria-label="Unmute trailer" title="Unmute">🔇</button>
+      <button class="cte-btn" id="cteMute" aria-controls="cteVolume" aria-label="Unmute trailer" title="Unmute trailer">🔇</button>
+      <input class="cte-volume" id="cteVolume" type="range" min="0" max="100" value="25" aria-label="Trailer volume" hidden>
       <button class="cte-btn" id="cteMax" aria-label="Maximise trailer" title="Maximise">⛶</button>
       <button class="cte-btn" id="cteClose" aria-label="Close trailer" title="Close">✕</button>
     </div>
@@ -932,7 +934,8 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
       <button class="cte-fsbtn" id="cteFf" aria-label="Fast forward" title="Fast-forward">»</button>
       <input type="range" class="cte-seek" id="cteSeek" min="0" max="1000" value="0" step="1" aria-label="Playback position">
       <span class="cte-time" id="cteTime">0:00 / 0:00</span>
-      <button class="cte-fsbtn" id="cteFsMute" aria-label="Mute">🔇</button>
+      <button class="cte-fsbtn" id="cteFsMute" aria-controls="cteFsVolume" aria-label="Unmute trailer">🔇</button>
+      <input class="cte-volume" id="cteFsVolume" type="range" min="0" max="100" value="25" aria-label="Fullscreen trailer volume" hidden>
     </div>
     <div class="cte-pss" id="ctePss" hidden></div>
     <div class="cte-fs-note" id="cteFsNote" hidden></div>
@@ -1121,7 +1124,7 @@ body.reduce-motion *{animation-duration:.001ms!important;transition-duration:.00
 <script src="../src/maa.js?v=1"></script>
 <script src="../src/sini-handsfree.js?v=6"></script>
 <script src="../src/phone-voice.js?v=4"></script>
-<script src="../src/sevt-version.js?v=12"></script>
+<script src="../src/sevt-version.js?v=13"></script>
 <script src="../src/sevt-activity.js?v=5"></script>
 <script src="../src/sevt-announcements.js?v=9"></script>
 <script src="../src/plexla-pimc.js?v=1"></script>
@@ -4053,7 +4056,7 @@ function clearArtCache() {
     hoverTimer: null, touchTimer: null, subTimer: null,
     hoverDismissTimer: null, hoverLockedKey: null, hoverCard: null,
     touch: null, suppressClick: false, submenuOpen: false,
-    spotWasRotating: false, muted: true,
+    spotWasRotating: false, muted: true, volume: 25,
     kind: null, videoId: null, unavailableTimer: null, homeMedia: null
   };
   CTE.homeMedia = document.getElementById("cteBubble");
@@ -4284,22 +4287,54 @@ function clearArtCache() {
     cteTrace("unavailable", { key: CTE.key, reason: reason });
   }
 
+  function cteSendEmbedCommand(name, args) {
+    var frame = $("#cteFrame");
+    if (frame.hidden || !frame.contentWindow) return;
+    frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: name, args: args || [] }), "https://www.youtube-nocookie.com");
+  }
+  function cteSyncVolumeControls() {
+    var frame = $("#cteFrame");
+    var canAdjust = CTE.open && (CTE.kind === "youtube"
+      ? CTE.ytReady || !frame.hidden
+      : !$("#cteVideo").hidden && CTE.kind !== "none");
+    ["cteVolume", "cteFsVolume"].forEach(function (id) {
+      var slider = $("#" + id);
+      slider.value = String(CTE.volume);
+      slider.hidden = !canAdjust || CTE.muted || (id === "cteFsVolume" && !CTE.fs);
+    });
+    ["cteMute", "cteFsMute"].forEach(function (id) {
+      var button = $("#" + id);
+      var label = CTE.muted ? "Unmute trailer" : "Mute trailer";
+      button.textContent = CTE.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    });
+  }
+  function cteApplyAudio(player) {
+    if (CTE.kind === "youtube") {
+      if (player) {
+        player.setVolume(CTE.volume);
+        if (CTE.muted) player.mute(); else player.unMute();
+      } else {
+        cteSendEmbedCommand("setVolume", [CTE.volume]);
+        cteSendEmbedCommand(CTE.muted ? "mute" : "unMute");
+      }
+    } else {
+      var v = $("#cteVideo");
+      v.volume = CTE.volume / 100;
+      v.muted = CTE.muted;
+    }
+  }
   function cteSetMuted(m) {
     CTE.muted = !!m;
-    var btn = $("#cteMute");
-    if (btn) { btn.textContent = CTE.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A"; btn.setAttribute("aria-label", CTE.muted ? "Unmute trailer" : "Mute trailer"); }
-    var v = $("#cteVideo");
-    if (v && !v.hidden) { try { v.muted = CTE.muted; } catch (e) {} }
-    if (CTE.kind === "youtube") {
-      try {
-        if (CTE.yt && typeof CTE.yt.mute === "function") {
-          if (CTE.muted) CTE.yt.mute(); else CTE.yt.unMute();
-        } else if (CTE.videoId) {
-          $("#cteFrame").contentWindow.postMessage(JSON.stringify({ event: "command", func: CTE.muted ? "mute" : "unMute", args: [] }), "*");
-        }
-      } catch (e) {}
-    }
+    try { cteApplyAudio(CTE.ytReady ? CTE.yt : null); } catch (e) {}
+    cteSyncVolumeControls();
     cteTrace("mute", { muted: CTE.muted });
+  }
+  function cteSetVolume(value) {
+    CTE.volume = Math.max(0, Math.min(100, Number(value)));
+    try { cteApplyAudio(CTE.ytReady ? CTE.yt : null); } catch (e) {}
+    cteSyncVolumeControls();
   }
 
   function cteWatchFor(item, trigger) {
@@ -4382,6 +4417,7 @@ function clearArtCache() {
   }
 
   function cteDestroyYt() {
+    CTE.ytReady = false;
     if (CTE.yt) { try { CTE.yt.destroy(); } catch (e) {} CTE.yt = null; }
     var host = document.getElementById("cteYtHost");
     if (host && host.parentNode) host.parentNode.removeChild(host);
@@ -4398,7 +4434,6 @@ function clearArtCache() {
     if (res.year) sub.push(String(res.year));
     if (res.source === "tmdb" || res.source === "override") sub.push("Official");
     $("#cteSub").textContent = sub.join(" \u00b7 ");
-    var mb = $("#cteMute"); mb.textContent = muted ? "\uD83D\uDD07" : "\uD83D\uDD0A"; mb.setAttribute("aria-label", muted ? "Unmute trailer" : "Mute trailer");
     st.hidden = true;
 
     if (res.kind === "youtube" && res.videoId) {
@@ -4416,7 +4451,8 @@ function clearArtCache() {
         st.hidden = true;
         f.hidden = false;
         f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(res.videoId) +
-          "?autoplay=1&mute=" + (muted ? 1 : 0) + "&controls=0&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(org);
+          "?autoplay=1&mute=1&controls=1&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(org);
+        cteCapabilities();
         cteTrace("youtube-fallback-embed", { videoId: res.videoId });
       }
       cteLoadYtApi().then(function (ok) {
@@ -4431,7 +4467,7 @@ function clearArtCache() {
           CTE.yt = new window.YT.Player(host, {
             videoId: res.videoId,
             playerVars: {
-              autoplay: 1, mute: muted ? 1 : 0, controls: 0, modestbranding: 1,
+              autoplay: 1, mute: 1, controls: 0, modestbranding: 1,
               rel: 0, playsinline: 1, origin: org, iv_load_policy: 3,
               loop: 1, playlist: res.videoId
             },
@@ -4441,7 +4477,7 @@ function clearArtCache() {
                 CTE.ytReady = true;
                 st.hidden = true;
                 try {
-                  if (muted) ev.target.mute(); else ev.target.unMute();
+                  cteApplyAudio(ev.target);
                   ev.target.playVideo();
                 } catch (e) {}
                 cteCapabilities();
@@ -4470,7 +4506,7 @@ function clearArtCache() {
       try { f.removeAttribute("src"); } catch (e) {}
       v.hidden = false;
       var full = /^https?:\/\//i.test(res.url) ? res.url : (BRIDGE + res.url);
-      v.muted = muted; v.defaultMuted = muted; v.playsInline = true; v.preload = "auto"; v.loop = true;
+      cteApplyAudio(null); v.defaultMuted = muted; v.playsInline = true; v.preload = "auto"; v.loop = true;
       v.onerror = function () { if (seq === CTE.seq) { CTE.failed[CTE.key] = Date.now(); CTE.failedReason[CTE.key] = "playback-error"; cteShowUnavailable(card, "playback-error"); } };
       v.src = full;
       v.load();
@@ -4544,7 +4580,6 @@ function clearArtCache() {
     var play = document.getElementById("ctePlay");
     var seek = document.getElementById("cteSeek");
     var time = document.getElementById("cteTime");
-    var mute = document.getElementById("cteFsMute");
     var note = document.getElementById("cteFsNote");
     var disabled = !api;
     ["cteRw", "ctePlay", "cteStop", "cteFf", "cteFsMute"].forEach(function (id) {
@@ -4572,7 +4607,7 @@ function clearArtCache() {
     }
     if (time) time.textContent = fmtT(t) + " / " + fmtT(d);
     if (play) play.textContent = CTE.fsState === "paused" ? "\u25B6" : "\u23F8";
-    if (mute) mute.textContent = api.isMuted() ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+    cteSyncVolumeControls();
   }
 
   function cteFsWake() {
@@ -4681,17 +4716,19 @@ function clearArtCache() {
 
   /** Enable only the controls the current trailer actually supports. */
   function cteCapabilities() {
-    var playable = !!CTE.open && (CTE.kind === "youtube" || CTE.kind === "plex-mp4") && !!cteMediaApi();
+    var playable = !!CTE.open && (CTE.kind === "youtube" || CTE.kind === "plex-mp4" || CTE.kind === "mp4") && !!cteMediaApi();
+    var canMute = playable || (CTE.open && CTE.kind === "youtube" && !$("#cteFrame").hidden);
     var max = document.getElementById("cteMax");
     var mute = document.getElementById("cteMute");
     [max, mute].forEach(function (btn) {
       if (!btn) return;
-      btn.disabled = !playable;
-      btn.setAttribute("aria-disabled", playable ? "false" : "true");
-      btn.style.opacity = playable ? "" : "0.35";
-      btn.style.pointerEvents = playable ? "" : "none";
-      btn.title = playable ? btn.title : "Not available for this trailer";
+      var enabled = btn === mute ? canMute : playable;
+      btn.disabled = !enabled;
+      btn.setAttribute("aria-disabled", String(!enabled));
+      btn.style.opacity = enabled ? "" : "0.35";
+      btn.style.pointerEvents = enabled ? "" : "none";
     });
+    cteSyncVolumeControls();
     var close = document.getElementById("cteClose");
     if (close) { close.disabled = false; close.style.opacity = ""; close.style.pointerEvents = ""; }
   }
@@ -4838,9 +4875,7 @@ function clearArtCache() {
 
   function cteFsMuteToggle() {
     var api = cteMediaApi(); if (!api) return;
-    var m = !api.isMuted();
-    api.mute(m);
-    if (CTE.kind !== "youtube") cteSetMuted(m);
+    cteSetMuted(!CTE.muted);
     cteFsSyncUi();
   }
 
@@ -5053,6 +5088,12 @@ function clearArtCache() {
   }, true);
   $("#cteClose").addEventListener("click", function (e) { e.stopPropagation(); cteDismiss(); });
   $("#cteMute").addEventListener("click", function (e) { e.stopPropagation(); cteSetMuted(!CTE.muted); });
+  ["cteVolume", "cteFsVolume"].forEach(function (id) {
+    $("#" + id).addEventListener("input", function () { cteSetVolume(this.value); });
+  });
+  $("#cteFrame").addEventListener("load", function () {
+    if (CTE.kind === "youtube" && !this.hidden) cteApplyAudio(null);
+  });
   $("#cteMax").addEventListener("click", function (e) { e.stopPropagation(); cteMaximize(); });
   $("#cteRestore").addEventListener("click", function (e) { e.stopPropagation(); cteRestore(); });
   $("#cteRw").addEventListener("click", function (e) { e.stopPropagation(); if (this._umssLong) return; pssSeek(-1); });

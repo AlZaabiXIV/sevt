@@ -1,6 +1,7 @@
 window.SEVT_RELEASE = Object.freeze({
-  version: "1.6.2",
+  version: "1.6.3",
   notes: [
-    "PLEXLA previews start after a two-second hover and fade out after eight seconds."
+    "PLEXLA shows a volume slider when you unmute a trailer.",
+    "Reopened trailers start from the beginning."
   ]
 });
