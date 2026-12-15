@@ -1,0 +1,883 @@
+[
+  {
+    "version": "1.6.2",
+    "date": "2026-12-15",
+    "changes": ["PLEXLA previews start after a two-second hover and fade out after eight seconds."]
+  },
+  {
+    "version": "1.6.1",
+    "date": "2026-12-14",
+    "changes": ["PLEXLA search offers category filters, poster suggestions, and a full results page."]
+  },
+  {
+    "version": "1.6.0",
+    "date": "2026-12-14",
+    "changes": ["PLEXLA search suggests movies and TV shows as you type."]
+  },
+  {
+    "version": "1.5.2",
+    "date": "2026-12-14",
+    "changes": [
+      "PLEXLA requests a compatible stream when a video cannot decode or plays with audio only."
+    ]
+  },
+  {
+    "version": "1.5.1",
+    "date": "2026-12-13",
+    "changes": [
+      "Rainbow announcements keep their lettering and emoji visible on older browsers.",
+      "PLEXLA distinguishes restricted account access from temporary server outages."
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Released account profiles with private optional fields and live age display, and optional one-time announcement overlays with a ticker across SEVT and PLEXLA.",
+      "PLEXLA adds series and season browsing, episode layouts, silent previews, customizable Home rows and quicker playlist creation.",
+      "Android voice companion 1.3.11 adds distinct wake, reply and stop-listening chimes."
+    ]
+  },
+  {
+    "version": "1.4.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Local preview added a gold selection highlight in PLEXLA, Home row arrangement, and individual library rows.",
+      "The TV browsing preview added series posters, season navigation, and Grid and List layouts for episodes."
+    ]
+  },
+  {
+    "version": "1.3.0",
+    "date": "2026-12-13",
+    "changes": [
+      "About shows the shared SEVT and PLEXLA version and a summary of site changes.",
+      "Old versions opens the release archive in a separate browser tab."
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-13",
+    "changes": [
+      "May recognizes close matches for misheard movie titles. Say a number to choose when several titles are possible."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-12",
+    "changes": [
+      "First stable SEVT release. Play, stop, and immediately replay the same movie in PLEXLA. May also handles phone commands across PLEXLA and GPS and can choose a movie from the requested release year."
+    ]
+  },
+  {
+    "version": "0.21.11-beta",
+    "date": "2026-12-10",
+    "changes": [
+      "Short voice commands such as “Play a random movie from 2023” use the requested release year."
+    ]
+  },
+  {
+    "version": "0.21.10-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Opening GPS from PLEXLA lands on GPS. Added library search, sorting and more playback controls."
+    ]
+  },
+  {
+    "version": "0.21.9-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Phone voice works across more SEVT pages, including PLEXLA and GPS. May can reply through the phone and hold-to-talk can start a command directly."
+    ]
+  },
+  {
+    "version": "0.21.6-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Refreshed the companion’s Home, Devices, command history, and Settings screens."
+    ]
+  },
+  {
+    "version": "0.21.5-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "The companion recovers more reliably from interrupted APK downloads."
+    ]
+  },
+  {
+    "version": "0.21.4-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Fixed an issue that could leave a phone command waiting even when the selected screen was ready."
+    ]
+  },
+  {
+    "version": "0.21.3-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Updated the Android companion with more reliable downloads and clearer release notes."
+    ]
+  },
+  {
+    "version": "0.21.2-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Companion commands go to the selected device, including when two devices have similar names."
+    ]
+  },
+  {
+    "version": "0.21.1-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "PLEXLA’s sidebar stays out of the way until needed. The companion handles devices that go offline more clearly."
+    ]
+  },
+  {
+    "version": "0.21.0-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Restored phone voice command delivery to the selected screen."
+    ]
+  },
+  {
+    "version": "0.20.0-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Improved replay of the same title and restored the full player from picture-in-picture."
+    ]
+  },
+  {
+    "version": "0.19.1-beta",
+    "date": "2026-12-09",
+    "changes": [
+      "Added more media voice controls, picture-in-picture and better Continue Watching behavior."
+    ]
+  },
+  {
+    "version": "0.18.0-beta",
+    "date": "2026-12-08",
+    "changes": [
+      "Restored visible movie playback in PLEXLA and made phone command results clearer."
+    ]
+  },
+  {
+    "version": "0.17.0-beta",
+    "date": "2026-12-08",
+    "changes": [
+      "Improved microphone recovery and added backup and restore to SEVT settings."
+    ]
+  },
+  {
+    "version": "0.16.1-beta",
+    "date": "2026-12-08",
+    "changes": [
+      "Simplified AI provider setup and made model selection easier."
+    ]
+  },
+  {
+    "version": "0.15.19-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Added an AI provider directory with model discovery and connection testing."
+    ]
+  },
+  {
+    "version": "0.15.18-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Added an explicit Watch Trailer action, library reordering and more filtering and sorting options."
+    ]
+  },
+  {
+    "version": "0.15.17-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Previously authorized devices can be restored or reauthorized from device settings."
+    ]
+  },
+  {
+    "version": "0.15.12-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Refreshed PLEXLA settings, posters and sidebar, and added playlist controls."
+    ]
+  },
+  {
+    "version": "0.15.11-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "The Android updater shows the installed version and retains the result of the last installation."
+    ]
+  },
+  {
+    "version": "0.15.8-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "You can drag May’s launcher in SEVT and PLEXLA. Each device remembers its position."
+    ]
+  },
+  {
+    "version": "0.15.7-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Improved PLEXLA retry, artwork loading and fullscreen restoration."
+    ]
+  },
+  {
+    "version": "0.15.3-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Expanded official trailer discovery and improved trailer availability messages."
+    ]
+  },
+  {
+    "version": "0.15.2-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Trailers stay open until you close them. Seeking controls work in both trailers and movies."
+    ]
+  },
+  {
+    "version": "0.15.1-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Session renewal keeps you signed in and shows when sign-in needs attention."
+    ]
+  },
+  {
+    "version": "0.14.6-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "The companion checks whether the target is ready and can cancel undelivered commands."
+    ]
+  },
+  {
+    "version": "0.14.5-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "PLEXLA gained a compact player, progressive seeking and fullscreen fallback."
+    ]
+  },
+  {
+    "version": "0.14.4-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Updated selection controls across SEVT and improved gadget sizing."
+    ]
+  },
+  {
+    "version": "0.13.0-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Choose, rename and manage multiple voice targets in the Android companion."
+    ]
+  },
+  {
+    "version": "0.12.3-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Added device management, a speed-only dial and ten modular dashboard gadgets."
+    ]
+  },
+  {
+    "version": "0.11.9-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Improved sign-in messages and prevented duplicate push-to-talk commands."
+    ]
+  },
+  {
+    "version": "0.11.8-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "The Android companion shows clearer results after an update."
+    ]
+  },
+  {
+    "version": "0.11.7-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Improved trailer controls, resume behavior and playback fallback."
+    ]
+  },
+  {
+    "version": "0.11.6-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Redesigned the speedometer and added clearer stale or unavailable speed states."
+    ]
+  },
+  {
+    "version": "0.11.2-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Fixed a sign-in issue that could prevent the page from opening an account session."
+    ]
+  },
+  {
+    "version": "0.10.7-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Added voice source controls and an optional short wake phrase in the Android companion."
+    ]
+  },
+  {
+    "version": "0.10.5-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Improved voice input when multiple microphones are available and reduced duplicate replies."
+    ]
+  },
+  {
+    "version": "0.10.4-beta",
+    "date": "2026-12-07",
+    "changes": [
+      "Added official trailers and a player that opens on the PLEXLA poster."
+    ]
+  },
+  {
+    "version": "0.10.3-beta",
+    "date": "2026-12-06",
+    "changes": [
+      "Improved Android voice recognition, navigation and update screens."
+    ]
+  },
+  {
+    "version": "0.10.0-beta",
+    "date": "2026-12-06",
+    "changes": [
+      "Made the first release-signed Android companion available from SEVT."
+    ]
+  },
+  {
+    "version": "0.9.0-beta",
+    "date": "2026-12-06",
+    "changes": [
+      "Added local speech recognition and refreshed the Android companion interface."
+    ]
+  },
+  {
+    "version": "0.8.97-beta",
+    "date": "2026-12-06",
+    "changes": [
+      "Added voice input selection and the Android companion for phone-to-screen commands."
+    ]
+  },
+  {
+    "version": "0.8.95-beta",
+    "date": "2026-12-06",
+    "changes": [
+      "Unified active navigation controls and kept navigation state in sync."
+    ]
+  },
+  {
+    "version": "0.8.93-beta",
+    "date": "2026-12-05",
+    "changes": [
+      "Renamed the assistant to May across SEVT and PLEXLA."
+    ]
+  },
+  {
+    "version": "0.8.90-beta",
+    "date": "2026-12-05",
+    "changes": [
+      "Improved map recentering while zooming."
+    ]
+  },
+  {
+    "version": "0.8.89-beta",
+    "date": "2026-12-05",
+    "changes": [
+      "Introduced immersive GPS with a full-screen map, floating controls and navigation panels."
+    ]
+  },
+  {
+    "version": "0.8.87-beta",
+    "date": "2026-12-05",
+    "changes": [
+      "Added more speech recognition options, including offline recognition."
+    ]
+  },
+  {
+    "version": "0.8.83-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Improved wake-word reliability and added assistant personalization and model setup."
+    ]
+  },
+  {
+    "version": "0.8.81-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Added hands-free wake activation and continuous conversation."
+    ]
+  },
+  {
+    "version": "0.8.78-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "May can help with locations, weather and GPS navigation."
+    ]
+  },
+  {
+    "version": "0.8.76-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Added a shared assistant and voice handoff into PLEXLA playback."
+    ]
+  },
+  {
+    "version": "0.8.74-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Improved when the assistant starts and stops speaking."
+    ]
+  },
+  {
+    "version": "0.8.70-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Assistant actions preserve the current conversation when opening a page or app."
+    ]
+  },
+  {
+    "version": "0.8.69-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Added audible assistant feedback and clearer results when opening apps or navigation."
+    ]
+  },
+  {
+    "version": "0.8.63-beta",
+    "date": "2026-12-03",
+    "changes": [
+      "Improved artwork loading in PLEXLA during navigation."
+    ]
+  },
+  {
+    "version": "0.8.52-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Improved PLEXLA’s library retry behavior and showed the account sooner."
+    ]
+  },
+  {
+    "version": "0.8.47-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Fixed opening PLEXLA from the SEVT media tile."
+    ]
+  },
+  {
+    "version": "0.8.45-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added a PLEXLA connection indicator with clearer offline and reconnect states."
+    ]
+  },
+  {
+    "version": "0.8.43-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Playback progress, watched status and Continue Watching follow the signed-in account."
+    ]
+  },
+  {
+    "version": "0.8.41-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "PLEXLA uses the same SEVT account and profile."
+    ]
+  },
+  {
+    "version": "0.8.38-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added the PLEXLA Watchlist, with its own page and a Home row."
+    ]
+  },
+  {
+    "version": "0.8.37-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added More Like This, recommendations, Hidden Gems and Surprise Me."
+    ]
+  },
+  {
+    "version": "0.8.36-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added contextual menus for media, including watched-status controls."
+    ]
+  },
+  {
+    "version": "0.8.35-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Expanded PLEXLA previews, carousels and season and episode navigation."
+    ]
+  },
+  {
+    "version": "0.8.33-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added pinned sidebar items, watched indicators, previews and synchronized preferences."
+    ]
+  },
+  {
+    "version": "0.8.31-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Expanded information for movies, TV episodes, music and people."
+    ]
+  },
+  {
+    "version": "0.8.30-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Improved library artwork and advanced filters."
+    ]
+  },
+  {
+    "version": "0.8.29-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Expanded library browsing and added portrait Continue Watching cards."
+    ]
+  },
+  {
+    "version": "0.8.28-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added the account sync status indicator to the SEVT header."
+    ]
+  },
+  {
+    "version": "0.8.27-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Added profile-specific gadget layouts and configuration import and export."
+    ]
+  },
+  {
+    "version": "0.8.26-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Improved cross-device account synchronization."
+    ]
+  },
+  {
+    "version": "0.8.25-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Enlarged the logos and made the entire PLEXLA tile clickable."
+    ]
+  },
+  {
+    "version": "0.8.24-beta",
+    "date": "2026-12-02",
+    "changes": [
+      "Unified SEVT and PLEXLA branding."
+    ]
+  },
+  {
+    "version": "0.8.23-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Renamed the media app to PLEXLA."
+    ]
+  },
+  {
+    "version": "0.8.22-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Built-in and custom PLEXLA rows can be reordered together."
+    ]
+  },
+  {
+    "version": "0.8.19-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Library sections can be retried independently, and custom rows can be renamed or moved."
+    ]
+  },
+  {
+    "version": "0.8.18-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added Next Episodes and improved medium-width PLEXLA layouts."
+    ]
+  },
+  {
+    "version": "0.8.17-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added recently added, released and played sections, recommendations and custom library rows."
+    ]
+  },
+  {
+    "version": "0.8.16-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added a manual Spotlight picker and clearer connection recovery controls."
+    ]
+  },
+  {
+    "version": "0.8.15-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added Spotlight timing and library choices, plus homepage ordering and sidebar collapse."
+    ]
+  },
+  {
+    "version": "0.8.14-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added Cinematic Spotlight, customizable home rows and a pinnable media sidebar."
+    ]
+  },
+  {
+    "version": "0.8.13-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added a Back to SEVT button in the media app."
+    ]
+  },
+  {
+    "version": "0.8.11-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Improved Tesla layout detection when the browser moves between expanded and compact modes."
+    ]
+  },
+  {
+    "version": "0.8.10-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Improved Tesla fullscreen and phone landscape layout selection."
+    ]
+  },
+  {
+    "version": "0.8.9-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added device-specific Tesla display preferences and more responsive media layouts."
+    ]
+  },
+  {
+    "version": "0.8.8-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added an adaptive display system with separate layouts for different screen profiles."
+    ]
+  },
+  {
+    "version": "0.8.6-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Mobile gadgets follow the order saved on desktop."
+    ]
+  },
+  {
+    "version": "0.8.5-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added continuous assistant listening and enlarged the reply bubble."
+    ]
+  },
+  {
+    "version": "0.8.4-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added dismissible assistant reply bubbles."
+    ]
+  },
+  {
+    "version": "0.8.3-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Fixed an assistant chat issue affecting replies."
+    ]
+  },
+  {
+    "version": "0.8.2-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Settings, layouts and custom sites can sync while devices are online."
+    ]
+  },
+  {
+    "version": "0.8.1-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Fixed unwanted horizontal scrolling on mobile."
+    ]
+  },
+  {
+    "version": "0.8.0-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added mobile layouts with stacked gadgets and compact controls."
+    ]
+  },
+  {
+    "version": "0.7.0-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added turn-by-turn navigation with voice prompts, next-turn information and rerouting."
+    ]
+  },
+  {
+    "version": "0.6.3-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "GPS can switch between street and satellite maps and remembers the choice."
+    ]
+  },
+  {
+    "version": "0.6.2-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Improved the assistant voice toggle and weather gadget scaling."
+    ]
+  },
+  {
+    "version": "0.6.1-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Tapping the voice control again stops listening. The weather gadget refits when data arrives."
+    ]
+  },
+  {
+    "version": "0.6.0-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added the EV instrument cluster with speed, power, battery and vehicle indicators."
+    ]
+  },
+  {
+    "version": "0.5.3-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "My Sites resizes when items are removed."
+    ]
+  },
+  {
+    "version": "0.5.2-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added resizable gadgets, full-screen GPS and Google Maps sharing to Tesla."
+    ]
+  },
+  {
+    "version": "0.5.1-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added a grid for removable gadgets and expanded GPS map options."
+    ]
+  },
+  {
+    "version": "0.5.0-beta",
+    "date": "2026-12-01",
+    "changes": [
+      "Added draggable Home gadgets and grouped themes, including EV and Tesla."
+    ]
+  },
+  {
+    "version": "0.4.7-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added toggleable Emblem frames and a larger top-bar avatar."
+    ]
+  },
+  {
+    "version": "0.4.4-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Sign-up shows a confirmation and remembers the chosen username."
+    ]
+  },
+  {
+    "version": "0.4.3-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added avatars, vehicle units and profile display controls."
+    ]
+  },
+  {
+    "version": "0.4.2-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added media shortcuts, Google Maps, EV Car controls and 12/24-hour clock settings."
+    ]
+  },
+  {
+    "version": "0.4.1-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added the account menu, profile editing and birthday effects."
+    ]
+  },
+  {
+    "version": "0.4.0-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added username or email sign-in, themes, avatars, synced settings and account recovery."
+    ]
+  },
+  {
+    "version": "0.3.2-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Sign-in opens in a centered dialog."
+    ]
+  },
+  {
+    "version": "0.3.0-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added SEVT accounts, sign-in and synced custom sites."
+    ]
+  },
+  {
+    "version": "0.2.4-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Updated the YouTube fullscreen shortcut for the Tesla browser."
+    ]
+  },
+  {
+    "version": "0.2.3-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Separated the full-screen YouTube shortcut from ordinary YouTube opening."
+    ]
+  },
+  {
+    "version": "0.2.2-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Simplified the early YouTube fullscreen controls on Tesla."
+    ]
+  },
+  {
+    "version": "0.2.1-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added a YouTube fullscreen shortcut and a site fullscreen control."
+    ]
+  },
+  {
+    "version": "0.2.0-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "Added the SEVT dashboard with YouTube, GPS, EV Car, AI Assist and Settings tabs."
+    ]
+  },
+  {
+    "version": "0.1.0-beta",
+    "date": "2026-11-30",
+    "changes": [
+      "First SEVT beta with the original website launcher and media browser."
+    ]
+  }
+]

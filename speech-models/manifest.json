@@ -1,0 +1,11 @@
+{
+  "name": "vosk-model-small-en-us-0.15",
+  "version": "vosk-small-en-us-0.15-r1",
+  "archive": "vosk-model-small-en-us-0.15.tar.gz",
+  "sha256": "5afb035f49f1bfb87b90aef0e0bb48be2127e897f7aad8aa3992efe8d63f7323",
+  "bytes": 41206587,
+  "license": "Apache-2.0",
+  "source": "https://alphacephei.com/vosk/models",
+  "sampleRate": 16000,
+  "language": "en-US"
+}

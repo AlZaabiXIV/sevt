@@ -1,0 +1,25 @@
+{
+  "appName": "SEVT AI Voice Companion",
+  "packageId": "com.sinistero.sevt.voicecompanion",
+  "versionName": "1.3.11",
+  "versionCode": 18,
+  "channel": "owner-testing",
+  "releaseDate": "2026-12-13",
+  "minAndroid": "Android 8.0 (API 26)",
+  "targetAndroid": "Android 15 (API 35)",
+  "signing": "Release-signed (APK Signature Scheme v2, RSA 2048)",
+  "certSha256": "3d853599bd8567a5b2ead6af042ed0de223f001f58dc8c026274ee3f4b2988e1",
+  "apkFile": "SEVT_AI_Voice_Companion_1.3.11_release.apk",
+  "apkUrl": "https://alzaabixiv.github.io/sevt/downloads/SEVT_AI_Voice_Companion_1.3.11_release.apk",
+  "downloadPageUrl": "https://alzaabixiv.github.io/sevt/downloads/android.html",
+  "apkBytes": 38789610,
+  "apkSize": 38789610,
+  "sha256": "a9ffb0c35c841aa0901e5e839cc1b95e9463e09dc7a2efa57a4a6dba2e0df8dd",
+  "upgradeNote": "Installed over v1.3.10 build 14 on the Android emulator. The package and signing certificate match.",
+  "releaseNotes": [
+    "May plays a clear rising chime when the wake phrase is recognized.",
+    "A short reply tone marks a response from the selected SEVT target.",
+    "Say Stop listening or stop from the notification to hear a distinct falling chime.",
+    "Includes the previously tested hold-to-talk and phone voice improvements."
+  ]
+}
